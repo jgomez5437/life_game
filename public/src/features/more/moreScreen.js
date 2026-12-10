@@ -312,7 +312,7 @@ export function renderMoreDashboard() {
                             iconColor: 'text-emerald-400',
                             badgeColor: 'border-emerald-700/60 text-emerald-300 bg-emerald-950/40',
                             title: 'Derby Downs Horse Racing',
-                            subtitle: 'Bet on funny horses & watch live races (up to 15:1)',
+                            subtitle: 'Live 5-horse races & track odds (up to 15:1)',
                             action: 'openHorseRacingModal',
                             buttonText: 'Race Track',
                             buttonStyle: 'bg-emerald-600 hover:bg-emerald-500 text-white shadow',

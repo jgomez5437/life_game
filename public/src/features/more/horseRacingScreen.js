@@ -102,7 +102,7 @@ function renderBettingModalContent(user) {
             ? 'horse-race-selected-row border-emerald-400 bg-emerald-950/40 ring-1 ring-emerald-500/40'
             : 'border-slate-700 bg-slate-800/80 hover:border-slate-500';
         const oddsClasses = isLongshot
-            ? 'bg-amber-950/70 text-amber-300 border-amber-600/60'
+            ? 'horse-longshot-odds bg-amber-950/70 text-amber-300 border-amber-600/60'
             : 'bg-slate-900 text-emerald-300 border-slate-600/70';
 
         return `

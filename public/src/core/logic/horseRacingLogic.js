@@ -125,7 +125,7 @@ function round1(val) {
 }
 
 /**
- * Builds a deterministic 32-frame race progression & live announcer commentary matching the chosen winner.
+ * Builds a deterministic 60-frame (~5s at 85ms) race progression & live announcer commentary matching the chosen winner.
  * Supports three race archetypes ('duel', 'closer', 'pack') so every sprint feels lively and distinct.
  * @param {Array<Object>} horses
  * @param {number} winnerLane
@@ -191,7 +191,7 @@ export function buildHorseRaceSimulation(horses, winnerLane, rng = Math.random) 
         }
     });
 
-    const totalSteps = 32;
+    const totalSteps = 60;
     const frames = [];
 
     for (let step = 0; step < totalSteps; step++) {
@@ -227,7 +227,7 @@ export function buildHorseRaceSimulation(horses, winnerLane, rng = Math.random) 
                     wave = waveAmpByLane[lane] * Math.sin(2 * Math.PI * t);
                 }
 
-                const jitter = (safeRoll(rng) - 0.5) * 0.025;
+                const jitter = (safeRoll(rng) - 0.5) * 0.015;
                 const curve = Math.min(0.985, Math.max(0.02, baseProgress + wave + jitter));
                 const rawPct = round1(startPct + (endPct - startPct) * curve);
                 const minPct = prevFrame[lane];
@@ -239,7 +239,7 @@ export function buildHorseRaceSimulation(horses, winnerLane, rng = Math.random) 
     }
 
     // Build 4 truthful dynamic announcer cues derived from actual simulated frame positions
-    const breakFrame = frames[3] || frames[0];
+    const breakFrame = frames[5] || frames[0];
     let earlyLeader = horses[0];
     for (const h of horses) {
         if ((breakFrame[h.lane] || 0) > (breakFrame[earlyLeader.lane] || 0)) {
@@ -247,18 +247,18 @@ export function buildHorseRaceSimulation(horses, winnerLane, rng = Math.random) 
         }
     }
 
-    const frame5 = frames[5];
     const frame10 = frames[10];
+    const frame20 = frames[20];
     let midLeader = horses[0];
     let midTrailer = horses[0];
     let midSurger = horses[0];
     let bestGain = -Infinity;
 
     for (const h of horses) {
-        const pos = frame10[h.lane] || 0;
-        const gain = pos - (frame5[h.lane] || 0);
-        if (pos > (frame10[midLeader.lane] || 0)) midLeader = h;
-        if (pos < (frame10[midTrailer.lane] || 0)) midTrailer = h;
+        const pos = frame20[h.lane] || 0;
+        const gain = pos - (frame10[h.lane] || 0);
+        if (pos > (frame20[midLeader.lane] || 0)) midLeader = h;
+        if (pos < (frame20[midTrailer.lane] || 0)) midTrailer = h;
         if (gain > bestGain) {
             bestGain = gain;
             midSurger = h;
@@ -275,10 +275,10 @@ export function buildHorseRaceSimulation(horses, winnerLane, rng = Math.random) 
     ];
     const backstretchText = backstretchOptions[Math.floor(safeRoll(rng) * backstretchOptions.length)];
 
-    const frame22 = frames[22];
+    const frame40 = frames[40];
     let stretchLeader = horses[0];
     for (const h of horses) {
-        if ((frame22[h.lane] || 0) > (frame22[stretchLeader.lane] || 0)) {
+        if ((frame40[h.lane] || 0) > (frame40[stretchLeader.lane] || 0)) {
             stretchLeader = h;
         }
     }
@@ -297,15 +297,15 @@ export function buildHorseRaceSimulation(horses, winnerLane, rng = Math.random) 
             text: `AND THEY'RE OFF! ${earlyLeader.name} bursts cleanly from the gate!`
         },
         {
-            frame: 10,
+            frame: 20,
             text: backstretchText
         },
         {
-            frame: 22,
+            frame: 40,
             text: homestretchText
         },
         {
-            frame: 31,
+            frame: 59,
             text: finishText
         }
     ];

@@ -713,6 +713,7 @@ body.light-mode .bg-amber-950\/30,
 body.light-mode .bg-amber-950\/40,
 body.light-mode .bg-amber-950\/50,
 body.light-mode .bg-amber-950\/60,
+body.light-mode .bg-amber-950\/70,
 body.light-mode .bg-amber-950\/80,
 body.light-mode .bg-amber-900\/30,
 body.light-mode .bg-amber-900\/40,
@@ -2042,6 +2043,12 @@ body.onyx-gold-mode.desktop-panels-active .desktop-panel .bg-slate-900\/60 {
 body.light-mode .horse-race-selected-row {
     background-color: #ecfdf5 !important;
     border-color: #10b981 !important;
+}
+
+body.light-mode .horse-longshot-odds {
+    background-color: #fffbeb !important;
+    border-color: #fcd34d !important;
+    color: #b45309 !important;
 }
 
 body.light-mode .horse-commentary-bar {

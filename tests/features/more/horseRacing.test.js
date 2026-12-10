@@ -101,7 +101,7 @@ describe('Derby Downs Horse Racing', () => {
             expect(lineup).toContainEqual(last);
         });
 
-        test('buildHorseRaceSimulation creates 32 monotonic frames with winner crossing 100% first and real horse names in commentary', () => {
+        test('buildHorseRaceSimulation creates 60 monotonic frames with winner crossing 100% first and real horse names in commentary', () => {
             const lineup = GameLogic.generateHorseRaceLineup(() => 0.15);
             const sim = GameLogic.buildHorseRaceSimulation(lineup, 3, () => 0.42);
 
@@ -109,7 +109,7 @@ describe('Derby Downs Horse Racing', () => {
             expect(sim.winner.lane).toBe(3);
             expect(sim.finishingOrder).toHaveLength(5);
             expect(sim.finishingOrder[0].lane).toBe(3);
-            expect(sim.frames).toHaveLength(32);
+            expect(sim.frames).toHaveLength(60);
 
             for (let step = 0; step < sim.frames.length; step++) {
                 for (const horse of lineup) {
@@ -125,13 +125,14 @@ describe('Derby Downs Horse Racing', () => {
                 }
             }
 
-            const finalFrame = sim.frames[31];
+            const finalFrame = sim.frames[59];
             expect(finalFrame[sim.finishingOrder[0].lane]).toBe(100);
             expect(finalFrame[sim.finishingOrder[1].lane]).toBeGreaterThan(finalFrame[sim.finishingOrder[2].lane]);
             expect(finalFrame[sim.finishingOrder[2].lane]).toBeGreaterThan(finalFrame[sim.finishingOrder[3].lane]);
             expect(finalFrame[sim.finishingOrder[3].lane]).toBeGreaterThan(finalFrame[sim.finishingOrder[4].lane]);
 
             expect(sim.commentary).toHaveLength(4);
+            expect(sim.commentary.map(c => c.frame)).toEqual([0, 20, 40, 59]);
             expect(sim.commentary[3].text).toContain(sim.winner.name);
             expect(sim.commentary[3].text).toContain(sim.runnerUp.name);
         });
@@ -213,6 +214,8 @@ describe('Derby Downs Horse Racing', () => {
             const racingIdx = html.indexOf('Derby Downs Horse Racing');
             expect(casinoIdx).toBeGreaterThan(-1);
             expect(racingIdx).toBeGreaterThan(casinoIdx);
+            expect(container.textContent).toContain('Live 5-horse races & track odds (up to 15:1)');
+            expect(html.toLowerCase()).not.toContain('funny');
             expect(container.querySelector('[data-action="openHorseRacingModal"]')).not.toBeNull();
         });
     });
@@ -310,13 +313,15 @@ describe('Derby Downs Horse Racing', () => {
             expect(state.gameState.user.money).toBe(initialMoney);
             expect(lineupSpy).toHaveBeenCalledTimes(1);
 
-            // Mid-race check (~900ms): live ranks updated from 'Gate' to ordinals
-            jest.advanceTimersByTime(900);
+            // Mid-race check (~1700ms into 5s sprint): live ranks updated from 'Gate' to ordinals
+            jest.advanceTimersByTime(1700);
+            expect(document.getElementById('modal-title').innerText).toBe('Race in Progress...');
+            expect(state.gameState.user.money).toBe(initialMoney);
             const midRanks = [1, 2, 3, 4, 5].map(l => document.getElementById(`horse-rank-${l}`).textContent.trim());
             expect(midRanks).toEqual(expect.arrayContaining(['1st', '2nd', '3rd', '4th', '5th']));
 
-            // Advance to end of 31 * 85ms = 2635ms (Photo-Finish Hold phase)
-            jest.advanceTimersByTime(1800);
+            // Advance to end of 59 * 85ms = 5015ms (total 5050ms -> Photo-Finish Hold phase)
+            jest.advanceTimersByTime(3350);
             expect(document.getElementById('modal-title').innerText).toBe('Race in Progress...');
             expect(document.getElementById('horse-lane-box-1').classList.contains('horse-lane-winner')).toBe(true);
             expect(document.getElementById('horse-rank-1').textContent).toContain('1ST');
@@ -377,7 +382,7 @@ describe('Derby Downs Horse Racing', () => {
             const soundSpy = jest.spyOn(SoundManager, 'play');
 
             confirmHorseRaceBet();
-            jest.advanceTimersByTime(3600);
+            jest.advanceTimersByTime(6000);
 
             expect(isAchievementUnlocked('dark_horse_whisperer')).toBe(true);
             expect(soundSpy).toHaveBeenCalledWith('jackpot');
@@ -390,6 +395,8 @@ describe('Derby Downs Horse Racing', () => {
             expect(cssContent).toContain('@keyframes horseGallop');
             expect(cssContent).toContain('.horse-finish-line');
             expect(cssContent).toContain('body.light-mode #horse-race-bet-amt');
+            expect(cssContent).toContain('body.light-mode .bg-amber-950\\/70');
+            expect(cssContent).toContain('body.light-mode .horse-longshot-odds');
             expect(cssContent).toContain(':not(.bg-rose-600)');
         });
     });
