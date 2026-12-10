@@ -1,3 +1,5 @@
+import fs from 'fs';
+import path from 'path';
 import { jest } from '@jest/globals';
 import { state } from '../../../public/src/core/state.js';
 import { GameLogic } from '../../../public/src/core/gameLogic.js';
@@ -42,11 +44,13 @@ describe('Derby Downs Horse Racing', () => {
             user: {
                 username: 'Track Regular',
                 age: 25,
+                city: 'New York',
                 money: 50000,
                 health: 100,
                 happiness: 75,
                 purchases: [],
-                lifeStatus: 'Alive'
+                lifeStatus: 'Alive',
+                inPrison: false
             },
             lifeLog: [],
             achievements: {}
@@ -97,14 +101,15 @@ describe('Derby Downs Horse Racing', () => {
             expect(lineup).toContainEqual(last);
         });
 
-        test('buildHorseRaceSimulation creates 12 monotonic frames with winner crossing 100% first and real horse names in commentary', () => {
+        test('buildHorseRaceSimulation creates 32 monotonic frames with winner crossing 100% first and real horse names in commentary', () => {
             const lineup = GameLogic.generateHorseRaceLineup(() => 0.15);
             const sim = GameLogic.buildHorseRaceSimulation(lineup, 3, () => 0.42);
 
+            expect(['duel', 'closer', 'pack']).toContain(sim.archetype);
             expect(sim.winner.lane).toBe(3);
             expect(sim.finishingOrder).toHaveLength(5);
             expect(sim.finishingOrder[0].lane).toBe(3);
-            expect(sim.frames).toHaveLength(12);
+            expect(sim.frames).toHaveLength(32);
 
             for (let step = 0; step < sim.frames.length; step++) {
                 for (const horse of lineup) {
@@ -120,7 +125,7 @@ describe('Derby Downs Horse Racing', () => {
                 }
             }
 
-            const finalFrame = sim.frames[11];
+            const finalFrame = sim.frames[31];
             expect(finalFrame[sim.finishingOrder[0].lane]).toBe(100);
             expect(finalFrame[sim.finishingOrder[1].lane]).toBeGreaterThan(finalFrame[sim.finishingOrder[2].lane]);
             expect(finalFrame[sim.finishingOrder[2].lane]).toBeGreaterThan(finalFrame[sim.finishingOrder[3].lane]);
@@ -167,7 +172,7 @@ describe('Derby Downs Horse Racing', () => {
             expect(user.money).toBe(beforeLoss - 1000);
         });
 
-        test('runHorseRace enforces wager bounds, funds, age >= 18, and alive checks', () => {
+        test('runHorseRace enforces wager bounds, funds, age >= 18, prison, and alive checks', () => {
             const lineup = GameLogic.generateHorseRaceLineup(() => 0.2);
 
             const tooLow = GameLogic.runHorseRace({ age: 25, money: 5000, health: 100 }, lineup, 1, 24);
@@ -182,6 +187,9 @@ describe('Derby Downs Horse Racing', () => {
             const underage = GameLogic.runHorseRace({ age: 17, money: 5000, health: 100 }, lineup, 1, 100);
             expect(underage.success).toBe(false);
 
+            const prisoner = GameLogic.runHorseRace({ age: 25, money: 5000, health: 100, inPrison: true }, lineup, 1, 100);
+            expect(prisoner.success).toBe(false);
+
             const deadUser = { age: 40, money: 5000, health: 0, lifeStatus: 'Deceased' };
             const deadRes = GameLogic.runHorseRace(deadUser, lineup, 1, 100);
             expect(deadRes.success).toBe(false);
@@ -191,14 +199,12 @@ describe('Derby Downs Horse Racing', () => {
 
     describe('More Screen Integration', () => {
         test('renderMoreDashboard displays Derby Downs Horse Racing directly after Royal Palm Casino and respects Age 18+ lock', () => {
-            // Locked under 18
             state.gameState.user.age = 17;
             renderMoreDashboard();
             let html = document.getElementById('game-container').innerHTML;
             expect(html).toContain('Derby Downs Horse Racing');
             expect(html).not.toContain('data-action="openHorseRacingModal"');
 
-            // Unlocked at 18+
             state.gameState.user.age = 18;
             renderMoreDashboard();
             const container = document.getElementById('game-container');
@@ -212,7 +218,13 @@ describe('Derby Downs Horse Racing', () => {
     });
 
     describe('Horse Racing Modal, Animation, Debounce & Trophy Flow', () => {
-        test('openHorseRacingModal enforces age and minimum cash guards', () => {
+        test('openHorseRacingModal enforces age, prison, and minimum cash guards', () => {
+            state.gameState.user.inPrison = true;
+            openHorseRacingModal();
+            expect(document.getElementById('modal-title').innerText).toBe('Incarcerated');
+
+            UI.closeAllModals();
+            state.gameState.user.inPrison = false;
             state.gameState.user.age = 17;
             openHorseRacingModal();
             expect(document.getElementById('modal-title').innerText).toBe('Age Restriction');
@@ -224,62 +236,117 @@ describe('Derby Downs Horse Racing', () => {
             expect(document.getElementById('modal-title').innerText).toBe('Insufficient Cash');
         });
 
-        test('openHorseRacingModal renders concise betting UI with zero inline onclick and supports selection, presets, and refresh', () => {
+        test('openHorseRacingModal renders concise betting UI with zero inline onclick, local currency, and non-duplicate disabled presets for low bankroll', () => {
+            // 1. Local currency check (London -> GBP £)
+            state.gameState.user.city = 'London';
+            state.gameState.user.money = 80;
             openHorseRacingModal();
 
             const overlay = document.getElementById('modal-overlay');
             const content = document.getElementById('modal-content');
             expect(overlay.classList.contains('hidden')).toBe(false);
             expect(content.innerHTML).not.toContain('onclick=');
+            expect(content.textContent).toContain('£25');
+            expect(content.textContent).toContain('£100,000');
+            expect(content.textContent).not.toContain('$25');
 
-            const horseButtons = content.querySelectorAll('[data-action="selectRaceHorse"]');
-            expect(horseButtons.length).toBe(5);
-            expect(content.querySelector('[data-action="closeAllModals"]')).not.toBeNull();
+            // 2. Low bankroll presets ($80 / £80): £100 and £500 disabled, zero duplicate £80 buttons
+            const presetButtons = Array.from(content.querySelectorAll('[data-action="setHorseRaceBet"]'));
+            expect(presetButtons).toHaveLength(4);
+            expect(presetButtons[0].disabled).toBe(false);
+            expect(presetButtons[1].disabled).toBe(true);
+            expect(presetButtons[2].disabled).toBe(true);
+            expect(presetButtons[3].disabled).toBe(false);
+            expect(presetButtons.filter(b => b.textContent.trim() === '£80')).toHaveLength(0);
 
-            // Selecting lane 3 and preset $500 updates payout preview
+            // 3. Standard USD bankroll interaction checks
+            UI.closeAllModals();
+            state.gameState.user.city = 'New York';
+            state.gameState.user.money = 50000;
+            openHorseRacingModal();
+
+            const refreshedContent = document.getElementById('modal-content');
+            expect(refreshedContent.querySelectorAll('[data-action="selectRaceHorse"]').length).toBe(5);
+            expect(refreshedContent.querySelector('[data-action="closeAllModals"]')).not.toBeNull();
+
             selectRaceHorse(3);
             setHorseRaceBet(500);
             const betInput = document.getElementById('horse-race-bet-amt');
             expect(betInput.value).toBe('500');
-            const previewAfter500 = document.getElementById('horse-race-payout-preview').textContent;
-            expect(previewAfter500).not.toBe('$0');
+            expect(document.getElementById('horse-race-payout-preview').textContent).not.toBe('$0');
 
-            // Preset 'max' caps at $50,000 (bankroll < $100k)
             setHorseRaceBet('max');
             expect(betInput.value).toBe('50000');
 
-            // Refreshing lineup keeps modal open and deals 5 runners
             refreshHorseRaceLineup();
             expect(document.getElementById('modal-content').querySelectorAll('[data-action="selectRaceHorse"]').length).toBe(5);
         });
 
-        test('confirmHorseRaceBet debounces rapid clicks, waits to settle cash until finish, animates to podium, and exits cleanly', () => {
+        test('confirmHorseRaceBet plays raceStart, debounces clicks, updates live ranks, holds photo finish, matches podium 100%, and exits cleanly', () => {
             openHorseRacingModal();
             const initialMoney = state.gameState.user.money;
             setHorseRaceBet(1000);
 
+            // Capture rendered horse names by lane
+            const horseNamesByLane = {};
+            document.querySelectorAll('[data-action="selectRaceHorse"]').forEach(btn => {
+                const lane = Number(btn.dataset.args);
+                const nameSpan = btn.querySelector('span.truncate');
+                horseNamesByLane[lane] = nameSpan.textContent.trim();
+            });
+
             // Force deterministic favorite winner on lane 1
             const lineupSpy = jest.spyOn(GameLogic, 'pickHorseRaceWinner').mockImplementation(horses => horses[0]);
+            const soundSpy = jest.spyOn(SoundManager, 'play');
 
             // Rapid double-call
             confirmHorseRaceBet();
             confirmHorseRaceBet();
 
-            // Track rendered, money NOT mutated before finish
+            expect(soundSpy).toHaveBeenCalledWith('raceStart');
             expect(document.getElementById('modal-title').innerText).toBe('Race in Progress...');
             expect(document.getElementById('horse-race-track')).not.toBeNull();
             expect(document.getElementById('horse-race-commentary')).not.toBeNull();
             expect(state.gameState.user.money).toBe(initialMoney);
             expect(lineupSpy).toHaveBeenCalledTimes(1);
 
-            // Advance ~2.4s animation
-            jest.advanceTimersByTime(2600);
+            // Mid-race check (~900ms): live ranks updated from 'Gate' to ordinals
+            jest.advanceTimersByTime(900);
+            const midRanks = [1, 2, 3, 4, 5].map(l => document.getElementById(`horse-rank-${l}`).textContent.trim());
+            expect(midRanks).toEqual(expect.arrayContaining(['1st', '2nd', '3rd', '4th', '5th']));
+
+            // Advance to end of 31 * 85ms = 2635ms (Photo-Finish Hold phase)
+            jest.advanceTimersByTime(1800);
+            expect(document.getElementById('modal-title').innerText).toBe('Race in Progress...');
+            expect(document.getElementById('horse-lane-box-1').classList.contains('horse-lane-winner')).toBe(true);
+            expect(document.getElementById('horse-rank-1').textContent).toContain('1ST');
+            // Bankroll must still wait until Photo-Finish Hold completes
+            expect(state.gameState.user.money).toBe(initialMoney);
+
+            // Record exact animated top-3 order on final frame
+            const animatedTop3 = [1, 2, 3, 4, 5]
+                .map(lane => ({
+                    lane,
+                    name: horseNamesByLane[lane],
+                    width: parseFloat(document.getElementById(`horse-bar-${lane}`).style.width)
+                }))
+                .sort((a, b) => b.width - a.width)
+                .slice(0, 3)
+                .map(x => x.name);
+
+            // Advance past 750ms Photo-Finish Hold -> Race Results
+            jest.advanceTimersByTime(800);
 
             expect(document.getElementById('modal-title').innerText).toBe('Race Results');
             const content = document.getElementById('modal-content');
             expect(content.innerHTML).toContain('Official Podium');
-            expect(content.querySelector('[data-action="openHorseRacingModal"]')).not.toBeNull();
 
+            // Verify Official Podium Top-3 matches animated Top-3 100% identically
+            const podiumRows = Array.from(content.querySelectorAll('div.flex.items-center.justify-between.px-2\\.5'));
+            const podiumNames = podiumRows.map(row => row.querySelector('span.truncate').textContent.trim());
+            expect(podiumNames).toEqual(animatedTop3);
+
+            expect(content.querySelector('[data-action="openHorseRacingModal"]')).not.toBeNull();
             const exitBtn = content.querySelector('[data-action="closeAllModals"]');
             expect(exitBtn).not.toBeNull();
             expect(exitBtn.textContent).toContain('Exit Track');
@@ -296,7 +363,6 @@ describe('Derby Downs Horse Racing', () => {
         test('winning on a 10:1+ longshot unlocks dark_horse_whisperer and plays jackpot sound', () => {
             openHorseRacingModal();
 
-            // Select the longshot horse from the rendered lineup
             const lineupButtons = Array.from(document.querySelectorAll('[data-action="selectRaceHorse"]'));
             const longshotBtn = lineupButtons.find(btn => /\b(10|12|15):1\b/.test(btn.textContent));
             expect(longshotBtn).toBeDefined();
@@ -311,11 +377,20 @@ describe('Derby Downs Horse Racing', () => {
             const soundSpy = jest.spyOn(SoundManager, 'play');
 
             confirmHorseRaceBet();
-            jest.advanceTimersByTime(2600);
+            jest.advanceTimersByTime(3600);
 
             expect(isAchievementUnlocked('dark_horse_whisperer')).toBe(true);
             expect(soundSpy).toHaveBeenCalledWith('jackpot');
             expect(document.getElementById('modal-content').innerHTML).toContain('LONGSHOT UPSET');
+        });
+
+        test('styles.css defines horseGallop animation, checkered finish tape, and Light Mode overrides', () => {
+            const cssPath = path.resolve(process.cwd(), 'public/styles.css');
+            const cssContent = fs.readFileSync(cssPath, 'utf8');
+            expect(cssContent).toContain('@keyframes horseGallop');
+            expect(cssContent).toContain('.horse-finish-line');
+            expect(cssContent).toContain('body.light-mode #horse-race-bet-amt');
+            expect(cssContent).toContain(':not(.bg-rose-600)');
         });
     });
 });

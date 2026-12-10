@@ -120,16 +120,21 @@ export function pickHorseRaceWinner(horses, rng = Math.random) {
     return horses[horses.length - 1];
 }
 
+function round1(val) {
+    return Math.round(val * 10) / 10;
+}
+
 /**
- * Builds a deterministic 12-frame race progression & live announcer commentary matching the chosen winner.
+ * Builds a deterministic 32-frame race progression & live announcer commentary matching the chosen winner.
+ * Supports three race archetypes ('duel', 'closer', 'pack') so every sprint feels lively and distinct.
  * @param {Array<Object>} horses
  * @param {number} winnerLane
  * @param {Function} [rng=Math.random]
- * @returns {{ finishingOrder: Array<Object>, winner: Object, runnerUp: Object, frames: Array<Object>, commentary: Array<{ frame: number, text: string }> }}
+ * @returns {{ archetype: string, finishingOrder: Array<Object>, winner: Object, runnerUp: Object, frames: Array<Object>, commentary: Array<{ frame: number, text: string }> }}
  */
 export function buildHorseRaceSimulation(horses, winnerLane, rng = Math.random) {
     if (!Array.isArray(horses) || horses.length === 0) {
-        return { finishingOrder: [], winner: null, runnerUp: null, frames: [], commentary: [] };
+        return { archetype: 'duel', finishingOrder: [], winner: null, runnerUp: null, frames: [], commentary: [] };
     }
 
     const winner = horses.find(h => h.lane === Number(winnerLane)) || horses[0];
@@ -137,27 +142,56 @@ export function buildHorseRaceSimulation(horses, winnerLane, rng = Math.random) 
     const finishingOrder = [winner, ...others];
     const runnerUp = finishingOrder[1] || winner;
 
+    const archetypes = ['duel', 'closer', 'pack'];
+    const archetype = archetypes[Math.floor(safeRoll(rng) * archetypes.length)];
+
     const finalTargetsByRank = [
         100,
-        93 + Math.floor(safeRoll(rng) * 5), // 93 - 97
-        86 + Math.floor(safeRoll(rng) * 6), // 86 - 91
-        78 + Math.floor(safeRoll(rng) * 7), // 78 - 84
-        69 + Math.floor(safeRoll(rng) * 8)  // 69 - 76
+        95 + Math.floor(safeRoll(rng) * 4), // 95 - 98
+        88 + Math.floor(safeRoll(rng) * 5), // 88 - 92
+        80 + Math.floor(safeRoll(rng) * 6), // 80 - 85
+        71 + Math.floor(safeRoll(rng) * 7)  // 71 - 77
     ];
 
     const startPctByLane = {};
     const endPctByLane = {};
-    const paceBiasByLane = {};
+    const powerByLane = {};
+    const waveAmpByLane = {};
+    const wavePhaseByLane = {};
 
     finishingOrder.forEach((horse, rankIdx) => {
         const lane = horse.lane;
-        startPctByLane[lane] = 4 + Math.floor(safeRoll(rng) * 9); // 4 - 12%
+        startPctByLane[lane] = round1(2 + safeRoll(rng) * 1.5); // 2.0 - 3.5% inside gate
         endPctByLane[lane] = finalTargetsByRank[rankIdx] ?? Math.max(55, 70 - rankIdx * 5);
-        // Mid-race pace curves create authentic lead changes before final stretch
-        paceBiasByLane[lane] = (safeRoll(rng) - 0.5) * 0.28;
+
+        if (archetype === 'duel') {
+            powerByLane[lane] = rankIdx <= 1 ? 1.0 : (0.95 + safeRoll(rng) * 0.1);
+            waveAmpByLane[lane] = rankIdx === 0 ? 0.09 : (rankIdx === 1 ? -0.09 : (safeRoll(rng) - 0.5) * 0.14);
+            wavePhaseByLane[lane] = 0;
+        } else if (archetype === 'closer') {
+            if (rankIdx === 0) {
+                powerByLane[lane] = 1.24;
+                waveAmpByLane[lane] = -0.04;
+            } else if (rankIdx === 1) {
+                powerByLane[lane] = 0.80;
+                waveAmpByLane[lane] = 0.05;
+            } else if (rankIdx === 2) {
+                powerByLane[lane] = 0.86;
+                waveAmpByLane[lane] = 0.03;
+            } else {
+                powerByLane[lane] = 0.95 + safeRoll(rng) * 0.13;
+                waveAmpByLane[lane] = (safeRoll(rng) - 0.5) * 0.06;
+            }
+            wavePhaseByLane[lane] = 0;
+        } else {
+            // 'pack': bunched mid-race before stretching out late
+            powerByLane[lane] = 0.92 + safeRoll(rng) * 0.1;
+            waveAmpByLane[lane] = 0.07;
+            wavePhaseByLane[lane] = safeRoll(rng) * Math.PI * 2;
+        }
     });
 
-    const totalSteps = 12;
+    const totalSteps = 32;
     const frames = [];
 
     for (let step = 0; step < totalSteps; step++) {
@@ -177,57 +211,107 @@ export function buildHorseRaceSimulation(horses, winnerLane, rng = Math.random) 
                 const lane = h.lane;
                 const startPct = startPctByLane[lane];
                 const endPct = endPctByLane[lane];
-                const curve = Math.min(0.96, Math.max(0.05, t + paceBiasByLane[lane] * Math.sin(Math.PI * t)));
-                const jitter = (safeRoll(rng) - 0.5) * 4;
-                const rawPct = Math.round(startPct + (endPct - startPct) * curve + jitter);
+
+                let baseProgress = Math.pow(t, powerByLane[lane]);
+                if (archetype === 'closer' && lane === winner.lane && t > 0.58) {
+                    const kick = (t - 0.58) / 0.42;
+                    baseProgress = baseProgress + kick * kick * 0.18;
+                }
+
+                let wave = 0;
+                if (archetype === 'pack') {
+                    // Taper wave down smoothly in the homestretch so horses separate cleanly
+                    const damp = t > 0.65 ? Math.max(0, 1 - (t - 0.65) / 0.35) : 1;
+                    wave = waveAmpByLane[lane] * Math.sin(2 * Math.PI * t + wavePhaseByLane[lane]) * damp;
+                } else {
+                    wave = waveAmpByLane[lane] * Math.sin(2 * Math.PI * t);
+                }
+
+                const jitter = (safeRoll(rng) - 0.5) * 0.025;
+                const curve = Math.min(0.985, Math.max(0.02, baseProgress + wave + jitter));
+                const rawPct = round1(startPct + (endPct - startPct) * curve);
                 const minPct = prevFrame[lane];
-                const maxPct = endPct - 1;
+                const maxPct = round1(endPct - 0.5);
                 frame[lane] = Math.min(maxPct, Math.max(minPct, rawPct));
             });
         }
         frames.push(frame);
     }
 
-    // Build 4 concise announcer one-liners anchored to actual horses in the race
-    const frame0 = frames[0];
+    // Build 4 truthful dynamic announcer cues derived from actual simulated frame positions
+    const breakFrame = frames[3] || frames[0];
     let earlyLeader = horses[0];
     for (const h of horses) {
-        if ((frame0[h.lane] || 0) > (frame0[earlyLeader.lane] || 0)) {
+        if ((breakFrame[h.lane] || 0) > (breakFrame[earlyLeader.lane] || 0)) {
             earlyLeader = h;
         }
     }
 
-    const midMover = finishingOrder[Math.min(2, finishingOrder.length - 1)] || winner;
-    const trailer = finishingOrder[finishingOrder.length - 1] || runnerUp;
+    const frame5 = frames[5];
+    const frame10 = frames[10];
+    let midLeader = horses[0];
+    let midTrailer = horses[0];
+    let midSurger = horses[0];
+    let bestGain = -Infinity;
 
-    const backstretchPool = [
-        `${midMover.name} hits the turbo button down the backstretch!`,
-        `Someone gave ${winner.name} a double espresso—look at that stride!`,
-        `${trailer.name} got distracted by a pigeon, still trotting hard!`,
-        `${runnerUp.name} and ${winner.name} are trading elbows at the rail!`
+    for (const h of horses) {
+        const pos = frame10[h.lane] || 0;
+        const gain = pos - (frame5[h.lane] || 0);
+        if (pos > (frame10[midLeader.lane] || 0)) midLeader = h;
+        if (pos < (frame10[midTrailer.lane] || 0)) midTrailer = h;
+        if (gain > bestGain) {
+            bestGain = gain;
+            midSurger = h;
+        }
+    }
+
+    const backstretchOptions = [
+        midSurger.lane !== midLeader.lane
+            ? `${midLeader.name} leads down the backstretch as ${midSurger.name} turns on the jets!`
+            : `${midLeader.name} stretches the pace down the backstretch!`,
+        midTrailer.lane !== midLeader.lane
+            ? `${midTrailer.name} briefly eyeballed a pigeon while ${midLeader.name} sets the pace!`
+            : `${midLeader.name} is locked in down the backstretch!`
     ];
-    const backstretchText = backstretchPool[Math.floor(safeRoll(rng) * backstretchPool.length)];
+    const backstretchText = backstretchOptions[Math.floor(safeRoll(rng) * backstretchOptions.length)];
+
+    const frame22 = frames[22];
+    let stretchLeader = horses[0];
+    for (const h of horses) {
+        if ((frame22[h.lane] || 0) > (frame22[stretchLeader.lane] || 0)) {
+            stretchLeader = h;
+        }
+    }
+    const homestretchText = stretchLeader.lane !== winner.lane
+        ? `Here comes ${winner.name} flying on the outside down the homestretch!`
+        : `Down the stretch—${winner.name} and ${runnerUp.name} are neck-and-neck!`;
+
+    const finishMargin = round1(100 - (frames[totalSteps - 1][runnerUp.lane] || 0));
+    const finishText = finishMargin <= 3
+        ? `PHOTO FINISH! ${winner.name} (${winner.oddsLabel}) edges ${runnerUp.name} by a nose!`
+        : `AT THE WIRE! ${winner.name} (${winner.oddsLabel}) storms past ${runnerUp.name}!`;
 
     const commentary = [
         {
             frame: 0,
-            text: `Gates fly open! ${earlyLeader.name} bolts out to the early lead!`
+            text: `AND THEY'RE OFF! ${earlyLeader.name} bursts cleanly from the gate!`
         },
         {
-            frame: 4,
+            frame: 10,
             text: backstretchText
         },
         {
-            frame: 8,
-            text: `${winner.name} and ${runnerUp.name} are neck-and-neck entering the homestretch!`
+            frame: 22,
+            text: homestretchText
         },
         {
-            frame: 11,
-            text: `PHOTO FINISH! ${winner.name} (${winner.oddsLabel}) storms across the wire ahead of ${runnerUp.name}!`
+            frame: 31,
+            text: finishText
         }
     ];
 
     return {
+        archetype,
         finishingOrder,
         winner,
         runnerUp,
@@ -244,11 +328,23 @@ export function buildHorseRaceSimulation(horses, winnerLane, rng = Math.random) 
  * @param {number} betAmount
  * @param {number|null} [injectedWinnerLane=null]
  * @param {Function} [rng=Math.random]
+ * @param {Object|null} [precomputedSimulation=null]
  * @returns {Object}
  */
-export function runHorseRace(user, horses, selectedLane, betAmount, injectedWinnerLane = null, rng = Math.random) {
+export function runHorseRace(
+    user,
+    horses,
+    selectedLane,
+    betAmount,
+    injectedWinnerLane = null,
+    rng = Math.random,
+    precomputedSimulation = null
+) {
     if (!user || !isAlive(user)) {
         return { success: false, msg: 'Cannot gamble while dead or at 0 HP.' };
+    }
+    if (user.inPrison) {
+        return { success: false, msg: 'You cannot bet on horse racing while in prison.' };
     }
     if (typeof user.age === 'number' && user.age < 18) {
         return { success: false, msg: 'You must be at least 18 years old to bet on horse racing.' };
@@ -277,15 +373,27 @@ export function runHorseRace(user, horses, selectedLane, betAmount, injectedWinn
         };
     }
 
-    let winner = null;
-    if (injectedWinnerLane !== null && injectedWinnerLane !== undefined) {
-        winner = horses.find(h => h.lane === Number(injectedWinnerLane));
-    }
-    if (!winner) {
-        winner = pickHorseRaceWinner(horses, rng);
+    const hasPrecomputed = Boolean(
+        precomputedSimulation
+        && Array.isArray(precomputedSimulation.finishingOrder)
+        && precomputedSimulation.finishingOrder.length > 0
+        && precomputedSimulation.winner
+    );
+
+    let simulation = precomputedSimulation;
+    let winner = hasPrecomputed ? precomputedSimulation.winner : null;
+
+    if (!hasPrecomputed) {
+        if (injectedWinnerLane !== null && injectedWinnerLane !== undefined) {
+            winner = horses.find(h => h.lane === Number(injectedWinnerLane));
+        }
+        if (!winner) {
+            winner = pickHorseRaceWinner(horses, rng);
+        }
+        simulation = buildHorseRaceSimulation(horses, winner.lane, rng);
+        winner = simulation.winner;
     }
 
-    const simulation = buildHorseRaceSimulation(horses, winner.lane, rng);
     const selectedFinishRank = simulation.finishingOrder.findIndex(h => h.lane === selectedHorse.lane) + 1;
     const isWin = winner.lane === selectedHorse.lane;
     const isLongshotWin = isWin && selectedHorse.odds >= HORSE_RACE_LONGSHOT_MIN_ODDS;

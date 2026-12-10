@@ -9,20 +9,28 @@ import { SoundManager } from '../../core/soundManager.js';
 
 const get = id => document.getElementById(id);
 
+const LANE_STRIDE_DELAYS_MS = [0, -85, -170, -255, -130];
+const RANK_ORDINAL_LABELS = ['1st', '2nd', '3rd', '4th', '5th'];
+
 let activeLineup = null;
 let selectedLane = 1;
 let currentBetAmount = 100;
 let isHorseRaceRunning = false;
 let activeRaceInterval = null;
+let activeFinishTimeout = null;
 let activeRaceRunId = 0;
 
 /**
- * Resets module state and clears any active race animation interval (for unit tests).
+ * Resets module state and clears any active race animation timers (for unit tests).
  */
 export function _resetHorseRacingStateForTesting() {
     if (activeRaceInterval) {
         clearInterval(activeRaceInterval);
         activeRaceInterval = null;
+    }
+    if (activeFinishTimeout) {
+        clearTimeout(activeFinishTimeout);
+        activeFinishTimeout = null;
     }
     isHorseRaceRunning = false;
     activeLineup = null;
@@ -91,7 +99,7 @@ function renderBettingModalContent(user) {
         const isSelected = horse.lane === selectedLane;
         const isLongshot = horse.odds >= GameLogic.HORSE_RACE_LONGSHOT_MIN_ODDS;
         const rowClasses = isSelected
-            ? 'border-emerald-400 bg-emerald-950/40 ring-1 ring-emerald-500/40'
+            ? 'horse-race-selected-row border-emerald-400 bg-emerald-950/40 ring-1 ring-emerald-500/40'
             : 'border-slate-700 bg-slate-800/80 hover:border-slate-500';
         const oddsClasses = isLongshot
             ? 'bg-amber-950/70 text-amber-300 border-amber-600/60'
@@ -115,9 +123,16 @@ function renderBettingModalContent(user) {
         `;
     }).join('');
 
-    const preset25 = Math.min(25, maxWager);
-    const preset100 = Math.min(100, maxWager);
-    const preset500 = Math.min(500, maxWager);
+    const presetButtonsHtml = [25, 100, 500].map(amt => {
+        const disabled = amt > maxWager;
+        const cls = disabled
+            ? 'bg-slate-800/50 text-slate-500 border-slate-700/60 opacity-40 cursor-not-allowed'
+            : 'bg-slate-800 hover:bg-slate-700 text-slate-300 border-slate-700';
+        return `<button data-action="setHorseRaceBet" data-args="${amt}" ${disabled ? 'disabled' : ''} class="${cls} text-xs py-1.5 rounded-lg font-bold border transition">${Utils.formatMoney(amt)}</button>`;
+    }).join('');
+
+    const minLabel = Utils.formatMoney(GameLogic.HORSE_RACE_MIN_BET);
+    const maxLabel = Utils.formatMoney(GameLogic.HORSE_RACE_MAX_BET);
 
     return `
         <div class="space-y-3 text-left">
@@ -142,11 +157,11 @@ function renderBettingModalContent(user) {
             </div>
 
             <div class="pt-2 border-t border-slate-700/80 space-y-2">
-                <div class="flex items-center justify-between text-xs">
+                <div class="flex items-center justify-between text-xs gap-2">
                     <label for="horse-race-bet-amt" class="font-bold text-slate-400 uppercase tracking-wider text-[11px]">
-                        Wager ($25 – $100K)
+                        Wager (${minLabel} – ${maxLabel})
                     </label>
-                    <span class="text-slate-300">
+                    <span class="text-slate-300 shrink-0">
                         Pays: <strong id="horse-race-payout-preview" class="text-emerald-400">${Utils.formatMoney(potentialPayout)}</strong>
                     </span>
                 </div>
@@ -159,9 +174,7 @@ function renderBettingModalContent(user) {
                     class="w-full bg-slate-900 border border-slate-600 rounded-xl py-2 px-3 text-white text-center font-bold text-base outline-none focus:border-emerald-500"
                 >
                 <div class="grid grid-cols-4 gap-1.5">
-                    <button data-action="setHorseRaceBet" data-args="${preset25}" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1.5 rounded-lg font-bold border border-slate-700 transition">${Utils.formatMoney(preset25)}</button>
-                    <button data-action="setHorseRaceBet" data-args="${preset100}" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1.5 rounded-lg font-bold border border-slate-700 transition">${Utils.formatMoney(preset100)}</button>
-                    <button data-action="setHorseRaceBet" data-args="${preset500}" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1.5 rounded-lg font-bold border border-slate-700 transition">${Utils.formatMoney(preset500)}</button>
+                    ${presetButtonsHtml}
                     <button data-action="setHorseRaceBet" data-args="'max'" class="bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs py-1.5 rounded-lg font-bold border border-slate-700 transition">Max</button>
                 </div>
             </div>
@@ -179,25 +192,32 @@ function renderBettingModalContent(user) {
 }
 
 function renderLiveTrackHtml(lineup, chosenLane, wager, selectedHorse, initialFrame, initialCommentary) {
-    const lanesHtml = lineup.map(horse => {
-        const pct = Math.min(100, Math.max(0, Number(initialFrame?.[horse.lane]) || 5));
+    const lanesHtml = lineup.map((horse, idx) => {
+        const pct = Math.min(100, Math.max(0, Number(initialFrame?.[horse.lane]) || 2.5));
         const isPick = horse.lane === Number(chosenLane);
+        const strideDelay = LANE_STRIDE_DELAYS_MS[idx % LANE_STRIDE_DELAYS_MS.length];
         return `
-            <div class="space-y-1">
+            <div id="horse-lane-box-${horse.lane}" class="space-y-1 transition-all duration-200">
                 <div class="flex items-center justify-between text-[11px] gap-2">
                     <div class="flex items-center gap-1.5 min-w-0">
                         <span class="w-4 h-4 rounded ${horse.silk.bg} ${horse.silk.text} flex items-center justify-center text-[10px] font-extrabold shrink-0">${horse.lane}</span>
                         <span class="font-bold truncate ${isPick ? 'text-emerald-300' : 'text-slate-200'}">${Utils.escapeHtml(horse.name)}</span>
-                        ${isPick ? '<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.2 rounded bg-emerald-950 text-emerald-300 border border-emerald-600/60 shrink-0">YOUR PICK</span>' : ''}
+                        ${isPick ? '<span class="text-[9px] font-extrabold uppercase px-1.5 py-0.5 rounded bg-emerald-950 text-emerald-300 border border-emerald-600/60 shrink-0">YOUR PICK</span>' : ''}
                     </div>
-                    <span class="text-[10px] font-bold text-slate-400 shrink-0">${Utils.escapeHtml(horse.oddsLabel)}</span>
+                    <div class="flex items-center gap-1.5 shrink-0">
+                        <span id="horse-rank-${horse.lane}" class="text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Gate</span>
+                        <span class="text-[10px] font-bold text-slate-400">${Utils.escapeHtml(horse.oddsLabel)}</span>
+                    </div>
                 </div>
-                <div class="bg-slate-900 border ${isPick ? 'border-emerald-500/60' : 'border-slate-700'} h-6 rounded-lg relative overflow-hidden">
-                    <div id="horse-bar-${horse.lane}" class="h-full ${horse.silk.bar} opacity-35 transition-all duration-200 ease-linear" style="width: ${pct}%"></div>
-                    <div id="horse-marker-${horse.lane}" class="absolute top-0 bottom-0 flex items-center transition-all duration-200 ease-linear" style="left: max(4px, calc(${pct}% - 18px))">
-                        <span class="inline-block -scale-x-100 text-sm leading-none">🐎</span>
+                <div class="horse-lane-rail bg-slate-900 border ${isPick ? 'border-emerald-500/60' : 'border-slate-700'} h-7 rounded-lg relative overflow-hidden">
+                    <div class="absolute inset-y-0 left-1 right-4">
+                        <div id="horse-bar-${horse.lane}" class="h-full rounded-l ${horse.silk.bar} opacity-35" style="width: ${pct}%; transition: width 90ms linear"></div>
+                        <div id="horse-marker-${horse.lane}" class="absolute top-0 bottom-0 flex items-center" style="left: ${pct}%; transform: translateX(-78%); transition: left 90ms linear">
+                            <span id="horse-dust-${horse.lane}" class="horse-dust text-[10px] mr-0.5 opacity-0 leading-none pointer-events-none">💨</span>
+                            <span id="horse-sprite-${horse.lane}" class="horse-runner-sprite horse-gallop-runner text-base leading-none" style="animation-delay: ${strideDelay}ms">🏇</span>
+                        </div>
                     </div>
-                    <span class="absolute right-1.5 top-0 bottom-0 flex items-center text-xs pointer-events-none">🏁</span>
+                    <div class="horse-finish-line absolute top-0 bottom-0 right-1.5 w-2 pointer-events-none"></div>
                 </div>
             </div>
         `;
@@ -205,12 +225,12 @@ function renderLiveTrackHtml(lineup, chosenLane, wager, selectedHorse, initialFr
 
     return `
         <div class="space-y-3 text-left">
-            <div class="bg-slate-900/90 border border-amber-500/40 rounded-xl px-3 py-2 flex items-center gap-2">
+            <div class="horse-commentary-bar bg-slate-900/90 border border-amber-500/40 rounded-xl px-3 py-2 flex items-center gap-2">
                 <i class="fas fa-bullhorn text-amber-400 text-xs shrink-0"></i>
                 <span id="horse-race-commentary" class="text-xs font-semibold text-amber-200">${Utils.escapeHtml(initialCommentary)}</span>
             </div>
 
-            <div id="horse-race-track" class="space-y-2 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
+            <div id="horse-race-track" class="space-y-2.5 bg-slate-950/60 p-3 rounded-xl border border-slate-800">
                 ${lanesHtml}
             </div>
 
@@ -270,11 +290,38 @@ function renderResultHtml(result) {
     `;
 }
 
+function updateLiveRankBadges(lineup, frame, isFinalFrame, winnerLane) {
+    const ordered = [...lineup].sort((a, b) => {
+        const diff = (Number(frame[b.lane]) || 0) - (Number(frame[a.lane]) || 0);
+        return diff !== 0 ? diff : a.lane - b.lane;
+    });
+
+    ordered.forEach((horse, rankIdx) => {
+        const rankEl = get(`horse-rank-${horse.lane}`);
+        if (!rankEl) return;
+
+        if (isFinalFrame && horse.lane === winnerLane) {
+            rankEl.textContent = '🏆 1ST';
+            rankEl.className = 'text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-950/80 text-amber-300 border border-amber-500/70';
+        } else if (rankIdx === 0) {
+            rankEl.textContent = '1st';
+            rankEl.className = 'text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/60';
+        } else {
+            rankEl.textContent = RANK_ORDINAL_LABELS[rankIdx] || `${rankIdx + 1}`;
+            rankEl.className = 'text-[10px] font-extrabold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700';
+        }
+    });
+}
+
 export function openHorseRacingModal() {
     if (isHorseRaceRunning) return;
     const user = state.gameState?.user;
     if (!user) return;
 
+    if (user.inPrison) {
+        UI.showModal('Incarcerated', 'You cannot bet on horse racing while in prison.');
+        return;
+    }
     if ((user.age || 0) < 18) {
         UI.showModal('Age Restriction', 'You must be at least 18 years old to bet on horse racing.');
         return;
@@ -361,11 +408,16 @@ export function confirmHorseRaceBet() {
         UI.showModal('Unavailable', 'Cannot gamble while dead or at 0 HP.');
         return;
     }
+    if (user.inPrison) {
+        UI.showModal('Incarcerated', 'You cannot bet on horse racing while in prison.');
+        return;
+    }
     if ((user.age || 0) < 18) {
         UI.showModal('Age Restriction', 'You must be at least 18 years old to bet on horse racing.');
         return;
     }
 
+    const maxWager = getMaxWagerForUser(user);
     const betInput = get('horse-race-bet-amt');
     const rawWager = betInput ? betInput.value : currentBetAmount;
     const wager = Math.floor(Number(rawWager) || 0);
@@ -373,12 +425,17 @@ export function confirmHorseRaceBet() {
     if (wager < GameLogic.HORSE_RACE_MIN_BET || wager > GameLogic.HORSE_RACE_MAX_BET) {
         UI.showModal(
             'Invalid Bet',
-            `Horse racing wagers must be between ${Utils.formatMoney(GameLogic.HORSE_RACE_MIN_BET)} and ${Utils.formatMoney(GameLogic.HORSE_RACE_MAX_BET)}.`
+            `Horse racing wagers must be between ${Utils.formatMoney(GameLogic.HORSE_RACE_MIN_BET)} and ${Utils.formatMoney(GameLogic.HORSE_RACE_MAX_BET)}.`,
+            () => bindBetInputListener(maxWager)
         );
         return;
     }
     if ((user.money || 0) < wager) {
-        UI.showModal('Insufficient Funds', `You do not have ${Utils.formatMoney(wager)} to place this bet.`);
+        UI.showModal(
+            'Insufficient Funds',
+            `You do not have ${Utils.formatMoney(wager)} to place this bet.`,
+            () => bindBetInputListener(maxWager)
+        );
         return;
     }
 
@@ -396,11 +453,13 @@ export function confirmHorseRaceBet() {
     const simulation = GameLogic.buildHorseRaceSimulation(lineup, winner.lane);
     const { frames, commentary } = simulation;
     const initialFrame = frames[0] || {};
-    const initialCommentary = commentary[0]?.text || 'And they are off!';
+    const initialCommentary = commentary[0]?.text || "AND THEY'RE OFF!";
 
     isHorseRaceRunning = true;
     activeRaceRunId += 1;
     const runId = activeRaceRunId;
+
+    SoundManager.play('raceStart');
 
     const trackHtml = renderLiveTrackHtml(lineup, chosenLane, wager, chosenHorse, initialFrame, initialCommentary);
     updateModalContents('Race in Progress...', trackHtml);
@@ -413,9 +472,10 @@ export function confirmHorseRaceBet() {
     let step = 0;
 
     const finishHorseRace = () => {
+        activeFinishTimeout = null;
         if (runId !== activeRaceRunId) return;
         try {
-            const result = GameLogic.runHorseRace(user, lineup, chosenLane, wager, winner.lane);
+            const result = GameLogic.runHorseRace(user, lineup, chosenLane, wager, winner.lane, Math.random, simulation);
             if (result.success) {
                 if (result.isLongshotWin) {
                     SoundManager.play('jackpot');
@@ -455,6 +515,10 @@ export function confirmHorseRaceBet() {
                 clearInterval(activeRaceInterval);
                 activeRaceInterval = null;
             }
+            if (activeFinishTimeout) {
+                clearTimeout(activeFinishTimeout);
+                activeFinishTimeout = null;
+            }
         }
     };
 
@@ -473,23 +537,62 @@ export function confirmHorseRaceBet() {
                 clearInterval(activeRaceInterval);
                 activeRaceInterval = null;
             }
-            finishHorseRace();
             return;
         }
 
         const frame = frames[step];
+        const isFinalFrame = step === frames.length - 1;
+
         for (const horse of lineup) {
             const pct = Math.min(100, Math.max(0, Number(frame[horse.lane]) || 0));
             const barEl = get(`horse-bar-${horse.lane}`);
             const markerEl = get(`horse-marker-${horse.lane}`);
+            const dustEl = get(`horse-dust-${horse.lane}`);
+            const spriteEl = get(`horse-sprite-${horse.lane}`);
+
             if (barEl) barEl.style.width = `${pct}%`;
-            if (markerEl) markerEl.style.left = `max(4px, calc(${pct}% - 18px))`;
+            if (markerEl) markerEl.style.left = `${pct}%`;
+
+            if (dustEl) {
+                if (isFinalFrame) {
+                    dustEl.style.opacity = '0';
+                    dustEl.classList.remove('horse-dust-active');
+                } else {
+                    dustEl.style.opacity = '0.75';
+                    dustEl.classList.add('horse-dust-active');
+                }
+            }
+
+            if (spriteEl && isFinalFrame) {
+                spriteEl.classList.remove('horse-gallop-runner');
+            }
         }
+
+        updateLiveRankBadges(lineup, frame, isFinalFrame, winner.lane);
 
         const cue = commentary.find(c => c.frame === step);
         if (cue) {
             const commentaryEl = get('horse-race-commentary');
-            if (commentaryEl) commentaryEl.textContent = cue.text;
+            if (commentaryEl) {
+                commentaryEl.textContent = cue.text;
+                commentaryEl.classList.remove('horse-commentary-pop');
+                if (commentaryEl.offsetWidth !== undefined) {
+                    void commentaryEl.offsetWidth;
+                }
+                commentaryEl.classList.add('horse-commentary-pop');
+            }
         }
-    }, 200);
+
+        if (isFinalFrame) {
+            if (activeRaceInterval) {
+                clearInterval(activeRaceInterval);
+                activeRaceInterval = null;
+            }
+            const winnerLaneEl = get(`horse-lane-box-${winner.lane}`);
+            if (winnerLaneEl) {
+                winnerLaneEl.classList.add('horse-lane-winner');
+            }
+            activeFinishTimeout = setTimeout(finishHorseRace, 750);
+        }
+    }, 85);
 }
