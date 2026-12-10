@@ -360,6 +360,7 @@ export const ACTION_TO_MODULE = {
     // Main Screen & Character Creation
     openPlayerOverviewModal: 'playerOverview',
     openCashflowModal: 'playerOverview',
+    switchCashflowTab: 'playerOverview',
     renderCharCreation: 'charCreation',
     cycleTrait: 'charCreation',
     randomizeSection: 'charCreation',

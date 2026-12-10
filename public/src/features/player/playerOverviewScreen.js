@@ -87,12 +87,11 @@ export function openPlayerOverviewModal() {
 
     // 8. Education Milestones & Status
     const educationMilestones = GameLogic.getEducationMilestones(user);
-    const educationString = GameLogic.formatEducationMilestones(user, ', ', 'No Formal Education');
     const currentEduStatus = GameLogic.getCurrentEducationStatus(user);
     const achProgress = getAchievementProgress();
 
     const modalHtml = `
-        <div class="space-y-4">
+        <div class="space-y-3.5">
             <!-- Header Identity Banner (Clickable -> Opens Family Graveyard) -->
             <div data-action="renderGraveyardModal" class="bg-slate-800/90 hover:bg-slate-800 p-4 rounded-xl border border-slate-700 text-center flex flex-col items-center shadow-lg cursor-pointer transition group" title="Click to View Family Graveyard & Lineage">
                 <div class="w-16 h-16 rounded-full bg-slate-900 overflow-hidden flex items-center justify-center border-2 border-blue-400 mb-2 shadow-md group-hover:border-amber-400 transition">
@@ -105,29 +104,13 @@ export function openPlayerOverviewModal() {
                 <div class="text-xs ${user.inPrison ? 'text-red-400 font-bold' : 'text-blue-400 font-semibold'} uppercase tracking-wider mt-0.5">${statusText}</div>
                 <div class="text-xs text-slate-400 mt-1">Based in <span class="text-white font-bold">${Utils.escapeHtml(city)}</span></div>
                 <div class="text-[10px] text-amber-400 font-bold mt-2 px-2.5 py-0.5 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center gap-1 group-hover:bg-amber-500/20 transition">
-                    <i class="fas fa-monument"></i> Generation ${currentGen} Lineage • ${pastLivesCount} Past ${pastLivesCount === 1 ? 'Life' : 'Lives'} &rarr;
+                    <i class="fas fa-monument"></i> Family Lineage &amp; Graveyard • Gen ${currentGen} (${pastLivesCount} Past) &rarr;
                 </div>
             </div>
 
-            <!-- Family Graveyard Quick Access Card -->
-            <div data-action="renderGraveyardModal" class="bg-slate-800 hover:bg-slate-700/80 p-3 rounded-xl border border-slate-700 flex items-center justify-between cursor-pointer transition">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-8 h-8 rounded-lg bg-amber-500/20 text-amber-400 border border-amber-500/30 flex items-center justify-center text-sm">
-                        <i class="fas fa-monument"></i>
-                    </div>
-                    <div>
-                        <div class="text-xs font-bold text-white">Family Lineage & Graveyard</div>
-                        <div class="text-[10px] text-slate-400">Generation ${currentGen} • ${pastLivesCount} Ancestor ${pastLivesCount === 1 ? 'Record' : 'Records'}</div>
-                    </div>
-                </div>
-                <div class="text-xs font-bold text-amber-400 flex items-center gap-1">
-                    View <i class="fas fa-chevron-right text-[10px]"></i>
-                </div>
-            </div>
-
-            <!-- Core Character Stats Bars -->
+            <!-- Core Character Stats Bars (Compact 2x2 Grid) -->
             <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 space-y-2.5">
-                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider mb-1 flex items-center justify-between">
+                <div class="text-[11px] font-bold text-slate-400 uppercase tracking-wider flex items-center justify-between">
                     <span><i class="fas fa-chart-bar text-blue-400 mr-1"></i> Core Life Stats</span>
                     ${isGodMode ? `
                         <div class="flex items-center gap-1.5">
@@ -142,48 +125,50 @@ export function openPlayerOverviewModal() {
                         <span class="text-xs text-white font-bold">${user.age} yrs old</span>
                     `}
                 </div>
-                
-                <!-- Health Bar -->
-                <div>
-                    <div class="flex justify-between text-xs font-bold mb-1">
-                        <span class="text-emerald-400 flex items-center gap-1"><i class="fas fa-heart text-[10px]"></i> Health</span>
-                        <span class="${healthBadgeColor}">${currentHealth}%</span>
-                    </div>
-                    <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden">
-                        <div class="h-full bg-emerald-500 transition-all duration-300" style="width: ${currentHealth}%"></div>
-                    </div>
-                </div>
 
-                <!-- Happiness Bar -->
-                <div>
-                    <div class="flex justify-between text-xs font-bold mb-1">
-                        <span class="text-amber-400 flex items-center gap-1"><i class="fas fa-smile text-[10px]"></i> Happiness</span>
-                        <span class="text-amber-400">${currentHappiness}%</span>
+                <div class="grid grid-cols-2 gap-x-4 gap-y-2.5">
+                    <!-- Health Bar -->
+                    <div>
+                        <div class="flex justify-between text-xs font-bold mb-1">
+                            <span class="text-emerald-400 flex items-center gap-1"><i class="fas fa-heart text-[10px]"></i> Health</span>
+                            <span class="${healthBadgeColor}">${currentHealth}%</span>
+                        </div>
+                        <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden">
+                            <div class="h-full bg-emerald-500 transition-all duration-300" style="width: ${currentHealth}%"></div>
+                        </div>
                     </div>
-                    <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden">
-                        <div class="h-full bg-amber-400 transition-all duration-300" style="width: ${currentHappiness}%"></div>
-                    </div>
-                </div>
 
-                <!-- Smarts Bar -->
-                <div>
-                    <div class="flex justify-between text-xs font-bold mb-1">
-                        <span class="text-blue-400 flex items-center gap-1"><i class="fas fa-brain text-[10px]"></i> Smarts</span>
-                        <span class="text-blue-400">${currentSmarts}%</span>
+                    <!-- Happiness Bar -->
+                    <div>
+                        <div class="flex justify-between text-xs font-bold mb-1">
+                            <span class="text-amber-400 flex items-center gap-1"><i class="fas fa-smile text-[10px]"></i> Happiness</span>
+                            <span class="text-amber-400">${currentHappiness}%</span>
+                        </div>
+                        <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden">
+                            <div class="h-full bg-amber-400 transition-all duration-300" style="width: ${currentHappiness}%"></div>
+                        </div>
                     </div>
-                    <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden">
-                        <div class="h-full bg-blue-500 transition-all duration-300" style="width: ${currentSmarts}%"></div>
-                    </div>
-                </div>
 
-                <!-- Looks Bar -->
-                <div>
-                    <div class="flex justify-between text-xs font-bold mb-1">
-                        <span class="text-pink-400 flex items-center gap-1"><i class="fas fa-sparkles text-[10px]"></i> Looks</span>
-                        <span class="text-pink-400">${currentLooks}%</span>
+                    <!-- Smarts Bar -->
+                    <div>
+                        <div class="flex justify-between text-xs font-bold mb-1">
+                            <span class="text-blue-400 flex items-center gap-1"><i class="fas fa-brain text-[10px]"></i> Smarts</span>
+                            <span class="text-blue-400">${currentSmarts}%</span>
+                        </div>
+                        <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden">
+                            <div class="h-full bg-blue-500 transition-all duration-300" style="width: ${currentSmarts}%"></div>
+                        </div>
                     </div>
-                    <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden">
-                        <div class="h-full bg-pink-500 transition-all duration-300" style="width: ${currentLooks}%"></div>
+
+                    <!-- Looks Bar -->
+                    <div>
+                        <div class="flex justify-between text-xs font-bold mb-1">
+                            <span class="text-pink-400 flex items-center gap-1"><i class="fas fa-sparkles text-[10px]"></i> Looks</span>
+                            <span class="text-pink-400">${currentLooks}%</span>
+                        </div>
+                        <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden">
+                            <div class="h-full bg-pink-500 transition-all duration-300" style="width: ${currentLooks}%"></div>
+                        </div>
                     </div>
                 </div>
 
@@ -288,24 +273,6 @@ export function openPlayerOverviewModal() {
 
             <!-- Life Context Details -->
             <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 space-y-2.5 text-xs">
-                ${user.isRetired && user.retirementPension > 0 ? `
-                    <div class="flex justify-between items-center border-b border-slate-700/60 pb-2">
-                        <span class="text-slate-400 flex items-center gap-1.5 font-medium">
-                            <i class="fas fa-cocktail text-amber-400"></i> Pension
-                        </span>
-                        <span class="font-bold text-amber-400 text-right">${Utils.formatMoney(user.retirementPension)}/yr <span class="text-slate-400 text-[10px] font-normal">(+${Utils.formatMoney(Math.floor(user.retirementPension / 12))}/mo)</span></span>
-                    </div>
-                ` : ''}
-
-                <div class="flex justify-between items-center border-b border-slate-700/60 pb-2">
-                    <span class="text-slate-400 flex items-center gap-1.5 font-medium">
-                        <i class="fas fa-graduation-cap text-indigo-400"></i> Education
-                    </span>
-                    <span class="font-bold text-white text-right max-w-[220px] truncate" title="${Utils.escapeHtml(educationString)}">
-                        ${Utils.escapeHtml(educationString)}
-                    </span>
-                </div>
-
                 <div class="flex justify-between items-center border-b border-slate-700/60 pb-2">
                     <span class="text-slate-400 flex items-center gap-1.5 font-medium">
                         <i class="fas ${romanceIcon}"></i> Relationship
@@ -362,9 +329,9 @@ export function openPlayerOverviewModal() {
     });
 }
 
-export function openCashflowModal() {
-    if (!state.gameState || !state.gameState.user) return;
-    const user = state.gameState.user;
+let _cashflowTab = 'cashflow';
+
+function buildCashflowModalHtml(user, activeTab) {
     const breakdown = GameLogic.calculateFinancialBreakdown(user);
     const { cashflow, netWorth } = breakdown;
 
@@ -399,7 +366,6 @@ export function openCashflowModal() {
                 </div>
                 <div class="text-right shrink-0">
                     <div class="text-xs font-bold font-mono ${valueColor}">${sign}${Utils.formatMoney(amount)}<span class="text-[9px] text-slate-400 font-normal">/mo</span></div>
-                    <div class="text-[10px] text-slate-400 font-mono">${sign}${Utils.formatMoney(annualAmount)}<span class="text-[9px] text-slate-500">/yr</span></div>
                 </div>
             </div>
         `;
@@ -430,15 +396,128 @@ export function openCashflowModal() {
         `;
     };
 
+    const renderLedgerGroup = (items, isExpense) => {
+        const active = items.filter(i => (i.monthly || 0) !== 0 || (i.annual || 0) !== 0);
+        const inactive = items.filter(i => (i.monthly || 0) === 0 && (i.annual || 0) === 0);
+        const activeHtml = active.length > 0
+            ? active.map(i => renderLedgerRow(i, isExpense)).join('')
+            : `<div class="text-xs text-slate-400 italic py-2 text-center">No active ${isExpense ? 'expenses' : 'income'} ($0/mo).</div>`;
+        const inactiveHtml = inactive.length > 0 ? `
+            <details class="mt-2 pt-2 border-t border-slate-700/50">
+                <summary class="text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer font-semibold select-none">
+                    Show ${inactive.length} inactive ${inactive.length === 1 ? 'category' : 'categories'} ($0)
+                </summary>
+                <div class="mt-1.5 divide-y divide-slate-700/40">
+                    ${inactive.map(i => renderLedgerRow(i, isExpense)).join('')}
+                </div>
+            </details>
+        ` : '';
+        return `<div class="divide-y divide-slate-700/40">${activeHtml}</div>${inactiveHtml}`;
+    };
+
     const totalFlowMagnitude = Math.max(1, cashflow.monthlyIncome + cashflow.monthlyOutflow);
     const incomeBarPct = Math.round((cashflow.monthlyIncome / totalFlowMagnitude) * 100);
     const outflowBarPct = 100 - incomeBarPct;
 
-    const modalHtml = `
-        <div id="cashflow-breakdown-modal" class="space-y-4 text-left">
+    const tabBtnCls = (tab) => activeTab === tab
+        ? 'bg-blue-600 text-white shadow-sm'
+        : 'text-slate-400 hover:text-white hover:bg-slate-800/80';
+
+    const cashflowTabHtml = `
+        <!-- Income vs Outflow Visual Ratio Bar -->
+        <div class="bg-slate-800 p-3 rounded-xl border border-slate-700">
+            <div class="flex justify-between text-[11px] font-bold mb-1.5">
+                <span class="text-emerald-400"><i class="fas fa-arrow-trend-up mr-1"></i>Inflow: +${Utils.formatMoney(cashflow.monthlyIncome)}/mo</span>
+                <span class="text-rose-400">Outflow: -${Utils.formatMoney(cashflow.monthlyOutflow)}/mo<i class="fas fa-arrow-trend-down ml-1"></i></span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden flex">
+                <div class="h-full bg-emerald-500 transition-all duration-300" style="width: ${incomeBarPct}%"></div>
+                <div class="h-full bg-rose-500 transition-all duration-300" style="width: ${outflowBarPct}%"></div>
+            </div>
+        </div>
+
+        <!-- Section 1: Monthly Income Ledger -->
+        <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+            <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-700">
+                <span class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <i class="fas fa-circle-plus"></i> Monthly Income Ledger
+                </span>
+                <span class="text-xs font-bold font-mono text-emerald-400">+${Utils.formatMoney(cashflow.monthlyIncome)}/mo</span>
+            </div>
+            <div id="cashflow-income-list">
+                ${renderLedgerGroup(cashflow.incomeItems, false)}
+            </div>
+        </div>
+
+        <!-- Section 2: Monthly Expenses & Outflows Ledger -->
+        <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700">
+            <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-700">
+                <span class="text-[11px] font-bold text-rose-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <i class="fas fa-circle-minus"></i> Monthly Expenses &amp; Outflows
+                </span>
+                <span class="text-xs font-bold font-mono text-rose-400">-${Utils.formatMoney(cashflow.monthlyOutflow)}/mo</span>
+            </div>
+            <div id="cashflow-expense-list">
+                ${renderLedgerGroup(cashflow.expenseItems, true)}
+            </div>
+        </div>
+    `;
+
+    const activeAssets = netWorth.assetItems.filter(i => (i.value || 0) !== 0);
+    const inactiveAssets = netWorth.assetItems.filter(i => (i.value || 0) === 0);
+
+    const netWorthTabHtml = `
+        <!-- Section 3: Net Worth Balance Sheet (Assets vs Liabilities) -->
+        <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 space-y-3">
+            <div class="flex items-center justify-between pb-1.5 border-b border-slate-700">
+                <span class="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
+                    <i class="fas fa-vault"></i> Net Worth Breakdown
+                </span>
+                <span class="text-xs font-bold font-mono ${netWorthClass}">${Utils.formatMoney(netWorth.netWorth)}</span>
+            </div>
+
+            <div>
+                <div class="flex justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    <span>Assets</span>
+                    <span class="text-emerald-400 font-mono">${Utils.formatMoney(netWorth.totalAssets)}</span>
+                </div>
+                <div id="networth-assets-list">
+                    ${activeAssets.length > 0
+                        ? activeAssets.map(item => renderBalanceRow(item, false)).join('')
+                        : '<div class="text-xs text-slate-400 italic py-1.5 text-center">No assets held ($0).</div>'}
+                </div>
+                ${inactiveAssets.length > 0 ? `
+                    <details class="mt-2 pt-2 border-t border-slate-700/50">
+                        <summary class="text-[11px] text-slate-400 hover:text-slate-200 cursor-pointer font-semibold select-none">
+                            Show ${inactiveAssets.length} empty asset ${inactiveAssets.length === 1 ? 'category' : 'categories'} ($0)
+                        </summary>
+                        <div class="mt-1.5">
+                            ${inactiveAssets.map(item => renderBalanceRow(item, false)).join('')}
+                        </div>
+                    </details>
+                ` : ''}
+            </div>
+
+            <div class="pt-2 border-t border-slate-700/70">
+                <div class="flex justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
+                    <span>Liabilities &amp; Debt</span>
+                    <span class="text-rose-400 font-mono">-${Utils.formatMoney(netWorth.totalLiabilities)}</span>
+                </div>
+                <div id="networth-liabilities-list">
+                    ${netWorth.liabilityItems.length > 0
+                        ? netWorth.liabilityItems.map(item => renderBalanceRow(item, true)).join('')
+                        : `<div class="text-xs text-slate-400 italic py-1.5 text-center">Debt-free! No active loans or liabilities ($0).</div>`
+                    }
+                </div>
+            </div>
+        </div>
+    `;
+
+    return `
+        <div id="cashflow-breakdown-modal" class="space-y-3.5 text-left">
             <!-- Top KPI Summary Cards -->
             <div class="grid grid-cols-2 gap-2.5">
-                <div class="bg-slate-900 p-3.5 rounded-xl border border-slate-700">
+                <div class="bg-slate-900 p-3 rounded-xl border border-slate-700">
                     <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                         <i class="fas fa-scale-balanced text-amber-400"></i> Net Worth
                     </div>
@@ -450,7 +529,7 @@ export function openCashflowModal() {
                     </div>
                 </div>
 
-                <div class="bg-slate-900 p-3.5 rounded-xl border border-slate-700">
+                <div class="bg-slate-900 p-3 rounded-xl border border-slate-700">
                     <div class="text-[10px] font-bold text-slate-400 uppercase tracking-wider flex items-center gap-1.5">
                         <i class="fas fa-arrows-rotate text-blue-400"></i> Net Cashflow
                     </div>
@@ -463,82 +542,39 @@ export function openCashflowModal() {
                 </div>
             </div>
 
-            <!-- Income vs Outflow Visual Ratio Bar -->
-            <div class="bg-slate-800 p-3 rounded-xl border border-slate-700">
-                <div class="flex justify-between text-[11px] font-bold mb-1.5">
-                    <span class="text-emerald-400"><i class="fas fa-arrow-trend-up mr-1"></i>Inflow: +${Utils.formatMoney(cashflow.monthlyIncome)}/mo</span>
-                    <span class="text-rose-400">Outflow: -${Utils.formatMoney(cashflow.monthlyOutflow)}/mo<i class="fas fa-arrow-trend-down ml-1"></i></span>
-                </div>
-                <div class="w-full h-2.5 bg-slate-900 rounded-full overflow-hidden flex">
-                    <div class="h-full bg-emerald-500 transition-all duration-300" style="width: ${incomeBarPct}%"></div>
-                    <div class="h-full bg-rose-500 transition-all duration-300" style="width: ${outflowBarPct}%"></div>
-                </div>
+            <!-- 2-Tab Segmented Switcher -->
+            <div class="grid grid-cols-2 gap-1 p-1 bg-slate-900 border border-slate-700/80 rounded-xl">
+                <button type="button" data-action="switchCashflowTab" data-args="&apos;cashflow&apos;" class="py-2 px-3 rounded-lg text-xs font-bold transition ${tabBtnCls('cashflow')}">
+                    Monthly Cashflow
+                </button>
+                <button type="button" data-action="switchCashflowTab" data-args="&apos;networth&apos;" class="py-2 px-3 rounded-lg text-xs font-bold transition ${tabBtnCls('networth')}">
+                    Net Worth
+                </button>
             </div>
 
-            <!-- Section 1: Monthly Income Ledger -->
-            <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700">
-                <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-700">
-                    <span class="text-[11px] font-bold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
-                        <i class="fas fa-circle-plus"></i> Monthly Income Ledger
-                    </span>
-                    <span class="text-xs font-bold font-mono text-emerald-400">+${Utils.formatMoney(cashflow.monthlyIncome)}/mo</span>
-                </div>
-                <div id="cashflow-income-list" class="divide-y divide-slate-700/40">
-                    ${cashflow.incomeItems.map(item => renderLedgerRow(item, false)).join('')}
-                </div>
-            </div>
-
-            <!-- Section 2: Monthly Expenses & Outflows Ledger -->
-            <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700">
-                <div class="flex items-center justify-between mb-2 pb-1.5 border-b border-slate-700">
-                    <span class="text-[11px] font-bold text-rose-400 uppercase tracking-wider flex items-center gap-1.5">
-                        <i class="fas fa-circle-minus"></i> Monthly Expenses &amp; Outflows
-                    </span>
-                    <span class="text-xs font-bold font-mono text-rose-400">-${Utils.formatMoney(cashflow.monthlyOutflow)}/mo</span>
-                </div>
-                <div id="cashflow-expense-list" class="divide-y divide-slate-700/40">
-                    ${cashflow.expenseItems.map(item => renderLedgerRow(item, true)).join('')}
-                </div>
-            </div>
-
-            <!-- Section 3: Net Worth Balance Sheet (Assets vs Liabilities) -->
-            <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 space-y-3">
-                <div class="flex items-center justify-between pb-1.5 border-b border-slate-700">
-                    <span class="text-[11px] font-bold text-amber-400 uppercase tracking-wider flex items-center gap-1.5">
-                        <i class="fas fa-vault"></i> Net Worth Breakdown
-                    </span>
-                    <span class="text-xs font-bold font-mono ${netWorthClass}">${Utils.formatMoney(netWorth.netWorth)}</span>
-                </div>
-
-                <div>
-                    <div class="flex justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        <span>Assets</span>
-                        <span class="text-emerald-400 font-mono">${Utils.formatMoney(netWorth.totalAssets)}</span>
-                    </div>
-                    <div id="networth-assets-list">
-                        ${netWorth.assetItems.map(item => renderBalanceRow(item, false)).join('')}
-                    </div>
-                </div>
-
-                <div class="pt-2 border-t border-slate-700/70">
-                    <div class="flex justify-between text-[10px] font-bold uppercase tracking-wider text-slate-400 mb-1">
-                        <span>Liabilities &amp; Debt</span>
-                        <span class="text-rose-400 font-mono">-${Utils.formatMoney(netWorth.totalLiabilities)}</span>
-                    </div>
-                    <div id="networth-liabilities-list">
-                        ${netWorth.liabilityItems.length > 0
-                            ? netWorth.liabilityItems.map(item => renderBalanceRow(item, true)).join('')
-                            : `<div class="text-xs text-slate-400 italic py-1.5 text-center">Debt-free! No active loans or liabilities ($0).</div>`
-                        }
-                    </div>
-                </div>
-            </div>
+            ${activeTab === 'networth' ? netWorthTabHtml : cashflowTabHtml}
         </div>
     `;
+}
+
+export function openCashflowModal(tab = 'cashflow') {
+    if (!state.gameState || !state.gameState.user) return;
+    _cashflowTab = tab === 'networth' ? 'networth' : 'cashflow';
+    const user = state.gameState.user;
 
     UI.showCustomModal({
         title: "Cashflow & Net Worth",
-        content: modalHtml,
+        content: buildCashflowModalHtml(user, _cashflowTab),
         showCloseBtn: true
     });
+}
+
+export function switchCashflowTab(tab) {
+    if (!state.gameState || !state.gameState.user) return;
+    _cashflowTab = tab === 'networth' ? 'networth' : 'cashflow';
+    UI.replaceModalContent(
+        "Cashflow & Net Worth",
+        buildCashflowModalHtml(state.gameState.user, _cashflowTab),
+        { showCloseBtn: true }
+    );
 }

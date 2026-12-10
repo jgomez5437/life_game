@@ -1,6 +1,6 @@
 import { GameLogic } from '../../../public/src/core/gameLogic.js';
 import { state } from '../../../public/src/core/state.js';
-import { openCashflowModal, openPlayerOverviewModal } from '../../../public/src/features/player/playerOverviewScreen.js';
+import { openCashflowModal, openPlayerOverviewModal, switchCashflowTab } from '../../../public/src/features/player/playerOverviewScreen.js';
 
 describe('Feature 1.1: Cashflow & Net Worth Breakdown Modal', () => {
     beforeEach(() => {
@@ -154,7 +154,13 @@ describe('Feature 1.1: Cashflow & Net Worth Breakdown Modal', () => {
         expect(content).toContain('Property Mortgages');
         expect(content).toContain('Diet & Gym');
         expect(content).toContain('Child Support & Care');
-        expect(content).toContain('Net Worth Breakdown');
+        expect(document.querySelector('#cashflow-breakdown-modal details')).not.toBeNull();
+
+        switchCashflowTab('networth');
+        const netWorthContent = document.getElementById('modal-content').textContent;
+        expect(netWorthContent).toContain('Net Worth Breakdown');
+        expect(netWorthContent).toContain('Bank Balance (Liquid Cash)');
+        expect(document.querySelector('#cashflow-breakdown-modal details')).not.toBeNull();
     });
 
     test('openCashflowModal is a no-op without a game state', () => {

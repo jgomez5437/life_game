@@ -1804,6 +1804,21 @@ body:not(.light-mode):not(.onyx-gold-mode) .skills-tab-btn:not(.bg-indigo-600) {
         z-index: 5;
     }
 
+    body.desktop-panels-active header {
+        min-height: 3.1rem;
+        padding-top: 0.45rem;
+        padding-bottom: 0.45rem;
+    }
+
+    body.desktop-panels-active #header-desktop-bar {
+        display: flex !important;
+    }
+
+    body.desktop-panels-active #header-main-row,
+    body.desktop-panels-active #header-stats-ribbon {
+        display: none !important;
+    }
+
     body.desktop-panels-active .desktop-panel-left {
         width: 320px;
         max-width: 320px;
@@ -1836,6 +1851,14 @@ body:not(.light-mode):not(.onyx-gold-mode) .skills-tab-btn:not(.bg-indigo-600) {
     }
 }
 
+.desktop-stat-row {
+    position: relative;
+}
+
+#desktop-profile-bank-wrap .floating-stat-delta {
+    top: 4px;
+}
+
 @media (min-width: 1536px) {
     body.desktop-panels-active .desktop-panel-left {
         width: 360px;
@@ -1856,7 +1879,29 @@ body:not(.light-mode):not(.onyx-gold-mode) .skills-tab-btn:not(.bg-indigo-600) {
     }
 }
 
-/* Light Mode Overrides for Desktop Panels */
+/* Light Mode Overrides for Desktop Panels & Header Bar */
+body.light-mode.desktop-panels-active #header-desktop-bar button.text-white {
+    color: #0f172a !important;
+}
+body.light-mode.desktop-panels-active #header-desktop-store-btn {
+    background-color: #fef3c7 !important;
+    border-color: #fde68a !important;
+    color: #b45309 !important;
+}
+body.light-mode.desktop-panels-active #header-desktop-store-btn:hover {
+    background-color: #fde68a !important;
+    color: #92400e !important;
+}
+body.light-mode.desktop-panels-active #header-desktop-settings-btn {
+    background-color: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #475569 !important;
+}
+body.light-mode.desktop-panels-active #header-desktop-settings-btn:hover {
+    background-color: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+
 body.light-mode.desktop-panels-active .desktop-panel {
     background-color: #f8fafc !important;
     border-color: #e2e8f0 !important;
@@ -1925,7 +1970,13 @@ body.light-mode.desktop-panels-active .desktop-panel .desktop-rec-btn:hover {
     color: #ffffff !important;
 }
 
-/* Onyx Gold Mode Overrides for Desktop Panels */
+/* Onyx Gold Mode Overrides for Desktop Panels & Header Bar */
+body.onyx-gold-mode.desktop-panels-active #header-desktop-settings-btn {
+    background: linear-gradient(135deg, #1d2030 0%, #11131e 100%) !important;
+    border: 1px solid rgba(251, 191, 36, 0.6) !important;
+    color: #fbbf24 !important;
+}
+
 body.onyx-gold-mode.desktop-panels-active .desktop-panel {
     background: linear-gradient(180deg, #11131e 0%, #090a10 100%) !important;
     border-color: rgba(251, 191, 36, 0.35) !important;

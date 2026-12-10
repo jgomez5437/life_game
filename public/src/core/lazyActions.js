@@ -89,6 +89,7 @@ export const showFullEulogy = lazy('mainScreen', 'showFullEulogy');
 // Player Overview
 export const openPlayerOverviewModal = lazy('playerOverview', 'openPlayerOverviewModal');
 export const openCashflowModal = lazy('playerOverview', 'openCashflowModal');
+export const switchCashflowTab = lazy('playerOverview', 'switchCashflowTab');
 
 // Assets
 export const renderAssets = lazy('assets', 'renderAssets');
