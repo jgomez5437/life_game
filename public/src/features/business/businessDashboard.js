@@ -61,20 +61,20 @@ export function renderBusinessDashboard() {
     const canIPO = !user.isPublic && valuation >= 25000000 && (user.equityOwned || 0) >= 0.20;
     const opsAlert = lowCash || (user.employees || 0) >= hq.maxEmployees;
 
-    // Dynamic Tab Navigation Bar with Contextual Badges
+    // Compact Non-Scrolling Tab Navigation Bar
     const tabs = [
-        { id: 'overview',   name: 'HQ Overview',    icon: 'fa-landmark' },
-        { id: 'operations', name: 'Operations',     icon: 'fa-industry', badge: opsAlert ? '!' : null, badgeTone: lowCash ? 'bg-rose-500 text-white' : 'bg-amber-500 text-slate-950' },
-        { id: 'marketing',  name: 'Sales & Growth', icon: 'fa-bullhorn' },
-        { id: 'hr',         name: 'HR & Culture',   icon: 'fa-users' },
-        { id: 'finance',    name: 'Finance & VC',   icon: 'fa-coins',    badge: canIPO ? 'IPO' : (vcOffers.length > 0 ? String(vcOffers.length) : null), badgeTone: canIPO ? 'bg-emerald-500 text-slate-950' : 'bg-indigo-500 text-white' }
+        { id: 'overview',   name: 'Overview', icon: 'fa-landmark' },
+        { id: 'operations', name: 'Ops',      icon: 'fa-industry', badge: opsAlert ? '!' : null, badgeTone: lowCash ? 'bg-rose-500 text-white' : 'bg-amber-500 text-slate-950' },
+        { id: 'marketing',  name: 'Sales',    icon: 'fa-bullhorn' },
+        { id: 'hr',         name: 'Team',     icon: 'fa-users' },
+        { id: 'finance',    name: 'Finance',  icon: 'fa-coins',    badge: canIPO ? 'IPO' : (vcOffers.length > 0 ? String(vcOffers.length) : null), badgeTone: canIPO ? 'bg-emerald-500 text-slate-950' : 'bg-indigo-500 text-white' }
     ];
 
     const tabNavHtml = `
-        <div id="business-tab-nav" class="flex border-b border-slate-700 mb-5 space-x-1 overflow-x-auto pb-1 touch-pan-x overscroll-contain select-none">
+        <div id="business-tab-nav" class="flex border-b border-slate-700 mb-4 space-x-1 overflow-x-auto pb-1 touch-pan-x overscroll-contain select-none">
             ${tabs.map(t => `
                 <button data-action="setBusinessTab" data-args="&apos;${t.id}&apos;"
-                        class="px-4 py-2.5 rounded-t-lg font-bold text-xs flex items-center gap-2 whitespace-nowrap transition ${activeBusinessTab === t.id ? 'bg-indigo-600 text-white border-b-2 border-indigo-400 font-extrabold shadow-sm' : 'bg-slate-800/60 text-slate-400 hover:text-white hover:bg-slate-700'}">
+                        class="flex-1 min-w-0 px-2.5 py-2 rounded-t-lg font-bold text-xs flex items-center justify-center gap-1.5 whitespace-nowrap transition ${activeBusinessTab === t.id ? 'bg-indigo-600 text-white border-b-2 border-indigo-400 font-extrabold shadow-sm' : 'bg-slate-800/60 text-slate-400 hover:text-white hover:bg-slate-700'}">
                     <i class="fas ${t.icon}"></i>
                     <span>${t.name}</span>
                     ${t.badge ? `<span class="text-[9px] px-1.5 py-0.5 rounded-full font-extrabold leading-none ${t.badgeTone}">${t.badge}</span>` : ''}
@@ -101,36 +101,36 @@ export function renderBusinessDashboard() {
 
     const primaryCtaHtml = !isFiscalDone
         ? `<button id="btn-process-quarter" data-action="processQuarter"
-                   class="w-full sm:w-auto px-5 py-2.5 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow-lg flex items-center justify-center gap-2 whitespace-nowrap transition cursor-pointer">
+                   class="w-full sm:w-auto px-4 py-2 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 shadow flex items-center justify-center gap-2 whitespace-nowrap transition cursor-pointer">
                <i class="fas fa-play"></i> Run Q${user.companyQuarter}
            </button>`
         : `<button id="btn-age-up-business" data-action="ageUp"
-                   class="w-full sm:w-auto px-5 py-2.5 rounded-xl font-bold text-sm text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 shadow-lg flex items-center justify-center gap-2 whitespace-nowrap transition cursor-pointer">
+                   class="w-full sm:w-auto px-4 py-2 rounded-xl font-bold text-xs sm:text-sm text-white bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 shadow flex items-center justify-center gap-2 whitespace-nowrap transition cursor-pointer">
                <i class="fas fa-arrow-up"></i> Age Up to ${(user.age || 0) + 1}
            </button>`;
 
     const execBarHtml = `
-        <div id="business-exec-bar" class="bg-slate-800 border border-slate-700 rounded-xl p-3.5 mb-4 shadow-md flex flex-col md:flex-row md:items-center justify-between gap-3">
+        <div id="business-exec-bar" class="bg-slate-800 border border-slate-700 rounded-xl p-3 mb-3.5 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-2.5">
             <div class="flex flex-wrap items-center gap-2">
-                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400 mr-1">Fiscal Year ${user.companyYear}</span>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Y${user.companyYear}</span>
                 <div class="flex items-center gap-1">${stepperHtml}</div>
-                <span class="text-[11px] font-semibold ${isFiscalDone ? 'text-amber-300' : 'text-slate-400'} ml-1">
-                    ${isFiscalDone ? 'Fiscal Year Complete — Age Up to Continue' : `${remainingQuarters} Qtr${remainingQuarters === 1 ? '' : 's'} left at Age ${user.age ?? '—'}`}
+                <span class="text-[11px] font-semibold ${isFiscalDone ? 'text-amber-300' : 'text-slate-400'}">
+                    ${isFiscalDone ? 'Complete — Age Up' : `${remainingQuarters} left`}
                 </span>
             </div>
-            <div class="flex flex-wrap sm:flex-nowrap items-center justify-between md:justify-end gap-3 sm:gap-4">
+            <div class="flex flex-wrap sm:flex-nowrap items-center justify-between md:justify-end gap-3">
                 <div class="flex items-center gap-3 text-xs">
                     <div>
                         <div class="text-[9px] uppercase text-slate-400 font-bold">Est. Rev</div>
-                        <div id="exec-proj-rev" class="text-xs sm:text-sm font-bold font-mono text-green-400">${Utils.formatCompactMoney(forecast.estRev)}</div>
+                        <div id="exec-proj-rev" class="text-xs font-bold font-mono text-green-400">${Utils.formatCompactMoney(forecast.estRev)}</div>
                     </div>
                     <div>
                         <div class="text-[9px] uppercase text-slate-400 font-bold">Est. Costs</div>
-                        <div id="exec-proj-expenses" class="text-xs sm:text-sm font-bold font-mono text-rose-400">-${Utils.formatCompactMoney(forecast.totalExpenses)}</div>
+                        <div id="exec-proj-expenses" class="text-xs font-bold font-mono text-rose-400">-${Utils.formatCompactMoney(forecast.totalExpenses)}</div>
                     </div>
                     <div>
                         <div class="text-[9px] uppercase text-slate-400 font-bold">Est. Net</div>
-                        <div id="exec-proj-profit" class="text-xs sm:text-sm font-bold font-mono ${forecast.estProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${forecast.estProfit >= 0 ? '+' : ''}${Utils.formatCompactMoney(forecast.estProfit)}</div>
+                        <div id="exec-proj-profit" class="text-xs font-bold font-mono ${forecast.estProfit >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${forecast.estProfit >= 0 ? '+' : ''}${Utils.formatCompactMoney(forecast.estProfit)}</div>
                     </div>
                 </div>
                 <span id="exec-low-cash-warn" class="${lowCash ? '' : 'hidden'} text-[10px] font-bold px-2 py-1 rounded bg-rose-950/60 text-rose-300 border border-rose-500/40 whitespace-nowrap">
@@ -144,7 +144,7 @@ export function renderBusinessDashboard() {
     // Last quarter banner
     const lastEntry = user.businessHistory[user.businessHistory.length - 1];
     const lastEventBanner = (lastEntry && lastEntry.event)
-        ? `<div class="bg-indigo-900/40 border border-indigo-500/40 rounded-xl p-3 mb-4 text-xs text-indigo-200 flex items-center justify-between">
+        ? `<div class="bg-indigo-900/40 border border-indigo-500/40 rounded-xl p-2.5 mb-3 text-xs text-indigo-200 flex items-center justify-between">
                <span class="flex items-center gap-2"><i class="fas fa-bolt text-yellow-400"></i> <strong>Last Qtr Event:</strong> ${Utils.escapeHtml(lastEntry.event)}</span>
                <span class="${lastEntry.profit >= 0 ? 'text-green-400' : 'text-red-400'} font-mono font-bold">${lastEntry.profit >= 0 ? '+' : ''}${Utils.formatMoney(lastEntry.profit)}</span>
            </div>`
@@ -169,37 +169,30 @@ export function renderBusinessDashboard() {
     UI.updateBottomNav('work');
     UI.renderScreen(`
         <div class="fade-in pb-24 max-w-4xl mx-auto">
-            <!-- Header Top Bar -->
-            <div class="flex flex-wrap sm:flex-nowrap justify-between items-center gap-3 mb-4 bg-slate-800 p-4 rounded-xl border border-slate-700 shadow-md">
-                <div class="flex items-center gap-3 min-w-0">
-                    <button data-action="renderActivities" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50 flex-shrink-0">
+            <!-- Row 1: Compact Company Identity + Key Metrics -->
+            <div class="flex flex-wrap items-center justify-between gap-2 mb-3 bg-slate-800 p-3.5 rounded-xl border border-slate-700 shadow-sm">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <button type="button" data-action="renderActivities" class="text-slate-400 hover:text-white text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-700 transition border border-slate-700 shrink-0">
                         <i class="fas fa-arrow-left"></i> Exit Office
                     </button>
                     <div class="min-w-0">
-                        <h1 class="text-lg sm:text-xl font-bold text-white flex items-center gap-2 truncate">
-                            <span class="truncate">${Utils.escapeHtml(user.companyName)}</span>
-                            <span class="text-xs font-normal px-2 py-0.5 rounded bg-indigo-900/60 text-indigo-300 border border-indigo-500/30 flex-shrink-0">
-                                Y${user.companyYear} Q${user.companyQuarter}
-                            </span>
-                            <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${user.isPublic ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-500/30' : 'bg-slate-900 text-slate-300 border border-slate-700'} flex-shrink-0">
+                        <div class="flex items-center gap-1.5">
+                            <h1 class="text-base sm:text-lg font-bold text-white truncate">${Utils.escapeHtml(user.companyName)}</h1>
+                            <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${user.isPublic ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-500/30' : 'bg-slate-900 text-slate-300 border border-slate-700'} shrink-0">
                                 ${user.isPublic ? 'Public' : 'Private'}
                             </span>
-                        </h1>
-                        <div class="text-xs text-slate-400 truncate">${ind.name} &bull; ${hq.name}</div>
+                        </div>
+                        <div class="text-[11px] text-slate-400 truncate">${ind.name} · ${hq.name}</div>
                     </div>
                 </div>
-                <div class="flex items-center gap-4 flex-shrink-0 ml-auto">
+                <div class="flex items-center gap-4 shrink-0 ml-auto">
                     <div class="text-right">
-                        <div class="text-[10px] uppercase text-slate-400 font-bold tracking-wider">Treasury</div>
-                        <div class="text-base sm:text-lg font-bold text-green-400 font-mono" title="${Utils.formatMoney(user.compCash)}">${Utils.formatCompactMoney(user.compCash)}</div>
+                        <div class="text-[9px] uppercase text-slate-400 font-bold">Treasury</div>
+                        <div class="text-sm sm:text-base font-bold text-green-400 font-mono" title="${Utils.formatMoney(user.compCash)}">${Utils.formatCompactMoney(user.compCash)}</div>
                     </div>
                     <div class="text-right">
-                        <div class="text-[10px] uppercase text-slate-400 font-bold tracking-wider">Valuation</div>
-                        <div class="text-base sm:text-lg font-bold text-indigo-300 font-mono" title="${Utils.formatMoney(valuation)}">${Utils.formatCompactMoney(valuation)}</div>
-                    </div>
-                    <div class="text-right hidden sm:block">
-                        <div class="text-[10px] uppercase text-slate-400 font-bold tracking-wider">Personal</div>
-                        <div class="text-base sm:text-lg font-bold text-slate-200 font-mono" title="${Utils.formatMoney(user.money)}">${Utils.formatCompactMoney(user.money || 0)}</div>
+                        <div class="text-[9px] uppercase text-slate-400 font-bold">Valuation</div>
+                        <div class="text-sm sm:text-base font-bold text-indigo-300 font-mono" title="${Utils.formatMoney(valuation)}">${Utils.formatCompactMoney(valuation)}</div>
                     </div>
                 </div>
             </div>
@@ -385,6 +378,48 @@ export function selectSupplierDashboard(supplierId) {
     renderBusinessDashboard();
 }
 
+export function openHQUpgradeModal() {
+    const user = state.gameState.user;
+    if (!user || !user.hasBusiness) return;
+
+    const cardsHtml = HQ_TIERS.map(h => {
+        const isCurrent = user.hqTier === h.id;
+        const canAfford = user.compCash >= h.cost;
+        return `
+            <div class="bg-slate-900/70 border ${isCurrent ? 'border-indigo-500 bg-indigo-950/25' : 'border-slate-700'} rounded-xl p-3 flex items-center justify-between gap-3 text-left">
+                <div class="flex items-center gap-3 min-w-0">
+                    <i class="fas ${h.icon} text-lg text-indigo-400 w-6 text-center shrink-0"></i>
+                    <div class="min-w-0">
+                        <div class="font-bold text-white text-sm truncate">${h.name}</div>
+                        <div class="text-[11px] text-slate-400">${Utils.formatMoney(h.monthlyRent)}/mo · Max Staff: ${h.maxEmployees} · ${h.capacityBonus}x Output</div>
+                    </div>
+                </div>
+                ${isCurrent
+                    ? '<span class="text-[11px] text-indigo-300 font-bold bg-indigo-950 border border-indigo-500/40 px-2.5 py-1 rounded-lg shrink-0">Current</span>'
+                    : `<button type="button" data-action="upgradeHQTier" data-args="&apos;${h.id}&apos;"
+                               class="text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition ${canAfford ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-slate-700 text-slate-400 opacity-75'}">
+                           ${Utils.formatCompactMoney(h.cost)}
+                       </button>`
+                }
+            </div>
+        `;
+    }).join('');
+
+    UI.showCustomModal({
+        title: 'Upgrade / Relocate HQ',
+        content: `
+            <div class="space-y-2.5 text-left">
+                <div class="flex justify-between text-xs bg-slate-900 px-3 py-2 rounded-lg border border-slate-700">
+                    <span class="text-slate-400 font-bold uppercase">Company Treasury</span>
+                    <span class="text-green-400 font-bold font-mono">${Utils.formatMoney(user.compCash || 0)}</span>
+                </div>
+                ${cardsHtml}
+            </div>
+        `,
+        showCloseBtn: true
+    });
+}
+
 export function upgradeHQTier(hqId) {
     const user = state.gameState.user;
     const hq = HQ_TIERS.find(h => h.id === hqId);
@@ -400,6 +435,7 @@ export function upgradeHQTier(hqId) {
     user.employeeMorale = Math.min(100, user.employeeMorale + hq.moraleBonus);
     addLog(`Relocated ${user.companyName} headquarters to ${hq.name}!`, 'major');
     if (typeof saveGame === 'function') saveGame();
+    UI.closeAllModals();
     renderBusinessDashboard();
 }
 

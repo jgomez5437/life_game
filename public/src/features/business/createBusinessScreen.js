@@ -110,7 +110,14 @@ export function renderBusinessSetup() {
         </div>
     `;
 
-    selectIndustry('tech_saas');
+    const industryEntries = Object.entries(BUSINESS_INDUSTRIES);
+    const affordableSorted = industryEntries
+        .filter(([, ind]) => playerCash >= ind.startupCost)
+        .sort((a, b) => a[1].startupCost - b[1].startupCost);
+    const cheapestOverall = [...industryEntries].sort((a, b) => a[1].startupCost - b[1].startupCost);
+    const defaultIndustryKey = affordableSorted[0]?.[0] || cheapestOverall[0]?.[0] || 'tech_saas';
+
+    selectIndustry(defaultIndustryKey);
     selectSupplier('standard');
 }
 

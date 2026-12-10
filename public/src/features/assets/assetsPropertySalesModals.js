@@ -30,10 +30,165 @@ export const renderPropertyManager = (id) => {
 
     const maintenanceCost = GameLogic.calculateMaintenanceCost(property);
     const canMaintain = user.money >= maintenanceCost && property.condition < property.maxCondition;
-    const renovationOptions = GameLogic.calculateRenovationOptions(property);
     const isRenovatedThisYear = property.renovatedThisYear || (user.age !== undefined && property.lastRenovationAge === user.age);
     const isPristine = property.condition >= 100 && property.maxCondition >= 100;
     const isManaged = GameLogic.isPropertyManaged(user, property);
+
+    UI.updateBottomNav('assets');
+    get('game-container').innerHTML = `
+        <div class="fade-in flex flex-col h-full max-w-lg mx-auto overflow-y-auto pb-6">
+            <div class="mb-3">
+                <button type="button" data-action="renderAssets" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+                    <i class="fas fa-arrow-left"></i> Back to Assets
+                </button>
+            </div>
+
+            <div class="text-center mb-5">
+                <div class="w-20 h-20 rounded-full bg-slate-800 flex items-center justify-center border-4 border-slate-700 mx-auto mb-3">
+                    <i class="fas ${style.icon} ${style.color} text-3xl"></i>
+                </div>
+                <h2 class="text-2xl font-bold text-white">${Utils.escapeHtml(property.name)}</h2>
+                <div class="text-green-400 font-bold text-lg mt-0.5">${Utils.formatMoney(property.value)}</div>
+                <p class="text-slate-400 text-xs capitalize">${Utils.escapeHtml(property.type)}</p>
+            </div>
+
+            <!-- CONDITION & UPKEEP CARD -->
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 mb-3.5">
+                <div class="flex justify-between text-xs mb-2">
+                    <span class="text-slate-300 font-bold uppercase tracking-wider">Property Condition</span>
+                    <span class="${property.condition < 40 ? 'text-red-400' : 'text-green-400'} font-bold">${property.condition}% <span class="text-slate-400 font-normal">/ ${property.maxCondition}% max</span></span>
+                </div>
+                <div class="w-full bg-slate-900 h-3 rounded-full overflow-hidden mb-2">
+                    <div class="h-full ${property.condition < 40 ? 'bg-red-500' : property.condition < 75 ? 'bg-yellow-500' : 'bg-green-500'} transition-all duration-500" style="width: ${property.condition}%"></div>
+                </div>
+                <p class="text-[11px] text-slate-400 mb-3">
+                    ${property.condition < 40 ? "Disrepair is hurting market value." : "Routine maintenance keeps condition up to max cap."}
+                </p>
+
+                <div class="grid grid-cols-2 gap-2">
+                    <button type="button" data-action="doPropertyMaintenance" data-args="${property.id}"
+                        ${canMaintain ? '' : 'disabled'}
+                        class="${canMaintain ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-2.5 px-3 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition">
+                        <span><i class="fas fa-wrench mr-1"></i>Maintain</span>
+                        <span class="text-[10px] opacity-90">${Utils.formatMoney(maintenanceCost)}</span>
+                    </button>
+
+                    <button type="button" data-action="openPropertyRenovationModal" data-args="${property.id}"
+                        class="bg-amber-600 hover:bg-amber-500 text-white py-2.5 px-3 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition">
+                        <span><i class="fas fa-hammer mr-1"></i>Renovations</span>
+                        <span class="text-[10px] opacity-90">${isRenovatedThisYear ? 'Done This Year' : (isPristine ? '100% Pristine' : 'Boost Cap & Value')}</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- LANDLORD / RENTAL STATUS CARD -->
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 mb-3.5">
+                <h3 class="font-bold text-white text-sm mb-2 flex items-center justify-between">
+                    <span class="flex items-center gap-2">
+                        <i class="fas fa-user-tie text-blue-400"></i> Rental Management
+                    </span>
+                    ${property.isRented && property.tenant ? `
+                        <span class="bg-green-900/60 text-green-400 text-[10px] px-2 py-0.5 rounded-full font-bold border border-green-700/60">Occupied</span>
+                    ` : `
+                        <span class="bg-slate-700 text-slate-300 text-[10px] px-2 py-0.5 rounded-full font-bold">Vacant</span>
+                    `}
+                </h3>
+
+                ${property.isRented && property.tenant ? `
+                    ${isManaged ? `
+                        <div class="bg-indigo-950/60 border border-indigo-800/70 rounded-xl p-2.5 mb-2.5 flex items-center justify-between">
+                            <div class="flex items-center gap-2">
+                                <div class="w-8 h-8 rounded-full overflow-hidden border border-indigo-400 bg-slate-800 shrink-0">
+                                    ${renderAvatar(user.propertyManager)}
+                                </div>
+                                <div>
+                                    <div class="text-[10px] uppercase font-bold text-indigo-300">Managed by ${Utils.escapeHtml(user.propertyManager.name)}</div>
+                                    <div class="text-[11px] text-slate-300">10% Fee (${Utils.formatMoney(Math.round(property.tenant.monthlyRent * 0.10))}/mo)</div>
+                                </div>
+                            </div>
+                            <div class="text-right text-xs text-green-400 font-bold">${Utils.formatMoney(Math.round(property.tenant.monthlyRent * 0.90))}/mo net</div>
+                        </div>
+                    ` : ''}
+                    <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 flex items-center gap-3">
+                        <div class="w-12 h-12 rounded-full overflow-hidden border-2 border-blue-500/60 bg-slate-800 shrink-0">
+                            ${renderAvatar(property.tenant)}
+                        </div>
+                        <div class="flex-1 min-w-0 space-y-0.5">
+                            <div class="flex justify-between items-center gap-2">
+                                <h4 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(property.tenant.name)}</h4>
+                                <span class="font-bold ${property.tenant.quality === 'excellent' ? 'text-green-400' : property.tenant.quality === 'good' ? 'text-blue-400' : 'text-amber-400'} uppercase text-[10px] bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 shrink-0">${property.tenant.quality}</span>
+                            </div>
+                            <div class="text-xs text-blue-400 font-semibold">${Utils.escapeHtml(property.tenant.type)}</div>
+                            <div class="flex justify-between items-center text-[11px] pt-1 border-t border-slate-800">
+                                <span class="text-slate-400">Rent: <strong class="text-green-400">${Utils.formatMoney(property.tenant.monthlyRent)}/mo</strong></span>
+                                <span class="text-slate-400">Lease: <strong class="text-slate-200">${property.tenant.leaseYears} yr${property.tenant.leaseYears === 1 ? '' : 's'}</strong></span>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" data-action="confirmEvictTenant" data-args="${property.id}" class="w-full mt-2.5 bg-red-900/40 hover:bg-red-900/70 border border-red-800 text-red-200 font-bold py-2 rounded-xl text-xs transition">
+                        Evict Tenant
+                    </button>
+                ` : `
+                    <p class="text-xs text-slate-400 mb-3">Screen tenant applicants to earn passive monthly rental income.</p>
+                    <button type="button" data-action="openTenantScreening" data-args="${property.id}" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition">
+                        <i class="fas fa-bullhorn"></i> Screen & Lease Property
+                    </button>
+                `}
+            </div>
+
+            <!-- FINANCIAL STATUS -->
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 mb-3.5 space-y-2">
+                <h3 class="font-bold text-white text-sm border-b border-slate-700 pb-2">Financial Status</h3>
+                ${hasMortgage ? `
+                    <div class="flex justify-between text-xs">
+                        <span class="text-slate-400">Mortgage Balance</span>
+                        <span class="text-yellow-400 font-bold">${Utils.formatMoney(remainingBalance)}</span>
+                    </div>
+                    <div class="flex justify-between text-xs">
+                        <span class="text-slate-400">Monthly Payment</span>
+                        <span class="text-red-400 font-bold">${Utils.formatMoney(monthlyPayment)}/mo</span>
+                    </div>
+                    <button type="button" data-action="payOffMortgage" data-args="${property.id}"
+                        ${canPayOff ? '' : 'disabled'}
+                        class="w-full mt-2 ${canPayOff ? 'bg-green-600 hover:bg-green-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-between transition">
+                        <span><i class="fas fa-check-circle mr-1.5"></i>Pay Off Mortgage Early</span>
+                        <span>${Utils.formatMoney(remainingBalance)}</span>
+                    </button>
+                ` : `
+                    <div class="flex justify-between text-xs">
+                        <span class="text-slate-400">Ownership</span>
+                        <span class="text-green-400 font-bold">Paid Off (Free & Clear)</span>
+                    </div>
+                `}
+            </div>
+
+            <button type="button" data-action="openSellPropertyModal" data-args="${property.id}" class="bg-red-900/40 p-3.5 rounded-xl border border-red-800/50 flex items-center justify-between hover:bg-red-900/60 transition group">
+                <div class="flex items-center gap-3">
+                    <div class="w-9 h-9 rounded-full bg-red-900/30 flex items-center justify-center text-red-400">
+                        <i class="fas fa-dollar-sign"></i>
+                    </div>
+                    <div class="text-left">
+                        <h3 class="font-bold text-white text-sm group-hover:text-red-300">Sell Property</h3>
+                        <div class="text-xs text-red-300">${hasMortgage ? 'Net equity: ' + Utils.formatMoney(Math.max(0, property.value - remainingBalance)) : 'Est. value: ' + Utils.formatMoney(property.value)}</div>
+                    </div>
+                </div>
+                <i class="fas fa-chevron-right text-red-400/60 text-xs"></i>
+            </button>
+        </div>
+    `;
+};
+
+export const openPropertyRenovationModal = (id) => {
+    const user = state.gameState?.user;
+    const property = (user?.assets || []).find(a => a.id === id);
+    if (!property) return;
+
+    if (property.condition === undefined) property.condition = 100;
+    if (property.maxCondition === undefined) property.maxCondition = 100;
+
+    const renovationOptions = GameLogic.calculateRenovationOptions(property);
+    const isRenovatedThisYear = property.renovatedThisYear || (user.age !== undefined && property.lastRenovationAge === user.age);
+    const isPristine = property.condition >= 100 && property.maxCondition >= 100;
 
     const renovationHtml = renovationOptions.map(opt => {
         const canAffordRenov = user.money >= opt.cost;
@@ -45,25 +200,23 @@ export const renderPropertyManager = (id) => {
         else if (!canAffordRenov) btnText = "Can't Afford";
 
         return `
-            <div class="bg-slate-900 p-3 rounded-lg border border-slate-700 flex flex-col gap-2">
-                <div class="flex justify-between items-start">
+            <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 flex flex-col gap-2">
+                <div class="flex justify-between items-start gap-2">
                     <div>
                         <h4 class="font-bold text-white text-sm">${opt.name}</h4>
                         <p class="text-xs text-slate-400 leading-snug">${opt.desc}</p>
                     </div>
-                    <div class="text-right shrink-0 ml-2">
-                        <span class="text-green-400 font-bold text-sm">${Utils.formatMoney(opt.cost)}</span>
-                    </div>
+                    <span class="text-green-400 font-bold text-sm shrink-0">${Utils.formatMoney(opt.cost)}</span>
                 </div>
-                <div class="flex items-center justify-between text-[11px] text-slate-300 pt-1 border-t border-slate-800">
+                <div class="flex items-center justify-between text-[11px] text-slate-300 pt-2 border-t border-slate-800 gap-2">
                     <div>
-                        <span class="text-blue-400 font-bold">+${opt.condGain}% Cond</span> • 
-                        <span class="text-purple-400 font-bold">+${opt.maxCondGain}% Cap</span> • 
-                        <span class="text-green-400 font-bold">Up to +${opt.valueBoostRatio * 100}% Value</span>
+                        <span class="text-blue-400 font-bold">+${opt.condGain}% Cond</span> ·
+                        <span class="text-purple-400 font-bold">+${opt.maxCondGain}% Cap</span> ·
+                        <span class="text-green-400 font-bold">Up to +${opt.valueBoostRatio * 100}% Val</span>
                     </div>
-                    <button data-action="doPropertyRenovation" data-args="${property.id}, '${opt.id}'"
+                    <button type="button" data-action="doPropertyRenovation" data-args="${property.id}, '${opt.id}'"
                         ${canRenovate ? '' : 'disabled'}
-                        class="${canRenovate ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} px-2.5 py-1 rounded font-bold text-xs transition">
+                        class="${canRenovate ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} px-2.5 py-1.5 rounded-lg font-bold text-xs transition shrink-0">
                         ${btnText}
                     </button>
                 </div>
@@ -71,174 +224,16 @@ export const renderPropertyManager = (id) => {
         `;
     }).join('');
 
-    UI.updateBottomNav('assets');
-    get('game-container').innerHTML = `
-        <div class="fade-in flex flex-col h-full max-w-lg mx-auto overflow-y-auto pb-6">
-            <div class="mb-4">
-                <button data-action="renderAssets" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to Assets
-                </button>
+    UI.showCustomModal({
+        title: `Renovations - ${Utils.escapeHtml(property.name)}`,
+        content: `
+            <div class="space-y-3 text-left">
+                <p class="text-xs text-slate-400">Renovations raise your property's max condition cap and boost market value. Limited to once per year.</p>
+                <div class="space-y-2">${renovationHtml}</div>
             </div>
-
-            <div class="text-center mb-6">
-                <div class="w-24 h-24 rounded-full bg-slate-800 flex items-center justify-center border-4 border-slate-700 mx-auto mb-4">
-                    <i class="fas ${style.icon} ${style.color} text-4xl"></i>
-                </div>
-                <h2 class="text-2xl font-bold text-white">${property.name}</h2>
-                <div class="text-green-400 font-bold text-xl mt-1">${Utils.formatMoney(property.value)}</div>
-                <p class="text-slate-500 text-sm capitalize">${property.type}</p>
-            </div>
-
-            <!-- CONDITION CARD -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 mb-4">
-                <div class="flex justify-between text-sm mb-2">
-                    <span class="text-slate-300 font-bold">Property Condition</span>
-                    <span class="${property.condition < 40 ? 'text-red-400' : 'text-green-400'} font-bold">${property.condition}% <span class="text-xs text-slate-400 font-normal">(Max: ${property.maxCondition}%)</span></span>
-                </div>
-                <div class="w-full bg-slate-900 h-4 rounded-full overflow-hidden mb-2">
-                    <div class="h-full ${property.condition < 40 ? 'bg-red-500' : property.condition < 75 ? 'bg-yellow-500' : 'bg-green-500'} transition-all duration-500" style="width: ${property.condition}%"></div>
-                </div>
-                <p class="text-xs text-slate-400 text-center">
-                    ${property.condition < 40 ? "Disrepair is hurting this property's market value! Renovate soon." : "Property is in good standing."}
-                </p>
-
-                <!-- MAINTENANCE BUTTON -->
-                <button data-action="doPropertyMaintenance" data-args="${property.id}"
-                    ${canMaintain ? '' : 'disabled'}
-                    class="w-full mt-4 ${canMaintain ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-2.5 px-4 rounded-xl font-bold text-xs flex items-center justify-between transition">
-                    <span class="flex items-center gap-2">
-                        <i class="fas fa-wrench"></i> Routine Maintenance
-                    </span>
-                    <span>Cost: ${Utils.formatMoney(maintenanceCost)}</span>
-                </button>
-            </div>
-
-            <!-- RENOVATION OPTIONS -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 mb-4">
-                <h3 class="font-bold text-white text-base mb-1 flex items-center gap-2">
-                    <i class="fas fa-hammer text-amber-400"></i> Property Renovations
-                </h3>
-                <p class="text-xs text-slate-400 mb-3">Renovations restore condition, raise quality caps, and boost market value proportionally. Limited to once per year per property.</p>
-                <div class="space-y-2">
-                    ${renovationHtml}
-                </div>
-            </div>
-
-            <!-- LANDLORD / RENTAL STATUS CARD -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 mb-4">
-                <h3 class="font-bold text-white text-base mb-1 flex items-center justify-between">
-                    <span class="flex items-center gap-2">
-                        <i class="fas fa-user-tie text-blue-400"></i> Rental Management
-                    </span>
-                    ${property.isRented && property.tenant ? `
-                        <span class="bg-green-900/60 text-green-400 text-xs px-2.5 py-0.5 rounded-full font-bold border border-green-700/60">Occupied</span>
-                    ` : `
-                        <span class="bg-slate-700 text-slate-400 text-xs px-2.5 py-0.5 rounded-full font-bold">Vacant</span>
-                    `}
-                </h3>
-
-                ${property.isRented && property.tenant ? `
-                    ${isManaged ? `
-                        <div class="bg-indigo-950/60 border border-indigo-800/70 rounded-xl p-3 mt-3 flex items-center justify-between">
-                            <div class="flex items-center gap-2.5">
-                                <div class="w-9 h-9 rounded-full overflow-hidden border border-indigo-400 bg-slate-800 shrink-0">
-                                    ${renderAvatar(user.propertyManager)}
-                                </div>
-                                <div>
-                                    <div class="text-[10px] uppercase font-bold text-indigo-300 flex items-center gap-1">
-                                        <i class="fas fa-shield-alt text-[9px]"></i> Managed by ${Utils.escapeHtml(user.propertyManager.name)}
-                                    </div>
-                                    <div class="text-xs text-slate-300">10% Fee (${Utils.formatMoney(Math.round(property.tenant.monthlyRent * 0.10))}/mo)</div>
-                                </div>
-                            </div>
-                            <div class="text-right">
-                                <div class="text-[9px] uppercase font-bold text-slate-400">Net Rent</div>
-                                <div class="text-xs text-green-400 font-bold">${Utils.formatMoney(Math.round(property.tenant.monthlyRent * 0.90))}/mo</div>
-                            </div>
-                        </div>
-                    ` : ''}
-                    <div class="bg-slate-900 p-4 rounded-xl border border-slate-700 mt-3 flex items-center gap-4">
-                        <div class="w-16 h-16 rounded-full overflow-hidden border-2 border-blue-500/60 bg-slate-800 shrink-0 shadow-md">
-                            ${renderAvatar(property.tenant)}
-                        </div>
-                        <div class="flex-1 space-y-1">
-                            <div class="flex justify-between items-center">
-                                <h4 class="font-bold text-white text-base">${Utils.escapeHtml(property.tenant.name)}</h4>
-                                <span class="font-bold ${property.tenant.quality === 'excellent' ? 'text-green-400' : property.tenant.quality === 'good' ? 'text-blue-400' : 'text-amber-400'} uppercase text-[10px] bg-slate-800 px-2 py-0.5 rounded border border-slate-700">${property.tenant.quality}</span>
-                            </div>
-                            <div class="text-xs text-blue-400 font-semibold">${Utils.escapeHtml(property.tenant.type)}</div>
-                            <div class="flex justify-between items-center text-xs pt-1 border-t border-slate-800">
-                                <span class="text-slate-400">Rent: <span class="font-bold text-green-400">${Utils.formatMoney(property.tenant.monthlyRent)}/mo</span></span>
-                                <span class="text-slate-400">Lease: <span class="font-bold text-slate-200">${property.tenant.leaseYears} yr${property.tenant.leaseYears === 1 ? '' : 's'}</span></span>
-                            </div>
-                        </div>
-                    </div>
-                    <button data-action="evictTenantAction" data-args="${property.id}" class="w-full mt-3 bg-red-900/40 hover:bg-red-900/70 border border-red-800 text-red-200 font-bold py-2 rounded-xl text-xs transition">
-                        Evict Tenant
-                    </button>
-                ` : `
-                    <p class="text-xs text-slate-400 mt-1 mb-3">List this property on the rental market to screen tenant applicants and earn passive monthly income.</p>
-                    <button data-action="openTenantScreening" data-args="${property.id}" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition">
-                        <i class="fas fa-bullhorn"></i> List Property For Rent
-                    </button>
-                `}
-            </div>
-
-            <!-- FINANCIAL STATUS -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700 mb-4">
-                <h3 class="font-bold text-white text-base mb-3 border-b border-slate-700 pb-2">Financial Status</h3>
-                ${hasMortgage ? `
-                    <div class="flex justify-between text-sm mb-2">
-                        <span class="text-slate-400">Mortgage Balance</span>
-                        <span class="text-yellow-400 font-bold">${Utils.formatMoney(remainingBalance)}</span>
-                    </div>
-                    <div class="flex justify-between text-sm mb-2">
-                        <span class="text-slate-400">Monthly Payment</span>
-                        <span class="text-red-400 font-bold">${Utils.formatMoney(monthlyPayment)}/mo</span>
-                    </div>
-                    <div class="flex justify-between text-sm">
-                        <span class="text-slate-400">Status</span>
-                        <span class="text-yellow-400 font-bold">Financed</span>
-                    </div>
-                ` : `
-                    <div class="flex justify-between text-sm">
-                        <span class="text-slate-400">Status</span>
-                        <span class="text-green-400 font-bold">Fully Owned (No Mortgage)</span>
-                    </div>
-                `}
-            </div>
-
-            <div class="grid grid-cols-1 gap-3">
-                ${hasMortgage ? `
-                    <button data-action="payOffMortgage" data-args="${property.id}"
-                        ${canPayOff ? '' : 'disabled'}
-                        class="${canPayOff ? 'bg-green-600 hover:bg-green-500' : 'bg-slate-700 opacity-50 cursor-not-allowed'} p-4 rounded-xl border border-green-500/50 flex items-center justify-between transition group">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-full bg-green-900/30 flex items-center justify-center text-green-400">
-                                <i class="fas fa-check-circle"></i>
-                            </div>
-                            <div class="text-left">
-                                <h3 class="font-bold text-white">Pay Off Mortgage Early</h3>
-                                <div class="text-xs text-green-200">Cost: ${Utils.formatMoney(remainingBalance)}</div>
-                            </div>
-                        </div>
-                    </button>
-                ` : ''}
-
-                <button data-action="openSellPropertyModal" data-args="${property.id}" class="bg-red-900/40 p-4 rounded-xl border border-red-800/50 flex items-center justify-between hover:bg-red-900/60 transition group">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-full bg-red-900/30 flex items-center justify-center text-red-400">
-                            <i class="fas fa-dollar-sign"></i>
-                        </div>
-                        <div class="text-left">
-                            <h3 class="font-bold text-white group-hover:text-red-300">Sell Property</h3>
-                            <div class="text-xs text-red-300">List on market (${hasMortgage ? 'Net equity: ' + Utils.formatMoney(Math.max(0, property.value - remainingBalance)) : 'Full value'})</div>
-                        </div>
-                    </div>
-                </button>
-            </div>
-        </div>
-    `;
+        `,
+        showCloseBtn: true
+    });
 };
 
 export const doPropertyMaintenance = (id) => {
@@ -263,6 +258,7 @@ export const doPropertyRenovation = (id, optionId) => {
     if (result.success) {
         addLog(`Renovated ${result.propertyName} (${result.optionName}) for ${Utils.formatMoney(result.cost)}. Value increased by ${Utils.formatMoney(result.valueIncrease)}!`, 'major');
         saveGame();
+        UI.closeAllModals();
         UI.updateHeader(user);
         renderPropertyManager(id);
         UI.showModal("Renovation Complete!", `Your ${Utils.escapeHtml(result.propertyName)} underwent a ${Utils.escapeHtml(result.optionName)}! Condition is now ${result.newCondition}% (Max: ${result.newMaxCondition}%) and property value increased to ${Utils.formatMoney(result.newValue)}.`);
@@ -385,10 +381,6 @@ export const openBulkPropertyMaintenanceModal = () => {
                         ${restoreBreakdownParts.length > 0 ? restoreBreakdownParts.join(' • ') : 'Restores eligible properties to 100% condition & 100% max cap.'}
                     </div>
                 </button>
-
-                <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition">
-                    Cancel
-                </button>
             </div>
         </div>
     `;
@@ -483,14 +475,14 @@ export const openSellPropertyModal = (id) => {
     `).join('');
 
     const modalHtml = `
-        <div class="space-y-4">
+        <div class="space-y-4 text-left">
             <div class="bg-slate-900 p-4 rounded-xl border border-slate-700 text-center">
                 <div class="text-xs text-slate-400 font-bold uppercase">Estimated Market Value</div>
                 <div class="text-2xl font-bold text-green-400 mt-1">${Utils.formatMoney(property.value)}</div>
                 <div class="text-xs text-slate-400 mt-1">${Utils.escapeHtml(property.name)}</div>
             </div>
 
-            <p class="text-xs text-slate-300 text-center">Select a listing price point to market your property to potential buyers:</p>
+            <p class="text-xs text-slate-300 text-center">Select a listing strategy to solicit buyer offers:</p>
 
             <div class="space-y-2 max-h-[320px] overflow-y-auto pr-1">
                 ${tiersHtml}
@@ -498,7 +490,11 @@ export const openSellPropertyModal = (id) => {
         </div>
     `;
 
-    UI.showModal(`Sell Property - ${Utils.escapeHtml(property.name)}`, modalHtml);
+    UI.showCustomModal({
+        title: `Sell Property - ${Utils.escapeHtml(property.name)}`,
+        content: modalHtml,
+        showCloseBtn: true
+    });
 };
 
 export const submitPropertyListing = (propertyId, tierId) => {
@@ -540,24 +536,30 @@ export const submitPropertyListing = (propertyId, tierId) => {
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
-                    <button data-action="acceptBuyerOffer" data-args="${property.id}" class="bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-xl text-xs transition">
+                    <button type="button" data-action="acceptBuyerOffer" data-args="${property.id}" class="bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-xl text-xs transition">
                         Accept Offer
                     </button>
-                    <button data-action="rejectBuyerOffer" data-args="${property.id}" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-3 rounded-xl text-xs transition">
+                    <button type="button" data-action="rejectBuyerOffer" data-args="${property.id}" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-3 rounded-xl text-xs transition">
                         Reject Offer
                     </button>
                 </div>
             </div>
         `;
 
-        UI.showCustomModal({
-            title: `Buyer Offer - ${Utils.escapeHtml(property.name)}`,
-            content: modalHtml,
-            showCloseBtn: true
-        });
+        const offerTitle = `Buyer Offer - ${Utils.escapeHtml(property.name)}`;
+        if (UI.isModalOpen()) {
+            UI.replaceModalContent(offerTitle, modalHtml, { showCloseBtn: true });
+        } else {
+            UI.showCustomModal({
+                title: offerTitle,
+                content: modalHtml,
+                showCloseBtn: true
+            });
+        }
     } else {
         saveGame();
         addLog(`Listed ${property.name} at ${result.tierName} (${Utils.formatMoney(result.listPrice)}), but no buyers submitted an offer.`, 'neutral');
+        UI.closeAllModals();
         UI.showModal("No Offers Received", `No buyers submitted an offer for ${Utils.escapeHtml(property.name)} at this price point. You can try listing it again at a different price point.`);
     }
 };
@@ -575,7 +577,7 @@ export const acceptBuyerOffer = (propertyId) => {
         }
 
         saveGame();
-        UI.hideModal();
+        UI.closeAllModals();
         UI.updateHeader(user);
         renderAssets();
         UI.showModal("Property Sold!", `Congratulations! You sold ${Utils.escapeHtml(result.propertyName)} to ${Utils.escapeHtml(buyerName)} for ${Utils.formatMoney(result.offerAmount)}. Net proceeds: ${Utils.formatMoney(result.netProceeds)}.`);
@@ -591,7 +593,7 @@ export const rejectBuyerOffer = (propertyId) => {
         delete property.activeOffer;
         saveGame();
     }
-    UI.hideModal();
+    UI.closeAllModals();
 };
 
 
@@ -666,12 +668,9 @@ export const openHirePropertyManagerModal = () => {
                 </div>
             </div>
 
-            <div class="space-y-2 pt-2">
-                <button data-action="confirmHirePropertyManager" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-center gap-2 transition shadow-lg shadow-indigo-900/40">
+            <div class="pt-1">
+                <button type="button" data-action="confirmHirePropertyManager" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-center gap-2 transition shadow-lg shadow-indigo-900/40">
                     <i class="fas fa-handshake"></i> Hire ${Utils.escapeHtml(_candidateManager.name)} (10% Fee)
-                </button>
-                <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition">
-                    Cancel
                 </button>
             </div>
         </div>
