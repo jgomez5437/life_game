@@ -56,7 +56,7 @@ import {
     promptSignOut, handleSignOut, toggleSettingSFX, toggleSettingCompact, toggleSettingBottomNav,
     toggleSettingTheme, openFeedbackModal, selectFeedbackCategory, submitFeedback, openAchievementsModal,
     filterAchievementsCategory, dismissAchievementToast, renderStoreScreen, filterStoreCategory, previewPackDetails, buyPack,
-    restorePurchases, renderGodModeModal, maxGodModeStats, applyGodModeStats, openGodModeHubModal,
+    restorePurchases, renderGodModeModal, maxGodModeStats, applyGodModeStats, openGodModeHubModal, openSocialAvatarPicker,
     renderGodModeAvatarModal, updateGodModeAvatarTrait, cycleGodModeTrait, randomizeGodModeAvatarTraits, saveGodModeAvatar,
     grantInstantHighSchool, grantInstantUniversityDegree, grantInstantGradDegree, renderInstantDiplomaHub, claimInstantUniversityMajor,
     renderVipLoungeModal, selectTheme, renderGraveyardModal, showAncestorEulogy, renderPrisonDashboard,
@@ -386,6 +386,7 @@ export const routeHandlers = {
   finishCourtSentencing,
   returnFromCrimeOrArrest,
   openGodModeHubModal,
+  openSocialAvatarPicker,
   openTimeMachineModal: renderTimeMachineModal,
   executeTimeRewind: rewindToAge,
   openSaveSlotManager: renderSaveSlotManagerModal,
@@ -559,3 +560,13 @@ document.addEventListener('change', (e) => {
         }
     }
 });
+
+document.addEventListener('input', (e) => {
+    const liveEl = e.target.closest('[data-live-target]');
+    if (!liveEl) return;
+    const target = document.getElementById(liveEl.dataset.liveTarget);
+    if (target) {
+        target.textContent = `${liveEl.value}${liveEl.dataset.liveSuffix || ''}`;
+    }
+});
+

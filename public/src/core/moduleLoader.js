@@ -333,6 +333,7 @@ export const ACTION_TO_MODULE = {
     maxGodModeStats: 'store',
     applyGodModeStats: 'store',
     openGodModeHubModal: 'store',
+    openSocialAvatarPicker: 'store',
     renderGodModeAvatarModal: 'godModeAvatar',
     updateGodModeAvatarTrait: 'godModeAvatar',
     cycleGodModeTrait: 'godModeAvatar',

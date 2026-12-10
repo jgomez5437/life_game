@@ -4,7 +4,13 @@ import { saveGame } from '../../core/main.js';
 import { getAuthToken, login } from '../../auth/auth.js';
 import { UI } from '../../ui/ui.js';
 import { onVipPurchased, resolveAdState } from '../../core/adManager.js';
-import { GameLogic } from '../../core/gameLogic.js';
+export {
+    renderGodModeModal,
+    maxGodModeStats,
+    applyGodModeStats,
+    openGodModeHubModal,
+    openSocialAvatarPicker
+} from './godModeModal.js';
 
 const get = id => document.getElementById(id);
 
@@ -149,14 +155,12 @@ export const STORE_PACKS = [
 
 let currentActiveTab = 'all';
 
-
-
 /**
  * Renders the primary Store Hub screen.
  */
 export function renderStoreScreen(activeCategory = null) {
     if (activeCategory) {
-        currentActiveTab = activeCategory;
+        currentActiveTab = activeCategory === 'perk' || activeCategory === 'cosmetic' ? 'perks_vip' : activeCategory;
     }
 
     const user = state.gameState?.user;
@@ -164,57 +168,68 @@ export function renderStoreScreen(activeCategory = null) {
         user.purchases = [];
     }
 
-    const filteredPacks = STORE_PACKS.filter(pack => {
-        if (currentActiveTab === 'all') return true;
-        if (currentActiveTab === 'coming_soon') return pack.status === 'coming_soon';
-        return pack.category === currentActiveTab;
+    const availablePacks = STORE_PACKS.filter(p => p.status !== 'coming_soon');
+    const comingSoonPacks = STORE_PACKS.filter(p => p.status === 'coming_soon');
+
+    const filteredPacks = availablePacks.filter(pack => {
+        if (currentActiveTab === 'perks_vip') return pack.category === 'perk' || pack.category === 'cosmetic';
+        if (currentActiveTab === 'career') return pack.category === 'career';
+        return true;
     });
+
+    const comingSoonHtml = comingSoonPacks.length > 0 && currentActiveTab === 'all' ? `
+        <details class="bg-slate-900/60 border border-slate-700/70 rounded-2xl p-3">
+            <summary class="cursor-pointer select-none flex items-center justify-between text-xs font-bold text-slate-300 hover:text-white">
+                <span class="flex items-center gap-2"><i class="fas fa-clock text-amber-400"></i> Coming Soon (${comingSoonPacks.length} Expansions)</span>
+                <span class="text-[10px] text-amber-400 uppercase font-extrabold">Preview</span>
+            </summary>
+            <div class="space-y-2.5 mt-3">
+                ${comingSoonPacks.map(pack => renderPackCard(pack)).join('')}
+            </div>
+        </details>
+    ` : '';
 
     const storeHTML = `
         <div class="fade-in flex flex-col h-full max-w-lg mx-auto">
             <!-- Top Navigation Header -->
             <div class="mb-3 flex items-center justify-between">
-                <button data-action="renderLifeDashboard" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to Life
+                <button type="button" data-action="renderMoreDashboard" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+                    <i class="fas fa-arrow-left"></i> Back to More
                 </button>
-                <button data-action="restorePurchases" class="text-xs text-amber-400 hover:text-amber-300 font-semibold px-2.5 py-1.5 rounded-lg border border-amber-500/30 hover:bg-amber-500/10 transition">
+                <button type="button" data-action="restorePurchases" class="text-xs text-amber-400 hover:text-amber-300 font-semibold px-2.5 py-1.5 rounded-lg border border-amber-500/30 hover:bg-amber-500/10 transition">
                     <i class="fas fa-sync-alt mr-1"></i> Restore Purchases
                 </button>
             </div>
 
             <!-- Banner Header -->
-            <div class="bg-gradient-to-r from-amber-900/40 via-purple-900/40 to-slate-800 border border-amber-500/30 rounded-2xl p-4 mb-4 shadow-xl relative overflow-hidden">
-                <div class="absolute -right-4 -bottom-4 opacity-15 text-7xl text-amber-300 pointer-events-none">
-                    <i class="fas fa-gem"></i>
-                </div>
-                <div class="relative z-10">
-                    <div class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-amber-400 mb-1">
-                        <i class="fas fa-store"></i> Expansion Marketplace
+            <div class="bg-gradient-to-r from-amber-900/40 via-purple-900/40 to-slate-800 border border-amber-500/30 rounded-2xl p-3.5 mb-3 shadow-xl relative overflow-hidden">
+                <div class="flex items-center justify-between gap-3">
+                    <div>
+                        <div class="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-amber-400 mb-0.5">
+                            <i class="fas fa-store"></i> Expansion Marketplace
+                        </div>
+                        <h2 class="text-xl font-extrabold text-white leading-tight">The Spot</h2>
                     </div>
-                    <h2 class="text-2xl font-extrabold text-white">The Spot</h2>
-                    <p class="text-xs text-slate-300 mt-1 leading-relaxed">
-                        Unlock new career paths, god mode cheats, cosmetic studios, and upcoming feature packs.
-                    </p>
+                    <i class="fas fa-gem text-3xl text-amber-300/30 shrink-0"></i>
                 </div>
             </div>
 
-            <!-- Tab Filters -->
-            <div id="store-tab-nav" class="flex gap-1.5 overflow-x-auto pb-2 mb-3 scrollbar-none touch-pan-x overscroll-contain select-none">
-                ${renderTabButton('all', 'All Items', 'fa-border-all')}
-                ${renderTabButton('perk', 'Perks', 'fa-bolt')}
-                ${renderTabButton('career', 'Career Packs', 'fa-briefcase')}
-                ${renderTabButton('cosmetic', 'Cosmetics', 'fa-palette')}
-                ${renderTabButton('coming_soon', 'Coming Soon', 'fa-clock')}
+            <!-- 3-Tab Filter Switcher -->
+            <div id="store-tab-nav" class="grid grid-cols-3 gap-1.5 p-1 bg-slate-900 border border-slate-700/80 rounded-xl mb-3">
+                ${renderTabButton('all', 'All')}
+                ${renderTabButton('perks_vip', 'Perks &amp; VIP')}
+                ${renderTabButton('career', 'Career Packs')}
             </div>
 
-            <!-- Store Cards Grid -->
-            <div class="flex-1 overflow-y-auto pr-1 space-y-3 pb-6">
+            <!-- Store Cards List -->
+            <div class="flex-1 overflow-y-auto pr-1 space-y-2.5 pb-6">
                 ${filteredPacks.length > 0 ? filteredPacks.map(pack => renderPackCard(pack)).join('') : `
                     <div class="text-center py-10 bg-slate-800/50 rounded-xl border border-slate-700/50">
                         <i class="fas fa-box-open text-3xl text-slate-600 mb-2"></i>
                         <p class="text-slate-400 text-sm">No items found in this category.</p>
                     </div>
                 `}
+                ${comingSoonHtml}
             </div>
         </div>
     `;
@@ -226,107 +241,68 @@ export function renderStoreScreen(activeCategory = null) {
     UI.preserveTabScroll('store-tab-nav', `[data-action="filterStoreCategory"][data-args*="${currentActiveTab}"]`, prevScrollLeft);
 }
 
-function renderTabButton(tabId, label, icon) {
+function renderTabButton(tabId, label) {
     const isActive = currentActiveTab === tabId;
     return `
-        <button data-action="filterStoreCategory" data-args="'${tabId}'"
-            class="px-3 py-1.5 rounded-xl text-xs font-bold whitespace-nowrap transition flex items-center gap-1.5 ${
+        <button type="button" data-action="filterStoreCategory" data-args="'${tabId}'"
+            class="py-2 px-2 rounded-lg text-xs font-bold whitespace-nowrap transition flex items-center justify-center ${
                 isActive 
-                ? 'bg-amber-500 text-slate-950 shadow-md shadow-amber-500/20' 
-                : 'bg-slate-800 text-slate-400 hover:text-white hover:bg-slate-700 border border-slate-700/60'
+                ? 'bg-amber-500 text-slate-950 shadow-sm' 
+                : 'text-slate-400 hover:text-white hover:bg-slate-800'
             }">
-            <i class="fas ${icon} text-xs"></i> ${label}
+            ${label}
         </button>
     `;
+}
+
+function getOwnedCtaHtml(packId) {
+    if (packId === 'instant_diplomas') {
+        return `<button type="button" data-action="renderInstantDiplomaHub" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-graduation-cap"></i> Use Perk</button>`;
+    }
+    if (packId === 'god_mode') {
+        return `<button type="button" data-action="renderGodModeModal" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-bolt"></i> Use Perk</button>`;
+    }
+    if (packId === 'vip_supporter') {
+        return `<button type="button" data-action="renderVipLoungeModal" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-gem"></i> VIP Lounge</button>`;
+    }
+    if (packId === 'time_machine') {
+        return `<button type="button" data-action="openTimeMachineModal" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-hourglass-half"></i> Use Perk</button>`;
+    }
+    return `<button type="button" data-action="renderActivities" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-briefcase"></i> Open Work</button>`;
 }
 
 function renderPackCard(pack) {
     const isOwned = hasPurchasedPack(pack.id);
     const isComingSoon = pack.status === 'coming_soon';
+    const isVip = hasPurchasedPack('vip_supporter');
+
+    const ctaHtml = isOwned
+        ? getOwnedCtaHtml(pack.id)
+        : isComingSoon
+            ? (isVip
+                ? `<button type="button" data-action="previewPackDetails" data-args="'${pack.id}'" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition shrink-0">Beta Preview</button>`
+                : `<button type="button" data-action="buyPack" data-args="'${pack.id}'" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition shrink-0"><i class="fas fa-lock text-amber-400 mr-1"></i>VIP Beta</button>`)
+            : `<button type="button" data-action="buyPack" data-args="'${pack.id}'" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-sm transition shrink-0">${pack.price}</button>`;
+
+    const statusBadge = isOwned
+        ? `<span class="text-[9px] uppercase font-extrabold px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-400 border border-emerald-500/40">Owned</span>`
+        : `<span class="text-[9px] uppercase font-bold px-1.5 py-0.5 rounded border ${pack.badgeColor}">${pack.badge}</span>`;
 
     return `
-        <div class="bg-slate-800/90 border ${isOwned ? 'border-emerald-500/50' : 'border-slate-700'} rounded-2xl p-4 shadow-lg hover:border-slate-600 transition group relative overflow-hidden">
-            ${isOwned ? `
-                <div class="absolute top-3 right-3 bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 text-[10px] uppercase tracking-wider font-extrabold px-2.5 py-0.5 rounded-full flex items-center gap-1">
-                    <i class="fas fa-check-circle"></i> Owned
-                </div>
-            ` : `
-                <div class="absolute top-3 right-3 border text-[10px] uppercase tracking-wider font-bold px-2.5 py-0.5 rounded-full ${pack.badgeColor}">
-                    ${pack.badge}
-                </div>
-            `}
-
-            <div class="flex items-start gap-3.5 mb-3">
-                <div class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-700 flex items-center justify-center text-xl shrink-0 group-hover:scale-105 transition-transform">
+        <div class="bg-slate-800/90 border ${isOwned ? 'border-emerald-500/40' : 'border-slate-700'} rounded-2xl p-3.5 shadow hover:border-slate-500 transition flex items-center justify-between gap-3">
+            <button type="button" data-action="previewPackDetails" data-args="'${pack.id}'" class="flex items-center gap-3 min-w-0 flex-1 text-left">
+                <div class="w-11 h-11 rounded-xl bg-slate-900 border border-slate-700 flex items-center justify-center text-lg shrink-0">
                     <i class="fas ${pack.icon}"></i>
                 </div>
-                <div class="pr-16">
-                    <h3 class="font-bold text-white text-base leading-tight">${pack.title}</h3>
-                    <p class="text-xs text-slate-400 mt-1 leading-snug line-clamp-2">${pack.desc}</p>
+                <div class="min-w-0 flex-1">
+                    <div class="flex items-center gap-1.5 flex-wrap">
+                        <h3 class="font-bold text-white text-sm leading-tight truncate">${pack.title}</h3>
+                        ${statusBadge}
+                    </div>
+                    <p class="text-[11px] text-slate-400 mt-0.5 truncate">${pack.desc}</p>
                 </div>
-            </div>
-
-            <!-- Bullet Feature Highlights -->
-            <ul class="text-xs text-slate-300 space-y-1 mb-4 bg-slate-900/60 p-2.5 rounded-xl border border-slate-800">
-                ${pack.features.slice(0, 2).map(f => `
-                    <li class="flex items-center gap-2">
-                        <i class="fas fa-check text-[10px] text-amber-400"></i>
-                        <span class="truncate">${f}</span>
-                    </li>
-                `).join('')}
-                ${pack.features.length > 2 ? `
-                    <li class="text-[10px] text-amber-400 font-semibold pl-4">
-                        + ${pack.features.length - 2} more features included
-                    </li>
-                ` : ''}
-            </ul>
-
-            <!-- Footer Action Bar -->
-            <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-700/60">
-                <div class="text-slate-200">
-                    <span class="text-xs text-slate-400 block -mb-1">Price</span>
-                    <span class="text-lg font-black text-white">${pack.price}</span>
-                </div>
-
-                <div class="flex items-center gap-2">
-                    <button data-action="previewPackDetails" data-args="'${pack.id}'" class="px-3 py-2 rounded-xl text-xs font-bold text-slate-300 hover:text-white bg-slate-700/60 hover:bg-slate-700 transition">
-                        Details
-                    </button>
-                    ${isOwned ? (pack.id === 'instant_diplomas' ? `
-                        <button data-action="renderInstantDiplomaHub" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1">
-                            <i class="fas fa-graduation-cap"></i> Use Perk
-                        </button>
-                    ` : pack.id === 'god_mode' ? `
-                        <button data-action="renderGodModeModal" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1">
-                            <i class="fas fa-bolt"></i> Stat Editor
-                        </button>
-                    ` : pack.id === 'vip_supporter' ? `
-                        <button data-action="renderVipLoungeModal" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1">
-                            <i class="fas fa-gem"></i> VIP Lounge
-                        </button>
-                    ` : pack.id === 'time_machine' ? `
-                        <button data-action="openTimeMachineModal" class="px-4 py-2 rounded-xl text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition flex items-center gap-1">
-                            <i class="fas fa-hourglass-half"></i> Use Perk
-                        </button>
-                    ` : `
-                        <button class="px-4 py-2 rounded-xl text-xs font-bold bg-emerald-950/60 text-emerald-400 border border-emerald-500/40 cursor-default">
-                            Active
-                        </button>
-                    `) : isComingSoon ? (hasPurchasedPack('vip_supporter') ? `
-                        <button data-action="previewPackDetails" data-args="'${pack.id}'" class="px-4 py-2 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1.5">
-                            <i class="fas fa-flask"></i> Beta Preview
-                        </button>
-                    ` : `
-                        <button data-action="buyPack" data-args="'${pack.id}'" class="px-4 py-2 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition flex items-center gap-1.5">
-                            <i class="fas fa-lock text-amber-400"></i> VIP Preview
-                        </button>
-                    `) : `
-                        <button data-action="buyPack" data-args="'${pack.id}'" class="px-4 py-2 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-md shadow-amber-500/20 transition flex items-center gap-1.5">
-                            <i class="fas fa-shopping-cart"></i> Unlock
-                        </button>
-                    `}
-                </div>
-            </div>
+            </button>
+            ${ctaHtml}
         </div>
     `;
 }
@@ -383,18 +359,40 @@ export function previewPackDetails(packId) {
         </div>
     `;
 
+    const ownedActionLabel = {
+        instant_diplomas: 'Open Instant Diploma Hub',
+        god_mode: 'Open God Mode Studio',
+        vip_supporter: 'Open VIP Lounge',
+        time_machine: 'Open Time Machine',
+        mafia_syndicate: 'Open Work Hub',
+        athlete_pack: 'Open Work Hub'
+    };
+
+    const confirmText = isOwned
+        ? (ownedActionLabel[pack.id] || null)
+        : isComingSoon
+            ? null
+            : `Unlock for ${pack.price}`;
+
     UI.showCustomModal({
         title: pack.title,
         content: modalContent,
-        confirmText: isOwned ? (pack.id === 'instant_diplomas' ? 'Open Instant Diploma Hub' : pack.id === 'vip_supporter' ? 'Open VIP Lounge' : 'Already Unlocked') : isComingSoon ? 'Close Preview' : `Unlock for ${pack.price}`,
-        cancelText: 'Close',
+        confirmText,
+        cancelText: null,
+        showCloseBtn: true,
         onConfirm: () => {
             if (!isOwned && !isComingSoon) {
                 buyPack(packId);
             } else if (pack.id === 'instant_diplomas') {
                 import('../education/instantDiploma.js').then(m => m.renderInstantDiplomaHub());
+            } else if (pack.id === 'god_mode') {
+                import('./godModeModal.js').then(m => m.openGodModeHubModal());
             } else if (pack.id === 'vip_supporter') {
                 import('./vipLounge.js').then(m => m.renderVipLoungeModal());
+            } else if (pack.id === 'time_machine') {
+                import('../../core/timeMachine.js').then(m => m.renderTimeMachineModal());
+            } else if (pack.id === 'mafia_syndicate' || pack.id === 'athlete_pack') {
+                import('../career/occupationScreen.js').then(m => m.renderActivities());
             }
         }
     });
@@ -585,7 +583,6 @@ function simulateSandboxPurchase(pack) {
         saveGame();
     }
 
-    // Sync pack entitlement across all saved slots in storage
     import('../../core/saveSlotManager.js').then(m => {
         if (m && typeof m.getSlotsStore === 'function') {
             const store = m.getSlotsStore();
@@ -675,224 +672,6 @@ export async function restorePurchases() {
         ? `Your active entitlements (${count} pack(s)) have been synced to your current save.`
         : "No active purchases found for this save session."
     );
-}
-
-/**
- * Renders the God Mode Stat Editor Modal
- */
-export function renderGodModeModal() {
-    if (!hasPurchasedPack('god_mode')) {
-        openGodModeHubModal();
-        return;
-    }
-
-    const user = state.gameState?.user;
-    if (!user) return;
-
-    const h = user.health ?? 100;
-    const hap = user.happiness ?? 100;
-    const sm = user.smarts ?? 50;
-    const lk = user.looks ?? 50;
-
-    const html = `
-        <div class="space-y-4">
-            <p class="text-xs text-slate-300">God Mode allows you to edit your core stats on demand.</p>
-            
-            <div class="space-y-3 bg-slate-900/80 p-3.5 rounded-xl border border-slate-700">
-                <div>
-                    <div class="flex justify-between text-xs font-bold text-slate-300 mb-1">
-                        <span><i class="fas fa-heart text-emerald-400 mr-1"></i> Health</span>
-                        <span id="god-health-val" class="text-emerald-400">${h}%</span>
-                    </div>
-                    <input type="range" id="god-health" min="0" max="100" value="${h}" oninput="document.getElementById('god-health-val').innerText = this.value + '%'" class="w-full accent-emerald-500">
-                </div>
-
-                <div>
-                    <div class="flex justify-between text-xs font-bold text-slate-300 mb-1">
-                        <span><i class="fas fa-smile text-amber-400 mr-1"></i> Happiness</span>
-                        <span id="god-happiness-val" class="text-amber-400">${hap}%</span>
-                    </div>
-                    <input type="range" id="god-happiness" min="0" max="100" value="${hap}" oninput="document.getElementById('god-happiness-val').innerText = this.value + '%'" class="w-full accent-amber-400">
-                </div>
-
-                <div>
-                    <div class="flex justify-between text-xs font-bold text-slate-300 mb-1">
-                        <span><i class="fas fa-brain text-blue-400 mr-1"></i> Smarts</span>
-                        <span id="god-smarts-val" class="text-blue-400">${sm}%</span>
-                    </div>
-                    <input type="range" id="god-smarts" min="0" max="100" value="${sm}" oninput="document.getElementById('god-smarts-val').innerText = this.value + '%'" class="w-full accent-blue-500">
-                </div>
-
-                <div>
-                    <div class="flex justify-between text-xs font-bold text-slate-300 mb-1">
-                        <span><i class="fas fa-sparkles text-pink-400 mr-1"></i> Looks</span>
-                        <span id="god-looks-val" class="text-pink-400">${lk}%</span>
-                    </div>
-                    <input type="range" id="god-looks" min="0" max="100" value="${lk}" oninput="document.getElementById('god-looks-val').innerText = this.value + '%'" class="w-full accent-pink-500">
-                </div>
-            </div>
-
-            <div class="grid grid-cols-2 gap-2">
-                <button data-action="maxGodModeStats" class="py-2.5 bg-amber-500/20 hover:bg-amber-500/30 text-amber-300 border border-amber-500/40 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1">
-                    <i class="fas fa-bolt"></i> Max All (100%)
-                </button>
-                <button data-action="applyGodModeStats" class="py-2.5 bg-blue-600 hover:bg-blue-500 text-white rounded-xl font-bold text-xs transition flex items-center justify-center gap-1">
-                    <i class="fas fa-save"></i> Save Changes
-                </button>
-                <button data-action="hideModal" class="col-span-2 w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2 rounded-xl text-xs transition border border-slate-600 flex items-center justify-center gap-1 mt-1">
-                    <i class="fas fa-times"></i> Close
-                </button>
-            </div>
-        </div>
-    `;
-
-    UI.showCustomModal({
-        title: "God Mode Stat Editor",
-        content: html,
-        confirmText: null,
-        cancelText: null,
-        showCloseBtn: true
-    });
-}
-
-export function maxGodModeStats() {
-    if (!hasPurchasedPack('god_mode')) {
-        UI.showModal("God Mode Locked", "You must unlock God Mode from The Spot store to use this cheat.");
-        return;
-    }
-    const user = state.gameState?.user;
-    if (!user) return;
-    GameLogic.setStat(user, 'health', 100);
-    GameLogic.setStat(user, 'happiness', 100);
-    GameLogic.setStat(user, 'smarts', 100);
-    GameLogic.setStat(user, 'looks', 100);
-    user.diseases = [];
-    user.isSick = false;
-    user.hasFlu = false;
-    saveGame();
-    UI.updateHeader(user);
-    UI.showModal("God Mode", "All stats maxed out to 100%!");
-}
-
-export function applyGodModeStats() {
-    if (!hasPurchasedPack('god_mode')) {
-        UI.showModal("God Mode Locked", "You must unlock God Mode from The Spot store to edit character stats.");
-        return;
-    }
-    const user = state.gameState?.user;
-    if (!user) return;
-    const h = document.getElementById('god-health');
-    const hap = document.getElementById('god-happiness');
-    const sm = document.getElementById('god-smarts');
-    const lk = document.getElementById('god-looks');
-
-    if (h) GameLogic.setStat(user, 'health', parseInt(h.value, 10) || 0);
-    if (hap) GameLogic.setStat(user, 'happiness', parseInt(hap.value, 10) || 0);
-    if (sm) GameLogic.setStat(user, 'smarts', parseInt(sm.value, 10) || 0);
-    if (lk) GameLogic.setStat(user, 'looks', parseInt(lk.value, 10) || 0);
-
-    saveGame();
-    UI.updateHeader(user);
-    UI.showModal("Stats Updated", "Character stats have been updated via God Mode.");
-}
-
-/**
- * Renders the God Mode Hub Screen/Modal with options to edit stats and avatar appearance.
- */
-export function openGodModeHubModal() {
-    const isOwned = hasPurchasedPack('god_mode');
-
-    if (!isOwned) {
-        UI.showCustomModal({
-            title: "God Mode Locked",
-            content: `
-                <div class="space-y-3 text-left">
-                    <div class="bg-slate-900 p-3.5 rounded-xl border border-amber-500/40 flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-amber-950/60 text-amber-400 border border-amber-500/40 flex items-center justify-center text-lg shrink-0">
-                            <i class="fas fa-bolt"></i>
-                        </div>
-                        <div>
-                            <div class="text-sm font-bold text-white">God Mode & Stat Editor</div>
-                            <div class="text-xs text-amber-400 font-semibold">$2.99 One-Time Purchase</div>
-                        </div>
-                    </div>
-                    <p class="text-xs text-slate-300 leading-relaxed">
-                        Unlock <strong>God Mode</strong> to freely edit your character's stats on demand, tune your looks, smarts, and health, and customize full vector SVG avatar appearances for yourself and your social circle.
-                    </p>
-                </div>
-            `,
-            confirmText: "Unlock God Mode ($2.99)",
-            cancelText: "Cancel",
-            onConfirm: () => buyPack('god_mode'),
-            showCloseBtn: true
-        });
-        return;
-    }
-
-    const htmlContent = `
-        <div class="space-y-3 text-left">
-            <div class="bg-gradient-to-r from-amber-950/60 via-slate-900 to-slate-900 border border-amber-500/30 p-3.5 rounded-xl flex items-center justify-between">
-                <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center text-xl shrink-0">
-                        <i class="fas fa-crown"></i>
-                    </div>
-                    <div>
-                        <h3 class="text-sm font-extrabold text-white">God Mode Control Studio</h3>
-                        <p class="text-xs text-amber-300">Edit character stats & avatar appearance</p>
-                    </div>
-                </div>
-                <span class="text-[10px] uppercase font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-500/40 px-2 py-0.5 rounded-full flex items-center gap-1">
-                    <i class="fas fa-check"></i> Active
-                </span>
-            </div>
-
-            <div class="grid grid-cols-1 gap-2.5 pt-1">
-                <!-- Option 1: Stat Editor -->
-                <div class="bg-slate-900 border border-slate-700 hover:border-amber-500/40 p-3.5 rounded-xl transition flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-amber-500/10 text-amber-400 border border-amber-500/30 flex items-center justify-center text-lg shrink-0">
-                            <i class="fas fa-sliders-h"></i>
-                        </div>
-                        <div>
-                            <h4 class="text-xs font-bold text-white">Core Stat Editor</h4>
-                            <p class="text-[11px] text-slate-400 mt-0.5">Tune Health, Happiness, Smarts & Looks on demand</p>
-                        </div>
-                    </div>
-                    <button data-action="renderGodModeModal" class="px-3 py-2 rounded-xl text-xs font-extrabold bg-amber-500 hover:bg-amber-400 text-slate-950 transition shrink-0">
-                        Edit Stats
-                    </button>
-                </div>
-
-                <!-- Option 2: Avatar Appearance Studio -->
-                <div class="bg-slate-900 border border-slate-700 hover:border-amber-500/40 p-3.5 rounded-xl transition flex items-center justify-between gap-3">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-purple-500/10 text-purple-400 border border-purple-500/30 flex items-center justify-center text-lg shrink-0">
-                            <i class="fas fa-user-edit"></i>
-                        </div>
-                        <div>
-                            <h4 class="text-xs font-bold text-white">Avatar Appearance Studio</h4>
-                            <p class="text-[11px] text-slate-400 mt-0.5">Customize hair, face, eyes, skin tone & accessories</p>
-                        </div>
-                    </div>
-                    <button data-action="renderGodModeAvatarModal" data-args="'self'" class="px-3 py-2 rounded-xl text-xs font-extrabold bg-purple-600 hover:bg-purple-500 text-white transition shrink-0">
-                        Edit Avatar
-                    </button>
-                </div>
-            </div>
-
-            <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition border border-slate-600 flex items-center justify-center gap-2 mt-2">
-                <i class="fas fa-times"></i> Close Hub
-            </button>
-        </div>
-    `;
-
-    UI.showCustomModal({
-        title: "God Mode Control Center",
-        content: htmlContent,
-        confirmText: null,
-        cancelText: null,
-        showCloseBtn: true
-    });
 }
 
 

@@ -313,6 +313,7 @@ export const renderGodModeModal = lazy('store', 'renderGodModeModal');
 export const maxGodModeStats = lazy('store', 'maxGodModeStats');
 export const applyGodModeStats = lazy('store', 'applyGodModeStats');
 export const openGodModeHubModal = lazy('store', 'openGodModeHubModal');
+export const openSocialAvatarPicker = lazy('store', 'openSocialAvatarPicker');
 
 export const renderGodModeAvatarModal = lazy('godModeAvatar', 'renderGodModeAvatarModal');
 export const updateGodModeAvatarTrait = lazy('godModeAvatar', 'updateGodModeAvatarTrait');

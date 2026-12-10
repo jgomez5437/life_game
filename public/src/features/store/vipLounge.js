@@ -27,7 +27,7 @@ export function renderVipLoungeModal() {
     const comingSoonPacks = STORE_PACKS.filter(p => p.status === 'coming_soon');
 
     const htmlContent = `
-        <div class="space-y-4 text-left">
+        <div id="vip-lounge-modal" class="space-y-4 text-left">
             <!-- VIP Banner -->
             <div class="bg-gradient-to-r from-amber-900/50 via-yellow-900/40 to-slate-900 p-4 rounded-xl border border-amber-500/40 shadow-xl relative overflow-hidden">
                 <div class="absolute -right-3 -bottom-3 opacity-20 text-6xl text-amber-300 pointer-events-none">
@@ -35,7 +35,7 @@ export function renderVipLoungeModal() {
                 </div>
                 <div class="relative z-10">
                     <div class="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-amber-400 mb-1">
-                        <i class="fas fa-gem"></i> VIP Lounge & Lounge Perks
+                        <i class="fas fa-gem"></i> VIP Lounge &amp; Perks
                     </div>
                     <h3 class="text-xl font-extrabold text-white flex items-center gap-2">
                         Golden VIP Member
@@ -49,7 +49,7 @@ export function renderVipLoungeModal() {
             <!-- Ad-Free & VIP Status Badges -->
             <div class="grid grid-cols-2 gap-2">
                 <div class="bg-slate-900 p-3 rounded-xl border border-emerald-500/30 flex items-center gap-3">
-                    <div class="w-8 h-8 rounded-lg bg-emerald-950/60 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-sm">
+                    <div class="w-8 h-8 rounded-lg bg-emerald-950/60 text-emerald-400 border border-emerald-500/40 flex items-center justify-center text-sm shrink-0">
                         <i class="fas fa-shield-alt"></i>
                     </div>
                     <div>
@@ -59,7 +59,7 @@ export function renderVipLoungeModal() {
                 </div>
 
                 <div class="bg-slate-900 p-3 rounded-xl border border-amber-500/30 flex items-center gap-3">
-                    <div class="w-8 h-8 rounded-lg bg-amber-950/60 text-amber-400 border border-amber-500/40 flex items-center justify-center text-sm">
+                    <div class="w-8 h-8 rounded-lg bg-amber-950/60 text-amber-400 border border-amber-500/40 flex items-center justify-center text-sm shrink-0">
                         <i class="fas fa-crown"></i>
                     </div>
                     <div>
@@ -76,19 +76,19 @@ export function renderVipLoungeModal() {
                 </div>
                 
                 <div class="grid grid-cols-3 gap-2">
-                    <button data-action="selectTheme" data-args="'dark'" class="py-2.5 px-2 rounded-xl text-xs font-bold transition flex flex-col items-center gap-1.5 ${currentTheme === 'dark' ? 'bg-slate-700 text-white border-2 border-blue-500 shadow-md' : 'bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-750'}">
+                    <button type="button" data-action="selectTheme" data-args="'dark'" class="py-2.5 px-2 rounded-xl text-xs font-bold transition flex flex-col items-center gap-1.5 ${currentTheme === 'dark' ? 'bg-slate-700 text-white border-2 border-blue-500 shadow-md' : 'bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700/60'}">
                         <i class="fas fa-moon text-blue-400"></i>
                         <span>Dark Slate</span>
                     </button>
 
-                    <button data-action="selectTheme" data-args="'light'" class="py-2.5 px-2 rounded-xl text-xs font-bold transition flex flex-col items-center gap-1.5 ${currentTheme === 'light' ? 'bg-amber-100 text-slate-950 border-2 border-amber-500 shadow-md' : 'bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-750'}">
+                    <button type="button" data-action="selectTheme" data-args="'light'" class="py-2.5 px-2 rounded-xl text-xs font-bold transition flex flex-col items-center gap-1.5 ${currentTheme === 'light' ? 'bg-amber-100 text-slate-950 border-2 border-amber-500 shadow-md' : 'bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700/60'}">
                         <i class="fas fa-sun text-amber-500"></i>
                         <span>Light Mode</span>
                     </button>
 
-                    <button data-action="selectTheme" data-args="'onyx-gold'" class="py-2.5 px-2 rounded-xl text-xs font-black transition flex flex-col items-center gap-1.5 ${currentTheme === 'onyx-gold' ? 'bg-gradient-to-r from-amber-600 to-yellow-600 text-slate-950 border-2 border-amber-300 shadow-lg shadow-amber-500/30' : 'bg-amber-950/40 text-amber-300 border border-amber-500/40 hover:bg-amber-900/60'}">
+                    <button type="button" data-action="selectTheme" data-args="'onyx-gold'" class="py-2.5 px-2 rounded-xl text-xs font-black transition flex flex-col items-center gap-1.5 ${currentTheme === 'onyx-gold' ? 'bg-gradient-to-r from-amber-600 to-yellow-600 text-slate-950 border-2 border-amber-300 shadow-lg shadow-amber-500/30' : 'bg-amber-950/40 text-amber-300 border border-amber-500/40 hover:bg-amber-900/60'}">
                         <i class="fas fa-gem text-amber-200"></i>
-                        <span>Onyx & Gold</span>
+                        <span>Onyx &amp; Gold</span>
                     </button>
                 </div>
             </div>
@@ -100,27 +100,23 @@ export function renderVipLoungeModal() {
                 </div>
                 <div class="space-y-2 max-h-40 overflow-y-auto pr-1">
                     ${comingSoonPacks.map(p => `
-                        <div class="bg-slate-800/80 p-2.5 rounded-xl border border-slate-700/80 flex items-center justify-between">
-                            <div class="flex items-center gap-2.5">
+                        <button type="button" data-action="previewPackDetails" data-args="'${p.id}'" class="w-full text-left bg-slate-800/80 hover:bg-slate-800 p-2.5 rounded-xl border border-slate-700/80 hover:border-amber-500/40 flex items-center justify-between gap-2 transition">
+                            <div class="flex items-center gap-2.5 min-w-0">
                                 <div class="w-8 h-8 rounded-lg bg-slate-900 border border-slate-700 flex items-center justify-center text-sm shrink-0">
                                     <i class="fas ${p.icon}"></i>
                                 </div>
-                                <div>
-                                    <div class="text-xs font-bold text-white">${p.title}</div>
-                                    <div class="text-[10px] text-slate-400">${p.features[0]}</div>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-white truncate">${p.title}</div>
+                                    <div class="text-[10px] text-slate-400 truncate">${p.features[0]}</div>
                                 </div>
                             </div>
                             <span class="text-[9px] font-black uppercase px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40 shrink-0">
-                                VIP Early Preview
+                                Preview
                             </span>
-                        </div>
+                        </button>
                     `).join('')}
                 </div>
             </div>
-
-            <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition border border-slate-600 flex items-center justify-center gap-2 mt-3">
-                <i class="fas fa-times"></i> Close VIP Lounge
-            </button>
         </div>
     `;
 
@@ -145,8 +141,11 @@ export function selectTheme(themeName) {
     localStorage.setItem('life_game_theme', themeName);
     applyTheme(themeName);
 
-    // Refresh the appropriate modal based on VIP status
-    if (isVipSupporter()) {
+    if (document.getElementById('settings-modal-root')) {
+        import('../more/settingsScreen.js').then(m => {
+            if (typeof m.openSettingsModal === 'function') m.openSettingsModal();
+        });
+    } else if (document.getElementById('vip-lounge-modal') && isVipSupporter()) {
         renderVipLoungeModal();
     }
 }
