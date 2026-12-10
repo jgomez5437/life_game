@@ -56,11 +56,11 @@ describe('Achievements Screen & Trophy Room UI', () => {
         const content = document.getElementById('modal-content');
         expect(content).not.toBeNull();
         expect(content.innerHTML).toContain('Trophy Room');
-        expect(content.innerHTML).toContain('0 / 20 Unlocked');
+        expect(content.innerHTML).toContain('0 / 21 Unlocked');
         expect(content.innerHTML).toContain('data-action="filterAchievementsCategory"');
-        expect(content.innerHTML).toContain('All (20)');
+        expect(content.innerHTML).toContain('All (21)');
         expect(content.innerHTML).toContain('Unlocked (0)');
-        expect(content.innerHTML).toContain('Locked (20)');
+        expect(content.innerHTML).toContain('Locked (21)');
         expect(content.innerHTML).toContain('Wild (6)');
         expect(content.innerHTML).toContain('Life (');
         expect(content.innerHTML).toContain('Wealth (');
@@ -75,8 +75,8 @@ describe('Achievements Screen & Trophy Room UI', () => {
         openAchievementsModal('all');
 
         const content = document.getElementById('modal-content');
-        expect(content.innerHTML).toContain('2 / 20');
-        expect(content.innerHTML).toContain('10%'); // 2 / 20 = 10%
+        expect(content.innerHTML).toContain('2 / 21');
+        expect(content.innerHTML).toContain('10%'); // 2 / 21 = 9.52% -> 10%
         expect(content.innerHTML).toContain('The Centenarian');
         expect(content.innerHTML).toContain('Supermax Houdini');
         expect(content.innerHTML).toContain('Captain Achievement');

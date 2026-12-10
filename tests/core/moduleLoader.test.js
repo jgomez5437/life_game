@@ -63,7 +63,7 @@ describe('Central Module Loader & Background Preloader Engine', () => {
                 'partTimeJobs', 'occupation', 'assets', 'goShopping', 'saveSlotManager', 'timeMachine',
                 'businessDashboard', 'createBusiness', 'investments', 'romance', 'funeral',
                 'store', 'godModeAvatar', 'vipLounge', 'more', 'settings', 'graveyard',
-                'casino', 'crime', 'prison', 'desktopPanels'
+                'casino', 'horseRacing', 'crime', 'prison', 'desktopPanels'
             ];
 
             expectedKeys.forEach(key => {
@@ -76,6 +76,7 @@ describe('Central Module Loader & Background Preloader Engine', () => {
             expect(ACTION_TO_MODULE['renderAssets']).toBe('assets');
             expect(ACTION_TO_MODULE['enterBusinessMode']).toBe('businessDashboard');
             expect(ACTION_TO_MODULE['renderCasinoHub']).toBe('casino');
+            expect(ACTION_TO_MODULE['openHorseRacingModal']).toBe('horseRacing');
             expect(ACTION_TO_MODULE['openBlackjackBetting']).toBe('casino');
             expect(ACTION_TO_MODULE['startBlackjackGame']).toBe('casino');
             expect(ACTION_TO_MODULE['blackjackHit']).toBe('casino');

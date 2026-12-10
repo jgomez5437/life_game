@@ -55,9 +55,9 @@ describe('AchievementManager Core Engine', () => {
         jest.clearAllMocks();
     });
 
-    test('ACHIEVEMENTS_CATALOG contains 20 achievements with valid properties', () => {
+    test('ACHIEVEMENTS_CATALOG contains 21 achievements with valid properties', () => {
         expect(ACHIEVEMENTS_CATALOG).toBeDefined();
-        expect(ACHIEVEMENTS_CATALOG.length).toBe(20);
+        expect(ACHIEVEMENTS_CATALOG.length).toBe(21);
 
         const uniqueIds = new Set();
         ACHIEVEMENTS_CATALOG.forEach(ach => {
@@ -78,7 +78,7 @@ describe('AchievementManager Core Engine', () => {
         });
     });
 
-    test('catalog contains all 20 standard and wild achievements', () => {
+    test('catalog contains all 21 standard and wild achievements', () => {
         const expectedIds = [
             'centenarian',
             'unicorn_tycoon',
@@ -99,7 +99,8 @@ describe('AchievementManager Core Engine', () => {
             'top_of_the_ladder',
             'renaissance_master',
             'full_house',
-            'yard_kingpin'
+            'yard_kingpin',
+            'dark_horse_whisperer'
         ];
 
         const catalogIds = ACHIEVEMENTS_CATALOG.map(a => a.id);
@@ -179,7 +180,7 @@ describe('AchievementManager Core Engine', () => {
 
     test('getAchievementProgress calculates correct unlockedCount and percentage', () => {
         expect(getAchievementProgress()).toEqual({
-            total: 20,
+            total: 21,
             unlockedCount: 0,
             percentage: 0
         });
@@ -189,9 +190,9 @@ describe('AchievementManager Core Engine', () => {
         unlockAchievement('mega_jackpot', state.gameState.user);
 
         const progress = getAchievementProgress();
-        expect(progress.total).toBe(20);
+        expect(progress.total).toBe(21);
         expect(progress.unlockedCount).toBe(3);
-        expect(progress.percentage).toBe(15); // 3 / 20 = 15%
+        expect(progress.percentage).toBe(14); // 3 / 21 = 14.28% -> 14%
     });
 
     test('checkPeriodicAchievements unlocks centenarian when age >= 100', () => {

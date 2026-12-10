@@ -275,6 +275,13 @@ export const confirmRouletteSingleNumberBet = lazy('casino', 'confirmRouletteSin
 export const openSlotsModal = lazy('casino', 'openSlotsModal');
 export const confirmSlotsSpin = lazy('casino', 'confirmSlotsSpin');
 
+// Horse Racing
+export const openHorseRacingModal = lazy('horseRacing', 'openHorseRacingModal');
+export const refreshHorseRaceLineup = lazy('horseRacing', 'refreshHorseRaceLineup');
+export const selectRaceHorse = lazy('horseRacing', 'selectRaceHorse');
+export const setHorseRaceBet = lazy('horseRacing', 'setHorseRaceBet');
+export const confirmHorseRaceBet = lazy('horseRacing', 'confirmHorseRaceBet');
+
 // Settings
 export const openSettingsModal = lazy('settings', 'openSettingsModal');
 export const triggerManualSave = lazy('settings', 'triggerManualSave');

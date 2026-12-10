@@ -14,6 +14,7 @@ import * as vehiclesJewelry from './logic/vehiclesJewelryLogic.js';
 import * as healthMortality from './logic/healthMortalityLogic.js';
 import * as diseases from './logic/diseasesLogic.js';
 import * as casinoLottery from './logic/casinoLotteryLogic.js';
+import * as horseRacing from './logic/horseRacingLogic.js';
 import * as relationshipsNpc from './logic/relationshipsNpcLogic.js';
 import * as businessFinance from './logic/businessFinanceLogic.js';
 import * as realEstateLandlord from './logic/realEstateLandlordLogic.js';
@@ -127,6 +128,18 @@ export const GameLogic = {
     spinSlotMachine: casinoLottery.spinSlotMachine,
     ROULETTE_RED_NUMBERS: casinoLottery.ROULETTE_RED_NUMBERS,
     SLOT_SYMBOLS: casinoLottery.SLOT_SYMBOLS,
+
+    // Horse Racing
+    HORSE_RACE_MIN_BET: horseRacing.HORSE_RACE_MIN_BET,
+    HORSE_RACE_MAX_BET: horseRacing.HORSE_RACE_MAX_BET,
+    HORSE_RACE_LONGSHOT_MIN_ODDS: horseRacing.HORSE_RACE_LONGSHOT_MIN_ODDS,
+    HORSE_NAME_POOL: horseRacing.HORSE_NAME_POOL,
+    HORSE_SILK_STYLES: horseRacing.HORSE_SILK_STYLES,
+    HORSE_ODDS_CARDS: horseRacing.HORSE_ODDS_CARDS,
+    generateHorseRaceLineup: horseRacing.generateHorseRaceLineup,
+    pickHorseRaceWinner: horseRacing.pickHorseRaceWinner,
+    buildHorseRaceSimulation: horseRacing.buildHorseRaceSimulation,
+    runHorseRace: horseRacing.runHorseRace,
 
     // Relationships, NPCs, Dating, Marriage, Inheritance & Relocation
     generateNPCOccupation: relationshipsNpc.generateNPCOccupation,

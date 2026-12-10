@@ -97,6 +97,7 @@ export function renderMoreDashboard() {
     const skillsLocked = (user.age || 0) < 6;
     const lotteryLocked = (user.age || 0) < 18;
     const casinoLocked = (user.age || 0) < 18;
+    const horseRacingLocked = (user.age || 0) < 18;
     const travelLocked = (user.age || 0) < 16;
     const currentDiet = GameLogic.getDietPlan(user.diet || (user.hasBetterDiet ? 'balanced' : 'junk'));
     const ticketsBought = user.lotteryTicketsBoughtThisYear || 0;
@@ -302,6 +303,20 @@ export function renderMoreDashboard() {
                             buttonText: 'Casino Floor',
                             buttonStyle: 'bg-gradient-to-r from-amber-600 to-purple-600 hover:from-amber-500 hover:to-purple-500 text-white shadow',
                             isLocked: casinoLocked,
+                            lockText: 'Age 18+'
+                        })}
+
+                        ${renderSlimOptionRow({
+                            icon: 'fa-horse-head',
+                            iconBg: 'bg-emerald-950/60',
+                            iconColor: 'text-emerald-400',
+                            badgeColor: 'border-emerald-700/60 text-emerald-300 bg-emerald-950/40',
+                            title: 'Derby Downs Horse Racing',
+                            subtitle: 'Bet on funny horses & watch live races (up to 15:1)',
+                            action: 'openHorseRacingModal',
+                            buttonText: 'Race Track',
+                            buttonStyle: 'bg-emerald-600 hover:bg-emerald-500 text-white shadow',
+                            isLocked: horseRacingLocked,
                             lockText: 'Age 18+'
                         })}
                     </div>
