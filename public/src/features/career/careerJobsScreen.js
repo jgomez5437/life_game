@@ -163,7 +163,7 @@ function _pickQuestion(category) {
 function _showInterviewModal(question, jobLabel, isRetry = false) {
     const letterLabels = ['A', 'B', 'C', 'D'];
     const answersHtml = question.options.map((opt, i) => `
-        <button data-action="answerInterview" data-args="${i}"
+        <button type="button" data-action="answerInterview" data-args="${i}"
             class="w-full text-left bg-slate-700 hover:bg-blue-700 text-white text-sm font-medium py-3 px-4 rounded-xl transition mb-2 flex items-start gap-3">
             <span class="text-blue-400 font-bold min-w-[1.25rem]">${letterLabels[i]}</span>
             <span>${opt}</span>
@@ -174,20 +174,19 @@ function _showInterviewModal(question, jobLabel, isRetry = false) {
         <div>
             <p class="text-xs text-slate-400 uppercase font-bold mb-1 tracking-wider">Interviewing for</p>
             <p class="text-blue-300 font-semibold mb-4">${jobLabel}</p>
-            <div class="bg-slate-900 rounded-xl p-4 mb-5">
+            <div class="bg-slate-900 rounded-xl p-4 mb-4">
                 <p class="text-white font-medium leading-snug">${question.question}</p>
             </div>
             ${answersHtml}
-            <button data-action="hideModal" class="w-full text-center bg-slate-800 hover:bg-slate-700 text-slate-400 hover:text-white text-xs font-bold py-2.5 rounded-xl transition mt-2 border border-slate-700">
-                <i class="fas fa-times mr-1"></i> Walk Away from Interview
-            </button>
         </div>
     `;
 
     if (isRetry && UI.isModalOpen()) {
-        UI.replaceModalContent('Job Interview', modalHtml);
+        UI.replaceModalContent('Job Interview', modalHtml, { showCloseBtn: true });
     } else {
-        UI.showCustomModal('Job Interview', modalHtml, {
+        UI.showCustomModal({
+            title: 'Job Interview',
+            content: modalHtml,
             showCloseBtn: true
         });
     }
@@ -290,14 +289,77 @@ function startPartTimeInterview(title, salary, isRetry = false) {
 
 // ─── CAREER MARKET ───────────────────────────────────────────────────────────
 
+let _careerMarketFilter = 'eligible';
+
+export function setCareerMarketFilter(filter) {
+    _careerMarketFilter = filter === 'all' ? 'all' : 'eligible';
+    renderCareerMarket();
+}
+
+export function openLockedCareerModal(trackKey) {
+    const user = state.gameState?.user;
+    const track = CAREER_TRACKS.find(t => t.key === trackKey);
+    if (!user || !track) return;
+
+    const warnings = getTrackWarnings(track, user);
+    const unlockSkills = (!track.reqGrad && GameLogic.getCareerUnlockingSkills)
+        ? GameLogic.getCareerUnlockingSkills(track.key)
+        : [];
+    const entry = track.levels[0];
+    const scaledSalary = GameLogic.calculateScaledSalary(entry.salary, user.city);
+
+    const content = `
+        <div class="space-y-3 text-left">
+            <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-full bg-blue-900/30 flex items-center justify-center text-blue-400 shrink-0">
+                        <i class="fas ${track.icon}"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h4 class="font-bold text-white text-sm truncate">${track.label}</h4>
+                        <div class="text-xs text-emerald-400">Entry: ${entry.title} · ${Utils.formatMoney(scaledSalary)}/yr</div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="bg-red-950/30 border border-red-800/50 rounded-xl p-3 space-y-1.5">
+                <div class="text-[11px] font-bold uppercase tracking-wider text-red-400">Missing Requirements</div>
+                ${warnings.length
+                    ? warnings.map(w => `<div class="text-xs text-slate-200 flex items-center gap-2"><i class="fas fa-lock text-red-400 text-[10px]"></i><span>${Utils.escapeHtml(w)}</span></div>`).join('')
+                    : `<div class="text-xs text-slate-300">Higher education or clean record required.</div>`
+                }
+            </div>
+
+            ${unlockSkills.length ? `
+                <div class="bg-indigo-950/40 border border-indigo-700/40 rounded-xl p-3 text-xs text-indigo-200">
+                    <i class="fas fa-certificate text-indigo-400 mr-1.5"></i>
+                    Shortcut: Earn <strong>${Utils.escapeHtml(unlockSkills[0].certificateTitle)}</strong> in More &rarr; Skill Workshops to qualify without university.
+                </div>
+            ` : ''}
+        </div>
+    `;
+
+    UI.showCustomModal({
+        title: 'Career Requirements',
+        content,
+        showCloseBtn: true
+    });
+}
+
 export function renderCareerMarket() {
     const user = state.gameState.user;
 
-    const buildSection = (label, tracks) => {
-        if (!tracks.length) return '';
-        const cards = tracks.map(track => {
-            const isCurrent = user.careerTrack === track.key;
-            const locked = !isCurrent && isTrackLocked(track, user);
+    const trackRows = CAREER_TRACKS.map(track => {
+        const isCurrent = user.careerTrack === track.key;
+        const locked = !isCurrent && isTrackLocked(track, user);
+        return { track, isCurrent, locked };
+    });
+
+    const eligibleCount = trackRows.filter(r => !r.locked).length;
+
+    const buildSection = (label, rows) => {
+        if (!rows.length) return '';
+        const cards = rows.map(({ track, isCurrent, locked }) => {
             const warnings = getTrackWarnings(track, user);
             const bonuses = GameLogic.getCareerSkillBonuses
                 ? GameLogic.getCareerSkillBonuses(user, track.key)
@@ -307,15 +369,8 @@ export function renderCareerMarket() {
             const baseScaled = GameLogic.calculateScaledSalary(entry.salary, user.city);
             const scaledSalary = Math.floor(baseScaled * (bonuses.salaryMultiplier || 1.0));
 
-            const unlockSkills = (locked && !track.reqGrad && GameLogic.getCareerUnlockingSkills)
-                ? GameLogic.getCareerUnlockingSkills(track.key)
-                : [];
-            const certHint = unlockSkills.length
-                ? ` <span class="text-indigo-400">(or ${unlockSkills[0].certificateTitle} in More &rarr; Skills)</span>`
-                : '';
-
             const warningHtml = warnings.length
-                ? `<div class="text-[10px] text-red-400 mt-1"><i class="fas fa-lock mr-1"></i>${warnings.join(', ')}${certHint}</div>`
+                ? `<div class="text-[10px] text-red-400 mt-1 truncate"><i class="fas fa-lock mr-1"></i>${Utils.escapeHtml(warnings[0])}${warnings.length > 1 ? ` +${warnings.length - 1}` : ''}</div>`
                 : '';
 
             const certUnlockBadge = (!locked && bonuses.unlockedByCert && (!user.universityGraduated || (track.reqMajors && !track.reqMajors.includes(user.major))))
@@ -323,59 +378,101 @@ export function renderCareerMarket() {
                 : '';
 
             const skillBonusBadge = (!locked && (bonuses.fastTracked || bonuses.salaryMultiplier > 1.0))
-                ? `<div class="text-[10px] text-emerald-400 font-semibold mt-0.5"><i class="fas fa-bolt mr-1"></i>+${Math.round((bonuses.salaryMultiplier - 1) * 100)}% Skill Pay${bonuses.fastTracked ? ` · Starts at Level 2 (${entry.title})` : ''}</div>`
+                ? `<div class="text-[10px] text-emerald-400 font-semibold mt-0.5"><i class="fas fa-bolt mr-1"></i>+${Math.round((bonuses.salaryMultiplier - 1) * 100)}% Skill Pay${bonuses.fastTracked ? ` · Lv 2 (${entry.title})` : ''}</div>`
                 : '';
 
-            let btn;
-            if (isCurrent) {
-                btn = `<span class="text-xs font-bold py-2 px-4 rounded-lg bg-green-600/20 text-green-400 border border-green-600/50">Current</span>`;
-            } else if (locked) {
-                btn = `<span class="text-xs font-bold py-2 px-4 rounded-lg bg-slate-700 text-slate-500 cursor-not-allowed">Locked</span>`;
-            } else {
-                btn = `<button data-action="applyForCareerTrack" data-args="&apos;${track.key}&apos;" class="text-xs font-bold py-2 px-4 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition">Apply</button>`;
-            }
-
-            return `
-                <div class="bg-slate-800 p-4 rounded-xl border ${isCurrent ? 'border-green-500/30' : locked ? 'border-slate-700 opacity-60' : 'border-slate-700'} mb-3">
-                    <div class="flex items-center justify-between">
-                        <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-full bg-blue-900/30 flex items-center justify-center text-blue-400">
+            if (locked) {
+                return `
+                    <button type="button" data-action="openLockedCareerModal" data-args="&apos;${track.key}&apos;" class="w-full text-left bg-slate-800/70 hover:bg-slate-800 p-3.5 rounded-xl border border-slate-700 opacity-75 hover:opacity-95 mb-2.5 flex items-center justify-between gap-2 transition">
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                            <div class="w-10 h-10 rounded-full bg-slate-900 flex items-center justify-center text-slate-500 shrink-0">
                                 <i class="fas ${track.icon}"></i>
                             </div>
-                            <div>
-                                <h3 class="font-bold text-white">${track.label}</h3>
-                                <div class="text-xs text-green-400">Starting: ${Utils.formatMoney(scaledSalary)}/yr</div>
-                                <div class="text-[10px] text-slate-500">${track.levels.length} levels · ${entry.title}</div>
+                            <div class="min-w-0 flex-1">
+                                <h3 class="font-bold text-slate-200 text-sm truncate">${track.label}</h3>
+                                <div class="text-xs text-slate-400">${Utils.formatMoney(scaledSalary)}/yr · ${entry.title}</div>
+                                ${warningHtml}
+                            </div>
+                        </div>
+                        <span class="text-[10px] font-bold py-1.5 px-2.5 rounded-lg bg-slate-700 text-slate-300 shrink-0">Requirements</span>
+                    </button>
+                `;
+            }
+
+            const btn = isCurrent
+                ? `<span class="text-xs font-bold py-1.5 px-3 rounded-lg bg-green-600/20 text-green-400 border border-green-600/50 shrink-0">Current</span>`
+                : `<button type="button" data-action="applyForCareerTrack" data-args="&apos;${track.key}&apos;" class="text-xs font-bold py-1.5 px-3.5 rounded-lg bg-blue-600 hover:bg-blue-500 text-white transition shrink-0">Apply</button>`;
+
+            return `
+                <div class="bg-slate-800 p-3.5 rounded-xl border ${isCurrent ? 'border-green-500/30' : 'border-slate-700'} mb-2.5">
+                    <div class="flex items-center justify-between gap-2">
+                        <div class="flex items-center gap-3 min-w-0 flex-1">
+                            <div class="w-10 h-10 rounded-full bg-blue-900/30 flex items-center justify-center text-blue-400 shrink-0">
+                                <i class="fas ${track.icon}"></i>
+                            </div>
+                            <div class="min-w-0 flex-1">
+                                <h3 class="font-bold text-white text-sm truncate">${track.label}</h3>
+                                <div class="text-xs text-green-400">${Utils.formatMoney(scaledSalary)}/yr <span class="text-slate-400">· ${entry.title}</span></div>
                                 ${certUnlockBadge}
                                 ${skillBonusBadge}
-                                ${warningHtml}
                             </div>
                         </div>
                         ${btn}
                     </div>
                 </div>`;
         }).join('');
-        return `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 mt-5 pl-1 flex items-center gap-2"><i class="fas fa-layer-group"></i> ${label}</h3>${cards}`;
+        return `<h3 class="text-slate-400 font-bold text-[11px] uppercase tracking-wider mb-2 mt-4 pl-1 flex items-center gap-1.5"><i class="fas fa-layer-group"></i> ${label}</h3>${cards}`;
     };
 
-    const noDegree  = CAREER_TRACKS.filter(t => !t.reqDegree && !t.reqGrad);
-    const withMajor = CAREER_TRACKS.filter(t => t.reqDegree && !t.reqGrad);
-    const gradReq   = CAREER_TRACKS.filter(t => !!t.reqGrad);
+    const visibleRows = _careerMarketFilter === 'eligible'
+        ? trackRows.filter(r => !r.locked)
+        : trackRows;
+
+    const noDegree  = visibleRows.filter(r => !r.track.reqDegree && !r.track.reqGrad);
+    const withMajor = visibleRows.filter(r => r.track.reqDegree && !r.track.reqGrad);
+    const gradReq   = visibleRows.filter(r => !!r.track.reqGrad);
+
+    const listContent = visibleRows.length > 0
+        ? `
+            ${buildSection('No Degree Required', noDegree)}
+            ${buildSection('University Degree + Major', withMajor)}
+            ${buildSection('Graduate School Required', gradReq)}
+        `
+        : `
+            <div class="text-center py-8 bg-slate-800/50 rounded-xl border border-slate-700/60 mt-2 space-y-2.5">
+                <p class="text-xs text-slate-300">No unlocked full-time tracks match your current credentials.</p>
+                <button type="button" data-action="setCareerMarketFilter" data-args="'all'" class="px-3.5 py-2 rounded-lg bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold transition">
+                    Browse All ${CAREER_TRACKS.length} Tracks
+                </button>
+            </div>
+        `;
 
     UI.updateBottomNav('work');
     get('game-container').innerHTML = `
         <div class="fade-in flex flex-col h-full max-w-lg mx-auto">
-            <div class="mb-4">
-                <button data-action="renderActivities" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to Occupation
+            <div class="mb-3">
+                <button type="button" data-action="renderActivities" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+                    <i class="fas fa-arrow-left"></i> Back to Work
                 </button>
             </div>
-            <h2 class="text-2xl font-bold mb-2 px-1">Find a Career</h2>
-            <p class="text-xs text-slate-500 px-1 mb-4">Each track has 5 levels. Perform well to get promoted.</p>
+            <h2 class="text-xl font-extrabold text-white mb-1 px-1">Find a Career</h2>
+            <p class="text-xs text-slate-400 px-1 mb-3">Perform well annually to climb your track ladder.</p>
+
+            <div class="grid grid-cols-2 gap-1.5 p-1 bg-slate-900 border border-slate-700/80 rounded-xl mb-3">
+                <button type="button" data-action="setCareerMarketFilter" data-args="'eligible'" class="py-1.5 px-2 rounded-lg text-xs font-bold transition ${
+                    _careerMarketFilter === 'eligible' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                }">
+                    Eligible (${eligibleCount})
+                </button>
+                <button type="button" data-action="setCareerMarketFilter" data-args="'all'" class="py-1.5 px-2 rounded-lg text-xs font-bold transition ${
+                    _careerMarketFilter === 'all' ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-400 hover:text-white'
+                }">
+                    All (${CAREER_TRACKS.length})
+                </button>
+            </div>
+
             <div class="flex-1 overflow-y-auto pb-4">
-                ${buildSection('No Degree Required', noDegree)}
-                ${buildSection('University Degree + Major', withMajor)}
-                ${buildSection('Graduate School Required', gradReq)}
+                ${listContent}
             </div>
         </div>
     `;
@@ -425,7 +522,6 @@ export function answerInterview(answerIdx) {
     const user = state.gameState.user;
 
     if (answerIdx === _pendingInterview.correctAnswer) {
-        // ── Correct ──────────────────────────────────────────────────────────
         SoundManager.play('milestone');
         if (_pendingInterview.type === 'career') {
             _hireCareer(_pendingInterview.trackKey);
@@ -436,9 +532,9 @@ export function answerInterview(answerIdx) {
         UI.hideModal();
         renderActivities();
     } else {
-        // ── Wrong — deduct course cost and offer retry ────────────────────────
         const courseCost = Math.min(200, Math.max(0, user.money));
         user.money -= courseCost;
+        UI.updateHeader(user);
 
         const costNote = courseCost > 0
             ? `You spent ${Utils.formatMoney(courseCost)} on an online course to sharpen your interview skills.`
@@ -452,11 +548,11 @@ export function answerInterview(answerIdx) {
                 <p class="text-white font-semibold mb-2">You didn't get the job.</p>
                 <p class="text-slate-400 text-sm mb-5">${costNote}</p>
                 <div class="grid grid-cols-2 gap-3">
-                    <button data-action="retryInterview"
+                    <button type="button" data-action="retryInterview"
                         class="bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl transition">
                         Try Again
                     </button>
-                    <button data-action="hideModal"
+                    <button type="button" data-action="hideModal"
                         class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-3 rounded-xl transition">
                         Close
                     </button>
@@ -465,9 +561,9 @@ export function answerInterview(answerIdx) {
         `;
 
         if (UI.isModalOpen()) {
-            UI.replaceModalContent('Not Hired', notHiredHtml);
+            UI.replaceModalContent('Not Hired', notHiredHtml, { showCloseBtn: true });
         } else {
-            UI.showCustomModal('Not Hired', notHiredHtml);
+            UI.showCustomModal({ title: 'Not Hired', content: notHiredHtml, showCloseBtn: true });
         }
     }
 }
@@ -485,7 +581,7 @@ export function retryInterview() {
 
 export function joinSpecialCareer(trackKey) {
     const user = state.gameState.user;
-    if (user.careerTrack === trackKey) return; // Already in it
+    if (user.careerTrack === trackKey) return;
 
     const track = SPECIAL_CAREER_TRACKS.find(t => t.key === trackKey);
     if (!track) return;
@@ -504,11 +600,10 @@ export function joinSpecialCareer(trackKey) {
             UI.showModal("Too Young for Pro Sports", "Professional sports leagues require you to be at least 18 years old. Focus on school and hone your skills in Workshops & Courses!");
             return;
         }
-        openProSportsEntryModal('football');
+        import('./proSportsEntryModal.js').then(m => m.openProSportsEntryModal('football'));
         return;
     }
 
-    // Prerequisite check for Mafia: at least 3 lifetime crimes from the Crime section
     if (trackKey === 'mafia_syndicate') {
         const crimes = user.lifetimeCrimesCommitted || 0;
         if (crimes < 3) {
@@ -517,7 +612,7 @@ export function joinSpecialCareer(trackKey) {
                 `<div class="text-center space-y-3">
                     <div class="text-4xl">🧼</div>
                     <h4 class="text-base font-bold text-amber-400">You're too squeaky clean to join!</h4>
-                    <p class="text-xs text-slate-300">Get your hands dirty first. You must commit at least <strong>3 crimes</strong> from the Crime section in <strong>More Options</strong> before La Cosa Nostra will even talk to you.</p>
+                    <p class="text-xs text-slate-300">Get your hands dirty first. You must commit at least <strong>3 crimes</strong> from the Crime section in <strong>More</strong> before La Cosa Nostra will even talk to you.</p>
                     <div class="text-xs font-bold text-slate-400">Crimes Committed: <span class="text-red-400">${crimes} / 3</span></div>
                 </div>`
             );
@@ -541,10 +636,10 @@ export function joinSpecialCareer(trackKey) {
                 Are you sure you want to take this job and join <strong>${track.label}</strong>? Once initiated, you will be expected to complete <strong>3 syndicate crimes every year</strong> or face severe beatings and loss of pay.
             </p>
             <div class="flex gap-2 pt-2 border-t border-slate-700">
-                <button data-action="confirmJoinSpecialCareer" data-args="&apos;${trackKey}&apos;" class="flex-1 bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 rounded-lg text-xs transition">
+                <button type="button" data-action="confirmJoinSpecialCareer" data-args="&apos;${trackKey}&apos;" class="flex-1 bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 rounded-lg text-xs transition">
                     Accept Position & Swear Oath
                 </button>
-                <button data-action="hideModal" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-lg text-xs transition">
+                <button type="button" data-action="hideModal" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-lg text-xs transition">
                     Decline
                 </button>
             </div>
@@ -602,287 +697,10 @@ export function confirmJoinSpecialCareer(trackKey) {
     renderActivities();
 }
 
-let _currentProSportTab = 'football';
+export {
+    openProSportsEntryModal,
+    selectProSportTab,
+    enterProSportsDraft,
+    enterProSportsTryout
+} from './proSportsEntryModal.js';
 
-export function openProSportsEntryModal(selectedSportKey = 'football') {
-    const user = state.gameState.user;
-    if (!user) return;
-    _currentProSportTab = selectedSportKey;
-
-    const prospect = GameLogic.evaluateAthleteProspect(user, selectedSportKey);
-    const league = prospect.league;
-
-    const sportsTabs = [
-        { key: 'football', label: 'Football', icon: 'fa-football-ball' },
-        { key: 'basketball', label: 'Basketball', icon: 'fa-basketball-ball' },
-        { key: 'baseball', label: 'Baseball', icon: 'fa-baseball-ball' },
-        { key: 'soccer', label: 'Soccer', icon: 'fa-futbol' }
-    ];
-
-    const tabsHtml = `
-        <div class="grid grid-cols-4 gap-1.5 p-1 bg-slate-900 rounded-xl border border-slate-700/80 mb-3">
-            ${sportsTabs.map(tab => {
-                const isActive = tab.key === selectedSportKey;
-                return `
-                    <button data-action="selectProSportTab" data-args="&apos;${tab.key}&apos;" class="py-2 px-1 rounded-lg text-xs font-bold transition flex flex-col items-center gap-1 ${
-                        isActive
-                            ? 'bg-emerald-600 text-white shadow'
-                            : 'text-slate-400 hover:text-white hover:bg-slate-800'
-                    }">
-                        <i class="fas ${tab.icon} text-sm"></i>
-                        <span class="text-[10px] truncate">${tab.label}</span>
-                    </button>
-                `;
-            }).join('')}
-        </div>
-    `;
-
-    const sportSkill = GameLogic.getSkillState(user, league.skillKey);
-    const condSkill = GameLogic.getSkillState(user, 'conditioning');
-
-    const draftEntered = Boolean(user.athleteDraftsEntered?.[selectedSportKey]);
-    const triedThisYear = user.athleteTryoutYear?.[selectedSportKey] === user.age;
-    const isDraftEligible = user.age >= 18 && user.age <= 23 && !draftEntered && prospect.passedPhysical;
-    const isTryoutEligible = user.age >= 18 && user.age <= 35 && !triedThisYear && prospect.passedPhysical;
-
-    const modalContent = `
-        <div class="space-y-3.5 text-left max-h-[75vh] overflow-y-auto pr-1">
-            ${tabsHtml}
-
-            <!-- League Header Card -->
-            <div class="bg-gradient-to-r from-slate-900 to-slate-850 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3">
-                    <div class="w-12 h-12 rounded-xl bg-emerald-950/60 border border-emerald-700/60 flex items-center justify-center text-emerald-400 text-2xl shrink-0">
-                        <i class="fas ${league.icon}"></i>
-                    </div>
-                    <div>
-                        <h4 class="font-bold text-white text-sm">${league.name}</h4>
-                        <div class="text-[11px] text-emerald-400 font-semibold">${league.leagueName}</div>
-                        <div class="text-[10px] text-slate-400 mt-0.5">Prize: <i class="fas fa-ring text-amber-400 mr-0.5"></i>${league.championshipName}</div>
-                    </div>
-                </div>
-                <div class="text-right">
-                    <div class="text-[10px] uppercase font-bold text-slate-400 tracking-wider">Salary Range</div>
-                    <div class="text-xs font-black text-white">${Utils.formatMoney(league.levels[0].salary)} - ${Utils.formatMoney(league.levels[4].salary)}</div>
-                </div>
-            </div>
-
-            <!-- Scouting Report Card -->
-            <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-700/80 space-y-2.5">
-                <div class="flex items-center justify-between">
-                    <div class="text-xs font-bold text-white flex items-center gap-1.5">
-                        <i class="fas fa-clipboard-check text-emerald-400"></i> Scouting Combine Evaluation
-                    </div>
-                    <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-lg ${
-                        prospect.prospectScore >= 75
-                            ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/60'
-                            : prospect.prospectScore >= 50
-                            ? 'bg-blue-950/80 text-blue-300 border border-blue-700/60'
-                            : 'bg-amber-950/80 text-amber-300 border border-amber-700/60'
-                    }">${prospect.grade}</span>
-                </div>
-
-                <!-- Stat Bars -->
-                <div class="space-y-1.5 text-[11px]">
-                    <div>
-                        <div class="flex justify-between text-slate-300 mb-0.5">
-                            <span>Health & Physical (${user.health || 0}/100)</span>
-                            <span class="font-bold text-emerald-400">${prospect.healthPoints} / 35 pts</span>
-                        </div>
-                        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                            <div class="h-full bg-emerald-500 rounded-full" style="width: ${Math.min(100, ((user.health || 0) / 100) * 100)}%"></div>
-                        </div>
-                    </div>
-
-                    <div>
-                        <div class="flex justify-between text-slate-300 mb-0.5">
-                            <span>${league.name} Skill (${sportSkill.xp || 0} XP${sportSkill.certified ? ' • Certified' : ''})</span>
-                            <span class="font-bold text-emerald-400">${prospect.sportPoints} / 45 pts</span>
-                        </div>
-                        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                            <div class="h-full bg-indigo-500 rounded-full" style="width: ${sportSkill.xp || 0}%"></div>
-                        </div>
-                    </div>
-
-                    <div>
-                        <div class="flex justify-between text-slate-300 mb-0.5">
-                            <span>Strength & Conditioning (${condSkill.xp || 0} XP)</span>
-                            <span class="font-bold text-emerald-400">${prospect.conditioningPoints} / 20 pts</span>
-                        </div>
-                        <div class="w-full h-1.5 bg-slate-800 rounded-full overflow-hidden">
-                            <div class="h-full bg-orange-500 rounded-full" style="width: ${condSkill.xp || 0}%"></div>
-                        </div>
-                    </div>
-                </div>
-
-                ${!prospect.passedPhysical ? `
-                    <div class="p-2.5 rounded-lg bg-red-950/60 border border-red-800/60 text-red-300 text-[11px] flex items-center gap-2">
-                        <i class="fas fa-exclamation-triangle shrink-0"></i>
-                        <span>Health is below 50. Team doctors will not clear you for pro combine workouts or contact drills until you heal!</span>
-                    </div>
-                ` : ''}
-            </div>
-
-            <!-- Two Entry Options -->
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                <!-- Option 1: Pro Draft Combine -->
-                <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-1">
-                            <span class="text-xs font-bold text-white flex items-center gap-1.5">
-                                <i class="fas fa-trophy text-amber-400"></i> Pro Draft Combine
-                            </span>
-                            <span class="text-[10px] font-bold text-slate-400">Ages 18–23</span>
-                        </div>
-                        <p class="text-[11px] text-slate-300 leading-relaxed mb-2">
-                            Enter the official league rookie draft. High scouting scores award 1st-round multi-year rookie contracts and multi-million dollar signing bonuses!
-                        </p>
-                        <div class="text-[10px] font-bold text-emerald-400 mb-3">
-                            Draft Probability: ${Math.round(prospect.draftOdds * 100)}%
-                        </div>
-                    </div>
-                    <button data-action="enterProSportsDraft" data-args="&apos;${selectedSportKey}&apos;" ${!isDraftEligible ? 'disabled' : ''} class="w-full py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                        isDraftEligible
-                            ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow'
-                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-                    }">
-                        <i class="fas fa-file-contract"></i> ${draftEntered ? 'Draft Already Entered' : user.age > 23 ? 'Draft Age Exceeded (23)' : !prospect.passedPhysical ? 'Failed Physical' : 'Declare for Draft'}
-                    </button>
-                </div>
-
-                <!-- Option 2: Free Agent Tryout -->
-                <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 flex flex-col justify-between">
-                    <div>
-                        <div class="flex items-center justify-between mb-1">
-                            <span class="text-xs font-bold text-white flex items-center gap-1.5">
-                                <i class="fas fa-running text-cyan-400"></i> Walk-On Tryouts
-                            </span>
-                            <span class="text-[10px] font-bold text-slate-400">Ages 18–35</span>
-                        </div>
-                        <p class="text-[11px] text-slate-300 leading-relaxed mb-2">
-                            Attend open team tryouts. Proving yourself lands a 1-year or 2-year trial contract at league rookie minimum (${Utils.formatMoney(league.levels[0].salary)}/yr).
-                        </p>
-                        <div class="text-[10px] font-bold text-cyan-400 mb-3">
-                            Tryout Probability: ${Math.round(prospect.tryoutOdds * 100)}%
-                        </div>
-                    </div>
-                    <button data-action="enterProSportsTryout" data-args="&apos;${selectedSportKey}&apos;" ${!isTryoutEligible ? 'disabled' : ''} class="w-full py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 ${
-                        isTryoutEligible
-                            ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow'
-                            : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
-                    }">
-                        <i class="fas fa-shoe-prints"></i> ${triedThisYear ? 'Tried Out This Year' : user.age > 35 ? 'Age Limit Exceeded (35)' : !prospect.passedPhysical ? 'Failed Physical' : 'Attend Open Tryout'}
-                    </button>
-                </div>
-            </div>
-
-            <div class="pt-1">
-                <button data-action="hideModal" class="w-full bg-slate-800 hover:bg-slate-750 text-slate-300 font-semibold py-2 rounded-xl text-xs transition border border-slate-700">
-                    Close
-                </button>
-            </div>
-        </div>
-    `;
-
-    const modalOverlay = document.getElementById('modal-overlay');
-    const isAlreadyOpen = modalOverlay && !modalOverlay.classList.contains('hidden');
-    if (isAlreadyOpen) {
-        UI.replaceModalContent("Pro Sports Combine & Leagues", modalContent);
-    } else {
-        UI.showCustomModal({
-            title: "Pro Sports Combine & Leagues",
-            content: modalContent,
-            showCloseBtn: true
-        });
-    }
-}
-
-export function selectProSportTab(sportKey) {
-    openProSportsEntryModal(sportKey);
-}
-
-export function enterProSportsDraft(sportKey) {
-    const user = state.gameState.user;
-    const result = GameLogic.attemptAthleteDraft(user, sportKey);
-    if (typeof saveGame === 'function') saveGame();
-    UI.updateHeader(user);
-
-    if (result.success && result.drafted) {
-        addLog(result.message, 'major');
-        SoundManager.play('milestone');
-        if (UI.isModalOpen()) UI.hideModal();
-        UI.showModal("Drafted into Pro League!", `
-            <div class="text-center space-y-3">
-                <div class="text-4xl">🏆</div>
-                <h3 class="text-lg font-black text-emerald-400">Welcome to the Pros!</h3>
-                <p class="text-xs text-slate-300">${result.message}</p>
-                <div class="p-3 bg-slate-900 rounded-xl border border-emerald-500/30 text-left space-y-1 text-xs">
-                    <div class="flex justify-between text-slate-300">
-                        <span>Contract Deal:</span>
-                        <span class="font-bold text-white">${result.contract.totalYears}-Yr / ${Utils.formatMoney(result.contract.totalValue)}</span>
-                    </div>
-                    <div class="flex justify-between text-slate-300">
-                        <span>Annual Salary:</span>
-                        <span class="font-bold text-emerald-400">${Utils.formatMoney(result.annualSalary)} / yr</span>
-                    </div>
-                    <div class="flex justify-between text-slate-300">
-                        <span>Upfront Signing Bonus:</span>
-                        <span class="font-bold text-amber-400">${Utils.formatMoney(result.signingBonus)}</span>
-                    </div>
-                </div>
-            </div>
-        `);
-        renderActivities();
-    } else {
-        addLog(result.message, 'bad');
-        openProSportsEntryModal(sportKey);
-        UI.showModal("Draft Results", `
-            <div class="text-center space-y-3">
-                <div class="text-4xl">📋</div>
-                <h3 class="text-lg font-bold text-amber-400">Undrafted</h3>
-                <p class="text-xs text-slate-300">${result.message}</p>
-            </div>
-        `);
-    }
-}
-
-export function enterProSportsTryout(sportKey) {
-    const user = state.gameState.user;
-    const result = GameLogic.attemptAthleteTryout(user, sportKey);
-    if (typeof saveGame === 'function') saveGame();
-    UI.updateHeader(user);
-
-    if (result.success && result.signed) {
-        addLog(result.message, 'major');
-        SoundManager.play('milestone');
-        if (UI.isModalOpen()) UI.hideModal();
-        UI.showModal("Pro Tryout Successful!", `
-            <div class="text-center space-y-3">
-                <div class="text-4xl">⭐</div>
-                <h3 class="text-lg font-black text-emerald-400">Contract Signed!</h3>
-                <p class="text-xs text-slate-300">${result.message}</p>
-                <div class="p-3 bg-slate-900 rounded-xl border border-emerald-500/30 text-left space-y-1 text-xs">
-                    <div class="flex justify-between text-slate-300">
-                        <span>Contract Deal:</span>
-                        <span class="font-bold text-white">${result.contract.totalYears}-Yr / ${Utils.formatMoney(result.contract.totalValue)}</span>
-                    </div>
-                    <div class="flex justify-between text-slate-300">
-                        <span>Annual Salary:</span>
-                        <span class="font-bold text-emerald-400">${Utils.formatMoney(result.annualSalary)} / yr</span>
-                    </div>
-                </div>
-            </div>
-        `);
-        renderActivities();
-    } else {
-        addLog(result.message, 'bad');
-        openProSportsEntryModal(sportKey);
-        UI.showModal("Tryout Feedback", `
-            <div class="text-center space-y-3">
-                <div class="text-4xl">🏃</div>
-                <h3 class="text-lg font-bold text-slate-300">Tryout Completed</h3>
-                <p class="text-xs text-slate-300">${result.message}</p>
-            </div>
-        `);
-    }
-}

@@ -24,6 +24,8 @@ export const initBusiness = lazy('createBusiness', 'initBusiness');
 
 // Career & Jobs
 export const renderCareerMarket = lazy('careerJobs', 'renderCareerMarket');
+export const setCareerMarketFilter = lazy('careerJobs', 'setCareerMarketFilter');
+export const openLockedCareerModal = lazy('careerJobs', 'openLockedCareerModal');
 export const applyForJob = lazy('careerJobs', 'applyForJob');
 export const applyForCareerTrack = lazy('careerJobs', 'applyForCareerTrack');
 export const joinSpecialCareer = lazy('careerJobs', 'joinSpecialCareer');

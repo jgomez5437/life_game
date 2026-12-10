@@ -265,7 +265,7 @@ describe('Modal Header Exit Button & Interactive Navigation Suite', () => {
         renderInstantDiplomaHub();
         expect(titleEl.textContent).toBe("Instant Diploma Hub");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Close Hub');
+        expect(contentEl.innerHTML).not.toContain('Close Hub');
 
         // 5. Save Slot Manager Modal
         renderSaveSlotManagerModal();

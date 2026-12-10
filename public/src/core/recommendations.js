@@ -30,7 +30,7 @@ export function getTrackWarnings(track, user) {
     if (!hasSkillCert) {
         if (track.reqDegree && !user.universityGraduated)
             warnings.push('University Degree Required');
-        if (track.reqMajors && user.universityGraduated && !track.reqMajors.includes(user.major))
+        if (track.reqMajors && (!user.universityGraduated || !track.reqMajors.includes(user.major)))
             warnings.push(`Major: ${track.reqMajors.join(' or ')}`);
     }
     return warnings;

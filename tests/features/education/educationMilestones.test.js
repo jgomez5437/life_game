@@ -199,8 +199,8 @@ describe('Education Milestones Engine & Overview Integration', () => {
         expect(html).toContain("Bachelor's Degree in Psychology");
         expect(html).toContain("Master's Degree in Business");
 
-        // Check for Life Context summary row
-        expect(html).toContain("High School Diploma, Bachelor's Degree in Psychology, Master's Degree in Business");
+        // Check that Life Context does not duplicate the full comma-separated milestones list
+        expect(html).not.toContain("High School Diploma, Bachelor's Degree in Psychology, Master's Degree in Business");
     });
 
     test('openPlayerOverviewModal renders active enrollment banner if currently studying', () => {

@@ -455,7 +455,7 @@ describe('Part-Time Quit Modal Bugfix & Part-Time Raises', () => {
             expect(html).not.toContain('data-action="confirmRetire"');
         });
 
-        test('occupationScreen displays hourly pay for active part-time job and uses hideModal on education Cancel buttons', () => {
+        test('occupationScreen displays hourly pay for active part-time job and uses header close button on education modals', () => {
             renderActivities();
             const html = document.getElementById('game-container').innerHTML;
             expect(html).toContain('Part-Time Job');
@@ -463,13 +463,15 @@ describe('Part-Time Quit Modal Bugfix & Part-Time Raises', () => {
             expect(html).toContain('$14.00/hr');
 
             openUniversityModal();
-            expect(document.getElementById('modal-content').innerHTML).toContain('data-action="hideModal"');
+            expect(document.getElementById('modal-close-btn').classList.contains('hidden')).toBe(false);
             expect(document.getElementById('modal-content').innerHTML).not.toContain('data-action="closeModal"');
+            expect(document.getElementById('modal-content').innerHTML).not.toContain('data-action="hideModal"');
             UI.hideModal();
 
             openGradEnrollmentModal('Law School');
-            expect(document.getElementById('modal-content').innerHTML).toContain('data-action="hideModal"');
+            expect(document.getElementById('modal-close-btn').classList.contains('hidden')).toBe(false);
             expect(document.getElementById('modal-content').innerHTML).not.toContain('data-action="closeModal"');
+            expect(document.getElementById('modal-content').innerHTML).not.toContain('data-action="hideModal"');
             UI.hideModal();
         });
     });
