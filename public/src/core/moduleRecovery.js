@@ -46,6 +46,7 @@ export function formatModuleName(moduleKey) {
         achievements: 'Achievements & Trophies',
         graveyard: 'Graveyard',
         casino: 'Casino',
+        horseRacing: 'Horse Racing',
         crime: 'Crime',
         prison: 'Prison'
     };

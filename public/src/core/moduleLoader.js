@@ -54,6 +54,7 @@ export const MODULE_REGISTRY = {
     // --- Tier 3: True Lazy Load ---
     lifeEvents: () => import('../features/life/lifeEventModal.js'),
     casino: () => import('../features/more/casinoScreen.js'),
+    horseRacing: () => import('../features/more/horseRacingScreen.js'),
     crime: () => import('../features/more/crimeScreen.js'),
     prison: () => import('../features/more/prisonScreen.js'),
     desktopPanels: () => import('../features/player/desktopPanels.js')
@@ -263,6 +264,11 @@ export const ACTION_TO_MODULE = {
     confirmRouletteSingleNumberBet: 'casino',
     openSlotsModal: 'casino',
     confirmSlotsSpin: 'casino',
+    openHorseRacingModal: 'horseRacing',
+    refreshHorseRaceLineup: 'horseRacing',
+    selectRaceHorse: 'horseRacing',
+    setHorseRaceBet: 'horseRacing',
+    confirmHorseRaceBet: 'horseRacing',
     openSettingsModal: 'settings',
     openAchievementsModal: 'achievements',
     filterAchievementsCategory: 'achievements',

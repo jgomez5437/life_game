@@ -263,6 +263,19 @@ export const ACHIEVEMENTS_CATALOG = [
         badgeColor: 'border-orange-500/40 text-orange-300',
         isWild: true,
         hint: 'Command near-total respect inside the prison yard.'
+    },
+    {
+        id: 'dark_horse_whisperer',
+        title: 'Dark Horse Whisperer',
+        category: 'luck',
+        categoryName: 'Casino & Luck',
+        description: 'Win a horse racing bet on a longshot with 10:1 odds or higher.',
+        icon: 'fa-horse-head',
+        iconBg: 'bg-emerald-500/20',
+        iconColor: 'text-emerald-400',
+        badgeColor: 'border-emerald-500/40 text-emerald-300',
+        isWild: false,
+        hint: null
     }
 ];
 

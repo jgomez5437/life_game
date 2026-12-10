@@ -1175,7 +1175,7 @@ body.light-mode [class*="from-slate-900"][class*="to-slate-900"] .text-white {
 /* --------------------------------------------------------------------------
    Base Typography (Invert dark-mode white text on light cards)
    -------------------------------------------------------------------------- */
-body.light-mode .text-white:not(.btn-primary):not(.btn-primary *):not(.btn-age-up):not(.btn-age-up *):not(.btn-life):not(.btn-life *):not(button.bg-slate-700):not(button.bg-slate-700 *):not(.more-option-btn):not(.more-option-btn *):not(.active-age-badge):not(.active-age-badge *):not(.graveyard-lineage-header):not(.graveyard-lineage-header *):not(.bg-blue-500):not(.bg-blue-500 *):not(.bg-blue-600):not(.bg-blue-600 *):not(.bg-blue-700):not(.bg-blue-700 *):not(.bg-blue-800):not(.bg-blue-800 *):not(.bg-cyan-500):not(.bg-cyan-500 *):not(.bg-cyan-600):not(.bg-cyan-600 *):not(.bg-cyan-700):not(.bg-cyan-700 *):not(.bg-cyan-800):not(.bg-cyan-800 *):not(.bg-indigo-500):not(.bg-indigo-500 *):not(.bg-indigo-600):not(.bg-indigo-600 *):not(.bg-indigo-700):not(.bg-indigo-700 *):not(.bg-indigo-800):not(.bg-indigo-800 *):not(.bg-purple-500):not(.bg-purple-500 *):not(.bg-purple-600):not(.bg-purple-600 *):not(.bg-purple-700):not(.bg-purple-700 *):not(.bg-purple-800):not(.bg-purple-800 *):not(.bg-emerald-600):not(.bg-emerald-600 *):not(.bg-emerald-700):not(.bg-emerald-700 *):not(.bg-emerald-800):not(.bg-emerald-800 *):not(.bg-green-600):not(.bg-green-600 *):not(.bg-green-700):not(.bg-green-700 *):not(.bg-green-800):not(.bg-green-800 *):not(.bg-red-600):not(.bg-red-600 *):not(.bg-red-700):not(.bg-red-700 *):not(.bg-red-800):not(.bg-red-800 *):not(.bg-pink-600):not(.bg-pink-600 *):not(.bg-amber-600):not(.bg-amber-600 *):not(.bg-amber-700):not(.bg-amber-700 *):not([class*="from-amber-400"]):not([class*="from-amber-400"] *):not([class*="from-amber-600"]):not([class*="from-amber-600"] *):not([class*="from-cyan-"]):not([class*="from-cyan-"] *):not([class*="from-blue-"]):not([class*="from-blue-"] *):not([class*="from-indigo-"]):not([class*="from-indigo-"] *):not([class*="from-purple-"]):not([class*="from-purple-"] *):not([class*="from-emerald-"]):not([class*="from-emerald-"] *):not([class*="from-red-"]):not([class*="from-red-"] *):not([class*="from-slate-900"]):not([class*="from-slate-900"] *) {
+body.light-mode .text-white:not(.btn-primary):not(.btn-primary *):not(.btn-age-up):not(.btn-age-up *):not(.btn-life):not(.btn-life *):not(button.bg-slate-700):not(button.bg-slate-700 *):not(.more-option-btn):not(.more-option-btn *):not(.active-age-badge):not(.active-age-badge *):not(.graveyard-lineage-header):not(.graveyard-lineage-header *):not(.bg-blue-500):not(.bg-blue-500 *):not(.bg-blue-600):not(.bg-blue-600 *):not(.bg-blue-700):not(.bg-blue-700 *):not(.bg-blue-800):not(.bg-blue-800 *):not(.bg-cyan-500):not(.bg-cyan-500 *):not(.bg-cyan-600):not(.bg-cyan-600 *):not(.bg-cyan-700):not(.bg-cyan-700 *):not(.bg-cyan-800):not(.bg-cyan-800 *):not(.bg-indigo-500):not(.bg-indigo-500 *):not(.bg-indigo-600):not(.bg-indigo-600 *):not(.bg-indigo-700):not(.bg-indigo-700 *):not(.bg-indigo-800):not(.bg-indigo-800 *):not(.bg-purple-500):not(.bg-purple-500 *):not(.bg-purple-600):not(.bg-purple-600 *):not(.bg-purple-700):not(.bg-purple-700 *):not(.bg-purple-800):not(.bg-purple-800 *):not(.bg-emerald-600):not(.bg-emerald-600 *):not(.bg-emerald-700):not(.bg-emerald-700 *):not(.bg-emerald-800):not(.bg-emerald-800 *):not(.bg-green-600):not(.bg-green-600 *):not(.bg-green-700):not(.bg-green-700 *):not(.bg-green-800):not(.bg-green-800 *):not(.bg-red-600):not(.bg-red-600 *):not(.bg-red-700):not(.bg-red-700 *):not(.bg-red-800):not(.bg-red-800 *):not(.bg-rose-600):not(.bg-rose-600 *):not(.bg-pink-600):not(.bg-pink-600 *):not(.bg-amber-600):not(.bg-amber-600 *):not(.bg-amber-700):not(.bg-amber-700 *):not([class*="from-amber-400"]):not([class*="from-amber-400"] *):not([class*="from-amber-600"]):not([class*="from-amber-600"] *):not([class*="from-cyan-"]):not([class*="from-cyan-"] *):not([class*="from-blue-"]):not([class*="from-blue-"] *):not([class*="from-indigo-"]):not([class*="from-indigo-"] *):not([class*="from-purple-"]):not([class*="from-purple-"] *):not([class*="from-emerald-"]):not([class*="from-emerald-"] *):not([class*="from-red-"]):not([class*="from-red-"] *):not([class*="from-slate-900"]):not([class*="from-slate-900"] *) {
     color: #0f172a !important;
 }
 
@@ -1415,9 +1415,10 @@ body.light-mode .btn-life [class*="text-"] {
 /* --------------------------------------------------------------------------
    Minigames & Component-Specific Visual Refinements
    -------------------------------------------------------------------------- */
-/* Casino Roulette & Slots Modal Polish */
+/* Casino Roulette, Slots & Horse Racing Modal Polish */
 body.light-mode #roulette-bet-amt,
-body.light-mode #roulette-single-num {
+body.light-mode #roulette-single-num,
+body.light-mode #horse-race-bet-amt {
     background-color: #ffffff !important;
     border-color: #cbd5e1 !important;
     color: #0f172a !important;
@@ -1943,5 +1944,138 @@ body.onyx-gold-mode.desktop-panels-active .desktop-panel .bg-slate-900\/60 {
     border-color: rgba(251, 191, 36, 0.2) !important;
 }
 
+/* ==========================================================================
+   DERBY DOWNS HORSE RACING TRACK & ANIMATIONS
+   ========================================================================== */
+@keyframes horseGallop {
+    0%, 100% {
+        transform: scaleX(-1) translateY(0px) rotate(0deg);
+    }
+    30% {
+        transform: scaleX(-1) translateY(-2.5px) rotate(-5deg);
+    }
+    65% {
+        transform: scaleX(-1) translateY(0.5px) rotate(4deg);
+    }
+}
 
+@keyframes horseDustPulse {
+    0%, 100% {
+        opacity: 0.3;
+        transform: scale(0.85) translateX(0);
+    }
+    50% {
+        opacity: 0.85;
+        transform: scale(1.1) translateX(-2px);
+    }
+}
 
+@keyframes horseWinnerFlash {
+    0% {
+        box-shadow: 0 0 0 rgba(251, 191, 36, 0);
+    }
+    50% {
+        box-shadow: 0 0 16px rgba(251, 191, 36, 0.55);
+    }
+    100% {
+        box-shadow: 0 0 8px rgba(251, 191, 36, 0.3);
+    }
+}
+
+@keyframes horseCommentaryPop {
+    from {
+        opacity: 0.45;
+        transform: translateY(2px);
+    }
+    to {
+        opacity: 1;
+        transform: translateY(0);
+    }
+}
+
+.horse-runner-sprite {
+    display: inline-block;
+    transform: scaleX(-1);
+    will-change: transform;
+}
+
+.horse-gallop-runner {
+    animation: horseGallop 0.34s ease-in-out infinite;
+}
+
+.horse-dust-active {
+    animation: horseDustPulse 0.3s ease-in-out infinite;
+}
+
+.horse-commentary-pop {
+    animation: horseCommentaryPop 0.2s ease-out;
+}
+
+.horse-lane-rail {
+    position: relative;
+    overflow: hidden;
+    background-image: repeating-linear-gradient(
+        90deg,
+        transparent 0,
+        transparent calc(25% - 1px),
+        rgba(148, 163, 184, 0.14) calc(25% - 1px),
+        rgba(148, 163, 184, 0.14) 25%
+    );
+}
+
+.horse-finish-line {
+    background: repeating-conic-gradient(#f8fafc 0% 25%, #0f172a 0% 50%) 0 0 / 6px 6px;
+    border-left: 1px solid rgba(255, 255, 255, 0.45);
+    box-shadow: -2px 0 6px rgba(0, 0, 0, 0.35);
+}
+
+.horse-lane-winner {
+    border-radius: 0.65rem;
+    padding: 0.25rem 0.35rem;
+    margin: -0.25rem -0.35rem;
+    background: rgba(245, 158, 11, 0.14);
+    border: 1px solid rgba(251, 191, 36, 0.65);
+    animation: horseWinnerFlash 0.65s ease-out forwards;
+}
+
+/* Light Mode Overrides for Horse Racing */
+body.light-mode .horse-race-selected-row {
+    background-color: #ecfdf5 !important;
+    border-color: #10b981 !important;
+}
+
+body.light-mode .horse-commentary-bar {
+    background-color: #fffbeb !important;
+    border-color: #f59e0b !important;
+}
+
+body.light-mode #horse-race-track {
+    background-color: #f1f5f9 !important;
+    border-color: #cbd5e1 !important;
+}
+
+body.light-mode .horse-lane-rail {
+    background-color: #ffffff !important;
+    border-color: #cbd5e1 !important;
+    background-image: repeating-linear-gradient(
+        90deg,
+        transparent 0,
+        transparent calc(25% - 1px),
+        rgba(100, 116, 139, 0.16) calc(25% - 1px),
+        rgba(100, 116, 139, 0.16) 25%
+    );
+}
+
+body.light-mode .horse-lane-winner {
+    background-color: #fef3c7 !important;
+    border-color: #f59e0b !important;
+}
+
+/* Onyx & Gold VIP Mode Accents for Horse Racing */
+body.onyx-gold-mode .horse-commentary-bar {
+    border-color: rgba(251, 191, 36, 0.65) !important;
+}
+
+body.onyx-gold-mode #horse-race-track {
+    border-color: rgba(251, 191, 36, 0.35) !important;
+}

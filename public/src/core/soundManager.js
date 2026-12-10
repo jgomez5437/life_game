@@ -220,6 +220,14 @@ const SOUND_PRESETS = {
     // Ultra-subtle tactile pop when switching main navigation tabs
     uiClick: (ctx) => {
         _scheduleTone(ctx, { freq: 420, endFreq: 280, type: 'sine', delay: 0, duration: 0.025, gain: 0.05 });
+    },
+
+    // Crisp starting-gate call-to-post chime when launching a horse race
+    raceStart: (ctx) => {
+        _scheduleTone(ctx, { freq: 392.00, type: 'triangle', delay: 0, duration: 0.06, gain: 0.12 });     // G4
+        _scheduleTone(ctx, { freq: 523.25, type: 'triangle', delay: 0.055, duration: 0.06, gain: 0.13 }); // C5
+        _scheduleTone(ctx, { freq: 659.25, type: 'triangle', delay: 0.11, duration: 0.06, gain: 0.13 });  // E5
+        _scheduleTone(ctx, { freq: 783.99, type: 'sine', delay: 0.165, duration: 0.12, gain: 0.15 });     // G5
     }
 };
 
