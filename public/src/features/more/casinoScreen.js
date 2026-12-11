@@ -53,7 +53,7 @@ export function renderCasinoHub() {
                 <i class="fas fa-horse"></i> Horse Racing
             </button>
             <button data-action="setCasinoHubTab" data-args="&apos;lottery&apos;" class="px-3.5 py-2 rounded-xl border transition shrink-0 flex items-center gap-1.5 ${activeCasinoHubTab === 'lottery' ? 'bg-purple-600 text-white border-purple-500 shadow' : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'}">
-                <i class="fas fa-ticket-alt"></i> Lottery (${ticketsLeft})
+                <i class="fas fa-ticket-alt"></i> Lottery (<span id="casino-lottery-tab-count">${ticketsLeft}</span>)
             </button>
         </div>
     `;
@@ -89,7 +89,7 @@ export function renderCasinoHub() {
                     <div class="flex-1 min-w-0">
                         <div class="flex items-center justify-between gap-2">
                             <h3 class="font-bold text-white text-base truncate">State Lottery Station</h3>
-                            <span class="text-[10px] bg-purple-950 text-purple-300 font-bold px-2 py-0.5 rounded border border-purple-800 shrink-0">${ticketsLeft} Left</span>
+                            <span id="casino-lottery-card-count" class="text-[10px] bg-purple-950 text-purple-300 font-bold px-2 py-0.5 rounded border border-purple-800 shrink-0">${ticketsLeft} Left</span>
                         </div>
                         <p class="text-slate-400 text-xs mt-0.5">Instant scratch-offs and multi-million powerball drawings.</p>
                     </div>
@@ -163,7 +163,7 @@ export function renderCasinoHub() {
     }
 
     const casinoHtml = `
-        <div class="fade-in max-w-lg mx-auto pb-6">
+        <div id="casino-hub-screen" class="fade-in max-w-lg mx-auto pb-6">
             <!-- Header Nav -->
             <div class="mb-4 flex items-center justify-between">
                 <button data-action="renderMoreDashboard" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
@@ -185,7 +185,7 @@ export function renderCasinoHub() {
                 </div>
                 <div class="bg-slate-900/80 border border-amber-500/30 rounded-xl py-1.5 px-3 text-right shrink-0">
                     <div class="text-[10px] text-slate-400 font-semibold uppercase">Bankroll</div>
-                    <div class="text-emerald-400 font-extrabold text-sm">${Utils.formatMoney(user.money)}</div>
+                    <div id="casino-hub-bankroll" class="text-emerald-400 font-extrabold text-sm">${Utils.formatMoney(user.money)}</div>
                 </div>
             </div>
 

@@ -8,7 +8,9 @@ import {
     startBlackjackGame, 
     blackjackStand,
     openSlotsModal, 
-    confirmSlotsSpin 
+    confirmSlotsSpin,
+    renderCasinoHub,
+    setCasinoHubTab
 } from '../../../public/src/features/more/casinoScreen.js';
 import { openLotteryModal, buyLotteryTicket } from '../../../public/src/features/more/moreScreen.js';
 
@@ -181,5 +183,38 @@ describe('Casino & Gambling Games Exit Options', () => {
 
         UI.closeAllModals();
         expect(modalOverlay.classList.contains('hidden')).toBe(true);
+    });
+
+    test('buying a lottery ticket immediately syncs Casino Hub bankroll and ticket counts', () => {
+        state.gameState.user.age = 25;
+        state.gameState.user.money = 1000;
+
+        renderCasinoHub();
+        setCasinoHubTab('lottery');
+
+        const bankrollEl = document.getElementById('casino-hub-bankroll');
+        const tabCountEl = document.getElementById('casino-lottery-tab-count');
+        const cardCountEl = document.getElementById('casino-lottery-card-count');
+
+        expect(bankrollEl).not.toBeNull();
+        expect(tabCountEl).not.toBeNull();
+        expect(cardCountEl).not.toBeNull();
+
+        const initialBankroll = bankrollEl.textContent;
+        const initialTabCount = tabCountEl.textContent;
+        const initialCardCount = cardCountEl.textContent;
+
+        const spy = jest.spyOn(Math, 'random').mockReturnValue(0.99);
+        try {
+            buyLotteryTicket('scratch_off');
+        } finally {
+            spy.mockRestore();
+        }
+
+        expect(bankrollEl.textContent).not.toBe(initialBankroll);
+        expect(tabCountEl.textContent).not.toBe(initialTabCount);
+        expect(cardCountEl.textContent).not.toBe(initialCardCount);
+        expect(tabCountEl.textContent.trim()).toBe('9');
+        expect(cardCountEl.textContent).toContain('9');
     });
 });

@@ -40,6 +40,7 @@ export function grantInstantHighSchool() {
 
     addLog("Granted Instant High School Diploma! You are now fully eligible for University and full-time careers.", 'good');
     if (typeof saveGame === "function") saveGame();
+    if (typeof UI.refreshDesktopPanels === "function") UI.refreshDesktopPanels();
 
     if (document.getElementById('instant-diploma-hub')) {
         UI.replaceModalContent("Instant Diploma Hub", buildInstantDiplomaHubHtml(user, "High School Diploma claimed!"), { showCloseBtn: true });
@@ -80,6 +81,7 @@ export function grantInstantUniversityDegree(major) {
     checkPeriodicAchievements(user);
     addLog(`Granted Instant Bachelor's Degree in ${chosenMajor}! Zero tuition debt incurred.`, 'good');
     if (typeof saveGame === "function") saveGame();
+    if (typeof UI.refreshDesktopPanels === "function") UI.refreshDesktopPanels();
 
     if (document.getElementById('instant-diploma-hub')) {
         UI.replaceModalContent("Instant Diploma Hub", buildInstantDiplomaHubHtml(user, `Bachelor's Degree in ${Utils.escapeHtml(chosenMajor)} granted!`), { showCloseBtn: true });
@@ -124,6 +126,7 @@ export function grantInstantGradDegree(schoolType) {
     checkPeriodicAchievements(user);
     addLog(`Granted Instant Graduate Degree from ${schoolType}! You are fully qualified for elite career tracks.`, 'good');
     if (typeof saveGame === "function") saveGame();
+    if (typeof UI.refreshDesktopPanels === "function") UI.refreshDesktopPanels();
 
     if (document.getElementById('instant-diploma-hub')) {
         UI.replaceModalContent("Instant Diploma Hub", buildInstantDiplomaHubHtml(user, `${Utils.escapeHtml(schoolType)} degree granted!`), { showCloseBtn: true });

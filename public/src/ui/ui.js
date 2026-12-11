@@ -552,6 +552,10 @@ export const UI = {
                 _elements.bank.classList.add('text-green-400');
             }
         }
+        if (stats.money !== undefined) {
+            const casinoBankroll = document.getElementById('casino-hub-bankroll');
+            if (casinoBankroll) casinoBankroll.textContent = Utils.formatMoney(stats.money);
+        }
 
         if (_elements.bankSublabel) {
             _elements.bankSublabel.innerText = 'Bank';

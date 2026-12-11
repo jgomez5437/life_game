@@ -209,8 +209,7 @@ export function toggleSettingTheme() {
     
     // Refresh active life dashboard if open behind modal
     if (state.gameState && state.gameState.user && typeof renderLifeDashboard === 'function') {
-        const dashboard = document.querySelector('[data-action="ageUp"]');
-        if (dashboard) {
+        if (document.getElementById('life-history-card')) {
             renderLifeDashboard();
         }
     }
@@ -356,8 +355,7 @@ export function toggleSettingCompact() {
 
     // Refresh active life dashboard if open behind modal
     if (state.gameState && state.gameState.user && typeof renderLifeDashboard === 'function') {
-        const dashboard = document.querySelector('[data-action="ageUp"]');
-        if (dashboard) {
+        if (document.getElementById('life-history-card')) {
             renderLifeDashboard();
         }
     }
@@ -391,15 +389,18 @@ export function toggleSettingBottomNav() {
     }
 
     if (next) {
-        UI.updateBottomNav('home');
+        const u = state.gameState?.user;
+        if (u && !u.inPrison && u.lifeStatus !== 'Deceased') {
+            const activeTab = document.getElementById('more-options-screen') ? 'more' : 'home';
+            UI.updateBottomNav(activeTab);
+        }
     } else {
         UI.hideBottomNav();
     }
 
     // Refresh active life dashboard if open behind modal
     if (state.gameState && state.gameState.user && typeof renderLifeDashboard === 'function') {
-        const dashboard = document.querySelector('[data-action="ageUp"]') || document.getElementById('game-container');
-        if (dashboard) {
+        if (document.getElementById('life-history-card')) {
             renderLifeDashboard();
         }
     }

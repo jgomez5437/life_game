@@ -10,6 +10,12 @@ import { renderAvatar } from '../../ui/avatarRenderer.js';
 import { handleProposeAction } from './intimacyInfidelityModals.js';
 export * from './meetPeopleModals.js';
 export * from './intimacyInfidelityModals.js';
+
+const persistRelationshipChange = () => {
+    if (typeof window !== 'undefined' && typeof window.saveGame === 'function') {
+        window.saveGame();
+    }
+};
 // --- DEAD NPC HELPER ---
 /**
  * Checks if an NPC is deceased.
@@ -594,6 +600,7 @@ export const performRelationshipAction = (personId, actionKey) => {
             GameLogic.adjustStat(user, 'happiness', 5);
             addLog(`${person.name} accepted your friend request!`, 'good');
             UI.updateHeader(user);
+            persistRelationshipChange();
             _lastInteractionFeedback = { personId, tone: 'good', text: `${person.name} is now your friend!` };
             UI.showModal('Success', `${Utils.escapeHtml(person.name)} is now your friend!`);
             renderPersonInteraction(personId);
@@ -602,6 +609,7 @@ export const performRelationshipAction = (personId, actionKey) => {
             GameLogic.adjustStat(user, 'happiness', -5);
             addLog(`${person.name} rejected your friend request.`, 'bad');
             UI.updateHeader(user);
+            persistRelationshipChange();
             _lastInteractionFeedback = { personId, tone: 'bad', text: `${person.name} declined. (-10 Status, -5 Happiness)` };
             renderPersonInteraction(personId);
         }
@@ -615,6 +623,7 @@ export const performRelationshipAction = (personId, actionKey) => {
         GameLogic.adjustStat(user, 'happiness', 10);
         addLog(`You asked ${person.name} to be your ${person.type}, and they said yes! (+10 Happiness)`, 'good');
         UI.updateHeader(user);
+        persistRelationshipChange();
         _lastInteractionFeedback = { personId, tone: 'good', text: `${person.name} is now your ${person.type}!` };
         UI.showModal('Success', `${Utils.escapeHtml(person.name)} is now your ${Utils.escapeHtml(person.type)}!`);
         renderPersonInteraction(personId);
@@ -627,6 +636,7 @@ export const performRelationshipAction = (personId, actionKey) => {
         GameLogic.adjustStat(user, 'happiness', -15);
         addLog(`You broke up with ${person.name}. (-15 Happiness)`, 'bad');
         UI.updateHeader(user);
+        persistRelationshipChange();
         _lastInteractionFeedback = { personId, tone: 'bad', text: `You and ${person.name} broke up.` };
         UI.showModal('Break Up', `You and ${Utils.escapeHtml(person.name)} have gone your separate ways.`);
         renderPersonInteraction(personId);
@@ -648,6 +658,7 @@ export const performRelationshipAction = (personId, actionKey) => {
         addLog(`You divorced ${person.name}, paying ${Utils.formatMoney(alimony)} in the settlement. (-25 Happiness)`, 'bad');
         UI.showModal('Divorced', `You and ${Utils.escapeHtml(person.name)} are no longer married.`);
         UI.updateHeader(user);
+        persistRelationshipChange();
         _lastInteractionFeedback = { personId, tone: 'bad', text: `Divorce finalized (-${Utils.formatMoney(alimony)}).` };
         renderPersonInteraction(personId);
         return;
@@ -665,10 +676,12 @@ export const performRelationshipAction = (personId, actionKey) => {
             GameLogic.adjustStat(user, 'happiness', 15);
             addLog(`You and ${person.name} are expecting a baby! (+15 Happiness)`, 'good');
             UI.updateHeader(user);
+            persistRelationshipChange();
             _lastInteractionFeedback = { personId, tone: 'good', text: `Expecting a baby with ${person.name}!` };
             UI.showModal('Great News!', `You're expecting a baby with ${Utils.escapeHtml(person.name)}!`);
         } else {
             addLog(`You and ${person.name} tried for a baby, but no luck this year.`, 'neutral');
+            persistRelationshipChange();
             _lastInteractionFeedback = { personId, tone: 'neutral', text: 'Tried for a baby — no luck this year.' };
         }
         renderPersonInteraction(personId);
@@ -726,6 +739,7 @@ export const performRelationshipAction = (personId, actionKey) => {
 
     // Update header (money and stats might have changed)
     UI.updateHeader(user);
+    persistRelationshipChange();
 
     const deltaLabel = delta !== 0 ? ` (${delta > 0 ? '+' : ''}${delta} Status -> ${person.status}%)` : ` (Status ${person.status}%)`;
     _lastInteractionFeedback = {
@@ -769,6 +783,7 @@ export const spendTimeWithAll = () => {
         user.hasSpentTimeWithAll = true;
         GameLogic.adjustStat(user, 'happiness', Math.min(20, Math.max(5, interactionsCount * 2)));
         UI.updateHeader(user);
+        persistRelationshipChange();
         UI.showModal('Success', `You spent time with ${interactionsCount} people.`);
         renderRelationships();
     } else {

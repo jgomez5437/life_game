@@ -15,8 +15,8 @@ function refreshActiveHealthScreen() {
     } else if (document.getElementById('life-history-card')) {
         renderLifeDashboard();
     }
-    if (typeof UI.updateDesktopPanels === 'function' && state.gameState) {
-        UI.updateDesktopPanels(state.gameState);
+    if (typeof UI.refreshDesktopPanels === 'function') {
+        UI.refreshDesktopPanels();
     }
 }
 
@@ -319,6 +319,10 @@ export function buyLotteryTicket(ticketTypeId) {
 
         if (typeof saveGame === 'function') saveGame();
         UI.updateHeader(user);
+        const lotTabCount = document.getElementById('casino-lottery-tab-count');
+        if (lotTabCount) lotTabCount.textContent = String(result.ticketsRemaining);
+        const lotCardCount = document.getElementById('casino-lottery-card-count');
+        if (lotCardCount) lotCardCount.textContent = `${result.ticketsRemaining} Left`;
 
         const outcomeHtml = result.payout > 0 ? `
             <div class="text-center py-3 space-y-3">

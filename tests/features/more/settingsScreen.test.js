@@ -385,5 +385,34 @@ describe('Settings Screen & Sign Out Functionality', () => {
             global.fetch = originalFetch;
         }
     });
+
+    test('toggling compact, theme, or bottom nav does not hijack non-dashboard screen or show nav in prison', () => {
+        const rightPanel = document.createElement('div');
+        rightPanel.id = 'desktop-right-panel';
+        rightPanel.innerHTML = '<button data-action="ageUp">Age +</button>';
+        document.body.appendChild(rightPanel);
+
+        const bottomNav = document.createElement('nav');
+        bottomNav.id = 'bottom-nav';
+        bottomNav.className = 'hidden';
+        document.body.appendChild(bottomNav);
+
+        const gameContainer = document.getElementById('game-container');
+        gameContainer.innerHTML = '<div id="more-options-screen">More Screen Content</div>';
+
+        openSettingsModal();
+        toggleSettingCompact();
+        expect(document.getElementById('more-options-screen')).not.toBeNull();
+
+        toggleSettingTheme();
+        expect(document.getElementById('more-options-screen')).not.toBeNull();
+
+        state.gameState.user.inPrison = true;
+        toggleSettingBottomNav();
+        expect(bottomNav.classList.contains('hidden')).toBe(true);
+        toggleSettingBottomNav();
+        expect(bottomNav.classList.contains('hidden')).toBe(true);
+        expect(document.getElementById('more-options-screen')).not.toBeNull();
+    });
 });
 

@@ -377,6 +377,7 @@ export function showArrestModal(crime, extraCharges = []) {
     `;
 
     SoundManager.play('arrest');
+    UI.closeAllModals();
     UI.showCustomModal({
         title: "Police Arrest",
         content: html,
@@ -514,9 +515,10 @@ export function showCourtArraignmentModal(errorMsg = null) {
     `;
 
     const overlay = get('modal-overlay');
-    if (overlay && !overlay.classList.contains('hidden')) {
+    if (errorMsg && overlay && !overlay.classList.contains('hidden')) {
         UI.replaceModalContent("Court Trial Arraignment", html, { showCloseBtn: false });
     } else {
+        UI.closeAllModals();
         UI.showCustomModal({
             title: "Court Trial Arraignment",
             content: html,
@@ -553,11 +555,13 @@ export function selectLegalCounsel(lawyerTier) {
                 </button>
             </div>
         `;
-        if (isOverlayVisible) {
-            UI.replaceModalContent("Acquitted!", acquitHtml, { showCloseBtn: true });
-        } else {
-            UI.showCustomModal("Acquitted!", acquitHtml);
-        }
+        UI.closeAllModals();
+        UI.showCustomModal({
+            title: "Acquitted!",
+            content: acquitHtml,
+            showCloseBtn: true,
+            onClose: () => returnFromCrimeOrArrest(user)
+        });
     } else {
         addLog(result.message, 'bad');
 
