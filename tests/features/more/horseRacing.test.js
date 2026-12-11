@@ -7,6 +7,7 @@ import { UI } from '../../../public/src/ui/ui.js';
 import { SoundManager } from '../../../public/src/core/soundManager.js';
 import { isAchievementUnlocked, resetAchievements } from '../../../public/src/core/achievementManager.js';
 import { renderMoreDashboard } from '../../../public/src/features/more/moreScreen.js';
+import { renderCasinoHub, setCasinoHubTab } from '../../../public/src/features/more/casinoScreen.js';
 import {
     openHorseRacingModal,
     refreshHorseRaceLineup,
@@ -198,21 +199,20 @@ describe('Derby Downs Horse Racing', () => {
     });
 
     describe('More Screen Integration', () => {
-        test('renderMoreDashboard displays Derby Downs Horse Racing directly after Royal Palm Casino and respects Age 18+ lock', () => {
+        test('renderMoreDashboard displays Entertainment & Wagering locked for minors and Casino Hub hosts Horse Racing tab for adults', () => {
             state.gameState.user.age = 17;
             renderMoreDashboard();
             let html = document.getElementById('game-container').innerHTML;
-            expect(html).toContain('Derby Downs Horse Racing');
-            expect(html).not.toContain('data-action="openHorseRacingModal"');
+            expect(html).toContain('Entertainment &amp; Wagering');
+            expect(html).not.toContain('data-action="renderCasinoHub"');
 
             state.gameState.user.age = 18;
             renderMoreDashboard();
             const container = document.getElementById('game-container');
-            html = container.innerHTML;
-            const casinoIdx = html.indexOf('Royal Palm Casino');
-            const racingIdx = html.indexOf('Derby Downs Horse Racing');
-            expect(casinoIdx).toBeGreaterThan(-1);
-            expect(racingIdx).toBeGreaterThan(casinoIdx);
+            expect(container.querySelector('[data-action="renderCasinoHub"]')).not.toBeNull();
+
+            setCasinoHubTab('horse_racing');
+            expect(container.innerHTML).toContain('Derby Downs Horse Racing');
             expect(container.querySelector('[data-action="openHorseRacingModal"]')).not.toBeNull();
         });
     });

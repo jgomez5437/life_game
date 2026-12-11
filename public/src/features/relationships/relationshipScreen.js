@@ -101,6 +101,14 @@ export const addNewRelationship = (name, age, type, status, category = 'friend')
     return newPerson;
 };
 
+let _relationshipFilter = 'all';
+let _lastInteractionFeedback = null;
+
+export const setRelationshipFilter = (filter = 'all') => {
+    _relationshipFilter = filter || 'all';
+    renderRelationships();
+};
+
 // --- RENDER SCREEN ---
 export const renderRelationships = () => {
     const user = state.gameState?.user;
@@ -201,8 +209,11 @@ export const renderRelationships = () => {
                     </div>
                 </div>
 
-                <div class="text-right w-24">
-                    <div class="text-[9px] text-slate-500 font-bold mb-1 uppercase tracking-widest">Status</div>
+                <div class="text-right w-24 shrink-0">
+                    <div class="flex items-center justify-between text-[10px] mb-1">
+                        <span class="text-slate-500 font-bold uppercase tracking-widest">Status</span>
+                        <span class="font-bold text-slate-300">${person.status}%</span>
+                    </div>
                     <div class="w-full bg-slate-900 h-1.5 rounded-full overflow-hidden border border-slate-700/50">
                         <div class="h-full ${barColor} shadow-[0_0_8px_rgba(0,0,0,0.5)] transition-all duration-500" style="width: ${person.status}%"></div>
                     </div>
@@ -211,39 +222,70 @@ export const renderRelationships = () => {
         `;
     };
 
+    const totalLiving = family.length + romance.length + friends.length + enemies.length + exes.length;
+    const otherCount = enemies.length + exes.length;
+    const filterTabs = [
+        { key: 'all', label: `All (${totalLiving})` },
+        { key: 'family', label: `Family (${family.length})` },
+        { key: 'romance', label: `Romance (${romance.length})` },
+        { key: 'friends', label: `Friends (${friends.length})` },
+        ...(otherCount > 0 ? [{ key: 'other', label: `Other (${otherCount})` }] : [])
+    ];
+    if (!filterTabs.some(t => t.key === _relationshipFilter)) {
+        _relationshipFilter = 'all';
+    }
+    const filterStripHtml = `
+        <div class="flex gap-1.5 overflow-x-auto pb-2 mb-4 no-scrollbar">
+            ${filterTabs.map(t => `
+                <button data-action="setRelationshipFilter" data-args="&apos;${t.key}&apos;" class="px-3 py-1.5 rounded-full text-xs font-bold whitespace-nowrap border transition ${_relationshipFilter === t.key ? 'bg-indigo-600 text-white border-indigo-500 shadow-sm' : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'}">${t.label}</button>
+            `).join('')}
+        </div>
+    `;
+
     // --- BUILD SECTIONS ---
     let content = '';
 
     // A. Family Section
-    if (family.length > 0) {
-        content += `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 mt-2 pl-1 flex items-center gap-2"><i class="fas fa-home text-blue-400"></i> Family</h3>`;
-        content += family.map(p => getPersonCard(p)).join('');
-    } else {
-        content += `<div class="text-slate-600 italic text-sm text-center py-4 border border-dashed border-slate-800 rounded-xl mb-4">You have no family contacts.</div>`;
+    if (_relationshipFilter === 'all' || _relationshipFilter === 'family') {
+        if (family.length > 0) {
+            content += `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 mt-2 pl-1 flex items-center gap-2"><i class="fas fa-home text-blue-400"></i> Family</h3>`;
+            content += family.map(p => getPersonCard(p)).join('');
+        } else {
+            content += `<div class="text-slate-600 italic text-sm text-center py-4 border border-dashed border-slate-800 rounded-xl mb-4">You have no family contacts.</div>`;
+        }
     }
 
     // B. Romance Section
-    if (romance.length > 0) {
-        content += `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 mt-6 pl-1 flex items-center gap-2"><i class="fas fa-heart text-pink-400"></i> Romance</h3>`;
-        content += romance.map(p => getPersonCard(p)).join('');
+    if (_relationshipFilter === 'all' || _relationshipFilter === 'romance') {
+        if (romance.length > 0) {
+            content += `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 ${_relationshipFilter === 'romance' ? 'mt-2' : 'mt-6'} pl-1 flex items-center gap-2"><i class="fas fa-heart text-pink-400"></i> Romance</h3>`;
+            content += romance.map(p => getPersonCard(p)).join('');
+        } else if (_relationshipFilter === 'romance') {
+            content += `<div class="text-slate-600 italic text-sm text-center py-6 border border-dashed border-slate-800 rounded-xl mb-4">No active romantic partners. Visit Meet People to date!</div>`;
+        }
     }
 
     // C. Friends Section
-    if (friends.length > 0) {
-        content += `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 mt-6 pl-1 flex items-center gap-2"><i class="fas fa-user-friends text-green-400"></i> Friends</h3>`;
-        content += friends.map(p => getPersonCard(p)).join('');
+    if (_relationshipFilter === 'all' || _relationshipFilter === 'friends') {
+        if (friends.length > 0) {
+            content += `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 ${_relationshipFilter === 'friends' ? 'mt-2' : 'mt-6'} pl-1 flex items-center gap-2"><i class="fas fa-user-friends text-green-400"></i> Friends</h3>`;
+            content += friends.map(p => getPersonCard(p)).join('');
+        } else if (_relationshipFilter === 'friends') {
+            content += `<div class="text-slate-600 italic text-sm text-center py-6 border border-dashed border-slate-800 rounded-xl mb-4">No friends yet. Make friends at school, work, or Social Hub.</div>`;
+        }
     }
 
-    // D. Enemies Section
-    if (enemies.length > 0) {
-        content += `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 mt-6 pl-1 flex items-center gap-2"><i class="fas fa-skull-crossbones text-red-400"></i> Enemies</h3>`;
-        content += enemies.map(p => getPersonCard(p)).join('');
-    }
+    // D & E. Enemies / Past Relationships Sections
+    if (_relationshipFilter === 'all' || _relationshipFilter === 'other') {
+        if (enemies.length > 0) {
+            content += `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 ${_relationshipFilter === 'other' ? 'mt-2' : 'mt-6'} pl-1 flex items-center gap-2"><i class="fas fa-skull-crossbones text-red-400"></i> Enemies</h3>`;
+            content += enemies.map(p => getPersonCard(p)).join('');
+        }
 
-    // E. Past Relationships / Exes Section
-    if (exes.length > 0) {
-        content += `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 mt-6 pl-1 flex items-center gap-2"><i class="fas fa-heart-crack text-slate-400"></i> Past Relationships</h3>`;
-        content += exes.map(p => getPersonCard(p)).join('');
+        if (exes.length > 0) {
+            content += `<h3 class="text-slate-400 font-bold text-xs uppercase mb-3 ${(_relationshipFilter === 'other' && enemies.length === 0) ? 'mt-2' : 'mt-6'} pl-1 flex items-center gap-2"><i class="fas fa-heart-crack text-slate-400"></i> Past Relationships</h3>`;
+            content += exes.map(p => getPersonCard(p)).join('');
+        }
     }
 
     const btnClass = user.hasSpentTimeWithAll ? 'opacity-50 cursor-not-allowed' : 'hover:bg-blue-600 transition';
@@ -264,10 +306,10 @@ export const renderRelationships = () => {
     ` : '';
     const container = document.getElementById('game-container');
     container.innerHTML = `
-        <div class="fade-in flex flex-col h-full max-w-lg mx-auto">
+        <div class="fade-in max-w-lg mx-auto pb-6">
             ${backBtnHtml}
 
-            <div class="mb-6 px-1 flex justify-between items-center flex-wrap gap-2">
+            <div class="mb-4 px-1 flex justify-between items-center flex-wrap gap-2">
                 <h2 class="text-2xl font-bold text-white">Relationships</h2>
                 <div class="flex gap-2">
                     <button data-action="openMeetPeopleModal" ${meetPeopleAttr} class="btn-primary text-xs px-3 py-2 rounded-lg shadow ${meetPeopleClass}">
@@ -279,7 +321,9 @@ export const renderRelationships = () => {
                 </div>
             </div>
 
-            <div class="flex-1 overflow-y-auto pb-4 custom-scrollbar">
+            ${filterStripHtml}
+
+            <div class="pb-4">
                 ${content}
             </div>
         </div>
@@ -371,10 +415,19 @@ export const renderPersonInteraction = (id, backAction = null) => {
                 statusChangeDisplay = `<div class="text-sm font-semibold text-blue-300"><i class="fas fa-baby"></i></div>`;
             }
 
-            // Interactions with a directAction (e.g. get_married) skip the generic
-            // confirm flow and route straight to their own screen.
-            const dataAction = it.directAction || 'openRelationshipConfirm';
-            const dataArgs = it.directAction ? `&apos;${person.id}&apos;` : `&apos;${person.id}&apos;, &apos;${it.key}&apos;`;
+            // Routine low-stakes interactions execute in 1 tap; propose opens the ring modal;
+            // irreversible/major-cost actions keep confirmation dialogs.
+            const CONFIRM_REQUIRED_KEYS = new Set(['break_up', 'file_divorce', 'give_money']);
+            const dataAction = it.directAction
+                ? it.directAction
+                : it.key === 'propose'
+                    ? 'handleProposeAction'
+                    : CONFIRM_REQUIRED_KEYS.has(it.key)
+                        ? 'openRelationshipConfirm'
+                        : 'performRelationshipAction';
+            const dataArgs = (it.directAction || it.key === 'propose')
+                ? `&apos;${person.id}&apos;`
+                : `&apos;${person.id}&apos;, &apos;${it.key}&apos;`;
 
             return `
                 <button data-action="${dataAction}" data-args="${dataArgs}" class="w-full p-3 rounded-xl border border-slate-700 mb-3 bg-slate-800 hover:bg-slate-750 hover:border-slate-500 transition flex items-center gap-3">
@@ -404,6 +457,28 @@ export const renderPersonInteraction = (id, backAction = null) => {
 
     const interactionFamilyContext = resolveFamilyContextLabel(person, user, (r) => !isDeadNPC(r));
 
+    let feedbackBannerHtml = '';
+    if (_lastInteractionFeedback && _lastInteractionFeedback.personId === id) {
+        const fb = _lastInteractionFeedback;
+        _lastInteractionFeedback = null;
+        const toneStyles = fb.tone === 'good'
+            ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200'
+            : fb.tone === 'bad'
+                ? 'bg-rose-950/70 border-rose-500/40 text-rose-200'
+                : 'bg-slate-800 border-slate-600 text-slate-200';
+        const toneIcon = fb.tone === 'good'
+            ? 'fa-circle-check text-emerald-400'
+            : fb.tone === 'bad'
+                ? 'fa-circle-exclamation text-rose-400'
+                : 'fa-circle-info text-blue-400';
+        feedbackBannerHtml = `
+            <div class="mb-4 px-3.5 py-2.5 rounded-xl border ${toneStyles} text-xs font-semibold flex items-center gap-2.5 fade-in">
+                <i class="fas ${toneIcon} text-sm"></i>
+                <span>${Utils.escapeHtml(fb.text)}</span>
+            </div>
+        `;
+    }
+
     UI.updateBottomNav('social');
     const container = document.getElementById('game-container');
     container.innerHTML = `
@@ -414,7 +489,7 @@ export const renderPersonInteraction = (id, backAction = null) => {
                 </button>
             </div>
 
-            <div class="text-center mb-6">
+            <div class="text-center mb-5">
                 <div class="w-16 h-16 rounded-full bg-slate-700 overflow-hidden flex items-center justify-center text-white mx-auto mb-3 text-2xl border border-slate-600 shadow-lg">
                     ${renderAvatar(person)}
                 </div>
@@ -431,13 +506,17 @@ export const renderPersonInteraction = (id, backAction = null) => {
                 ${interactionFamilyContext ? `<div class="text-xs text-blue-300/90 font-medium mt-2">${Utils.escapeHtml(interactionFamilyContext)}</div>` : ''}
             </div>
 
-            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 mb-6 shadow-md">
-                <div class="text-xs text-slate-400 font-bold mb-2 uppercase tracking-widest">Relationship Status</div>
-                <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden border border-slate-700/50 mb-2">
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 mb-4 shadow-md">
+                <div class="flex items-center justify-between mb-2">
+                    <span class="text-xs text-slate-400 font-bold uppercase tracking-widest">Relationship Status</span>
+                    <span class="text-sm font-bold text-white">${person.status}%</span>
+                </div>
+                <div class="w-full bg-slate-900 h-2 rounded-full overflow-hidden border border-slate-700/50">
                     <div class="h-full ${barColor} transition-all duration-500 shadow-[0_0_8px_rgba(0,0,0,0.5)]" style="width: ${person.status}%"></div>
                 </div>
-                <div class="text-sm font-bold text-white">${person.status}%</div>
             </div>
+
+            ${feedbackBannerHtml}
 
             ${hasPurchasedPack('god_mode') ? `
                 <button data-action="renderGodModeAvatarModal" data-args="&apos;person&apos;, &apos;${Utils.escapeHtml(person.id)}&apos;" class="w-full py-2.5 mb-4 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 shadow">
@@ -445,7 +524,7 @@ export const renderPersonInteraction = (id, backAction = null) => {
                 </button>
             ` : ''}
 
-            <div class="text-xs text-slate-400 font-bold mb-3 uppercase tracking-widest px-1">Choose an Action</div>
+            <div class="text-xs text-slate-400 font-bold mb-3 uppercase tracking-widest px-1">Quick Actions</div>
             <div class="pb-4">
                 ${buttonsHtml}
             </div>
@@ -453,47 +532,40 @@ export const renderPersonInteraction = (id, backAction = null) => {
     `;
 };
 
+function showBlockedInteractionModal(person, action, reason, user) {
+    if (reason === 'Refuses Contact') {
+        UI.showModal('Refused', `${Utils.escapeHtml(person.name)} is too hostile towards you and refuses to do this.`);
+    } else if (reason === 'Insufficient Funds') {
+        UI.showModal('Insufficient Funds', `You need ${Utils.formatMoney(action.cost)} to ${action.name.toLowerCase()}.`);
+    } else if (reason === 'Female Too Old') {
+        const msg = user.gender === 'female' ? "You cannot get pregnant at age 45 or above." : `${Utils.escapeHtml(person.name)} cannot get pregnant at age 45 or above.`;
+        UI.showModal('Action Blocked', msg);
+    } else if (reason === 'Male Too Old') {
+        const msg = user.gender === 'male' ? "You cannot father a baby at age 65 or above." : `${Utils.escapeHtml(person.name)} cannot father a baby at age 65 or above.`;
+        UI.showModal('Action Blocked', msg);
+    } else if (reason === 'Too Old') {
+        UI.showModal('Action Blocked', "Age limit reached for having a baby.");
+    } else {
+        UI.showModal('Action Blocked', "You are too young to do this.");
+    }
+}
+
 // --- CONFIRM DIALOG LAUNCHER ---
 export const openRelationshipConfirm = (personId, actionKey) => {
     const user = state.gameState?.user;
     if (!user) return;
     const person = (user.relationships || []).find(r => r.id === personId);
-    if (!person || isDeadNPC(person)) {
-        UI.showModal("Cannot Interact", "This person has passed away.");
-        return;
-    }
+    if (!person || isDeadNPC(person)) { UI.showModal("Cannot Interact", "This person has passed away."); return; }
 
     const action = GameLogic.getAvailableInteractions(person, user).find(it => it.key === actionKey);
     if (!action) return;
 
     const { blocked, reason } = GameLogic.isInteractionBlocked(action.key, person, user);
-    if (blocked) {
-        if (reason === 'Refuses Contact') {
-            UI.showModal('Refused', `${Utils.escapeHtml(person.name)} is too hostile towards you and refuses to do this.`);
-        } else if (reason === 'Insufficient Funds') {
-            UI.showModal('Insufficient Funds', `You need ${Utils.formatMoney(action.cost)} to ${action.name.toLowerCase()}.`);
-        } else if (reason === 'Female Too Old') {
-            const isPlayerFemale = user.gender === 'female';
-            const msg = isPlayerFemale ? "You cannot get pregnant at age 45 or above." : `${Utils.escapeHtml(person.name)} cannot get pregnant at age 45 or above.`;
-            UI.showModal('Action Blocked', msg);
-        } else if (reason === 'Male Too Old') {
-            const isPlayerMale = user.gender === 'male';
-            const msg = isPlayerMale ? "You cannot father a baby at age 65 or above." : `${Utils.escapeHtml(person.name)} cannot father a baby at age 65 or above.`;
-            UI.showModal('Action Blocked', msg);
-        } else if (reason === 'Too Old') {
-            UI.showModal('Action Blocked', "Age limit reached for having a baby.");
-        } else {
-            UI.showModal('Action Blocked', "You are too young to do this.");
-        }
-        return;
-    }
+    if (blocked) { showBlockedInteractionModal(person, action, reason, user); return; }
 
     const message = `<div class="text-sm text-slate-300 mb-4">Are you sure you want to <strong>${action.name}</strong> ${Utils.escapeHtml(person.name)}?` +
         (action.cost ? `<div class="mt-2 text-xs text-slate-400">This will cost ${Utils.formatMoney(action.cost)}</div>` : '') + `</div>`;
-
-    UI.showConfirm(action.name, message, action.name, () => {
-        performRelationshipAction(personId, action.key);
-    });
+    UI.showConfirm(action.name, message, action.name, () => performRelationshipAction(personId, action.key));
 };
 
 // --- PERFORM ACTION & SHIFT CATEGORY ---
@@ -501,37 +573,14 @@ export const performRelationshipAction = (personId, actionKey) => {
     const user = state.gameState?.user;
     if (!user) return;
     const person = (user.relationships || []).find(r => r.id === personId);
-    if (!person || isDeadNPC(person)) {
-        UI.showModal("Cannot Interact", "This person has passed away.");
-        return;
-    }
+    if (!person || isDeadNPC(person)) { UI.showModal("Cannot Interact", "This person has passed away."); return; }
 
     const action = GameLogic.getAvailableInteractions(person, user).find(it => it.key === actionKey);
     if (!action) return;
 
     const { blocked, reason } = GameLogic.isInteractionBlocked(action.key, person, user);
-    if (blocked) {
-        if (reason === 'Refuses Contact') {
-            UI.showModal('Refused', `${Utils.escapeHtml(person.name)} is too hostile towards you and refuses to do this.`);
-        } else if (reason === 'Insufficient Funds') {
-            UI.showModal('Insufficient Funds', `You need ${Utils.formatMoney(action.cost)} to ${action.name.toLowerCase()}.`);
-        } else if (reason === 'Female Too Old') {
-            const isPlayerFemale = user.gender === 'female';
-            const msg = isPlayerFemale ? "You cannot get pregnant at age 45 or above." : `${Utils.escapeHtml(person.name)} cannot get pregnant at age 45 or above.`;
-            UI.showModal('Action Blocked', msg);
-        } else if (reason === 'Male Too Old') {
-            const isPlayerMale = user.gender === 'male';
-            const msg = isPlayerMale ? "You cannot father a baby at age 65 or above." : `${Utils.escapeHtml(person.name)} cannot father a baby at age 65 or above.`;
-            UI.showModal('Action Blocked', msg);
-        } else if (reason === 'Too Old') {
-            UI.showModal('Action Blocked', "Age limit reached for having a baby.");
-        } else {
-            UI.showModal('Action Blocked', "You are too young to do this.");
-        }
-        return;
-    }
+    if (blocked) { showBlockedInteractionModal(person, action, reason, user); return; }
 
-    // Deduct cost
     if (action.cost > 0) user.money -= action.cost;
 
     if (action.key === 'ask_friend') {
@@ -545,17 +594,16 @@ export const performRelationshipAction = (personId, actionKey) => {
             GameLogic.adjustStat(user, 'happiness', 5);
             addLog(`${person.name} accepted your friend request!`, 'good');
             UI.updateHeader(user);
+            _lastInteractionFeedback = { personId, tone: 'good', text: `${person.name} is now your friend!` };
             UI.showModal('Success', `${Utils.escapeHtml(person.name)} is now your friend!`);
-            // Refresh screen to show the new category
-            setTimeout(() => renderPersonInteraction(personId), 300);
+            renderPersonInteraction(personId);
         } else {
-            // Rejection penalty of 10 points
             person.status = Math.max(0, person.status - 10);
             GameLogic.adjustStat(user, 'happiness', -5);
             addLog(`${person.name} rejected your friend request.`, 'bad');
             UI.updateHeader(user);
-            UI.showModal('Rejected', `${Utils.escapeHtml(person.name)} didn't want to be friends. (-10 Status, -5 Happiness)`);
-            setTimeout(() => renderPersonInteraction(personId), 300);
+            _lastInteractionFeedback = { personId, tone: 'bad', text: `${person.name} declined. (-10 Status, -5 Happiness)` };
+            renderPersonInteraction(personId);
         }
         return; // Skip normal status update and logging
     }
@@ -567,8 +615,9 @@ export const performRelationshipAction = (personId, actionKey) => {
         GameLogic.adjustStat(user, 'happiness', 10);
         addLog(`You asked ${person.name} to be your ${person.type}, and they said yes! (+10 Happiness)`, 'good');
         UI.updateHeader(user);
+        _lastInteractionFeedback = { personId, tone: 'good', text: `${person.name} is now your ${person.type}!` };
         UI.showModal('Success', `${Utils.escapeHtml(person.name)} is now your ${Utils.escapeHtml(person.type)}!`);
-        setTimeout(() => renderPersonInteraction(personId), 300);
+        renderPersonInteraction(personId);
         return;
     }
 
@@ -578,8 +627,9 @@ export const performRelationshipAction = (personId, actionKey) => {
         GameLogic.adjustStat(user, 'happiness', -15);
         addLog(`You broke up with ${person.name}. (-15 Happiness)`, 'bad');
         UI.updateHeader(user);
+        _lastInteractionFeedback = { personId, tone: 'bad', text: `You and ${person.name} broke up.` };
         UI.showModal('Break Up', `You and ${Utils.escapeHtml(person.name)} have gone your separate ways.`);
-        setTimeout(() => renderPersonInteraction(personId), 300);
+        renderPersonInteraction(personId);
         return;
     }
 
@@ -598,7 +648,8 @@ export const performRelationshipAction = (personId, actionKey) => {
         addLog(`You divorced ${person.name}, paying ${Utils.formatMoney(alimony)} in the settlement. (-25 Happiness)`, 'bad');
         UI.showModal('Divorced', `You and ${Utils.escapeHtml(person.name)} are no longer married.`);
         UI.updateHeader(user);
-        setTimeout(() => renderPersonInteraction(personId), 300);
+        _lastInteractionFeedback = { personId, tone: 'bad', text: `Divorce finalized (-${Utils.formatMoney(alimony)}).` };
+        renderPersonInteraction(personId);
         return;
     }
 
@@ -614,12 +665,13 @@ export const performRelationshipAction = (personId, actionKey) => {
             GameLogic.adjustStat(user, 'happiness', 15);
             addLog(`You and ${person.name} are expecting a baby! (+15 Happiness)`, 'good');
             UI.updateHeader(user);
+            _lastInteractionFeedback = { personId, tone: 'good', text: `Expecting a baby with ${person.name}!` };
             UI.showModal('Great News!', `You're expecting a baby with ${Utils.escapeHtml(person.name)}!`);
         } else {
             addLog(`You and ${person.name} tried for a baby, but no luck this year.`, 'neutral');
-            UI.showModal('Not This Time', "No luck this year. Keep trying!");
+            _lastInteractionFeedback = { personId, tone: 'neutral', text: 'Tried for a baby — no luck this year.' };
         }
-        setTimeout(() => renderPersonInteraction(personId), 300);
+        renderPersonInteraction(personId);
         return;
     }
 
@@ -641,8 +693,6 @@ export const performRelationshipAction = (personId, actionKey) => {
     }
 
     // --- PREGNANCY ROLL (Make Love for all romantic partners: married, engaged, or dating) ---
-    // "Try for a Baby" is the deliberate action, but any romantic couple making love
-    // carries a biological chance of conceiving.
     let pregnancyAnnouncement = '';
     const isRomanticPartner = person.category === 'spouse' || person.category === 'partner' || ['Girlfriend', 'Boyfriend', 'Partner', 'Fiancé', 'Fiancée', 'Fiance', 'Wife', 'Husband', 'Spouse'].includes(person.type);
     if (action.key === 'make_love' && isRomanticPartner && !user.isExpecting) {
@@ -677,44 +727,35 @@ export const performRelationshipAction = (personId, actionKey) => {
     // Update header (money and stats might have changed)
     UI.updateHeader(user);
 
-    // Feedback modal
-    const title = pregnancyAnnouncement ? 'Great News!' : (delta > 0 ? 'Success' : delta < 0 ? 'Oops' : 'Done');
-    UI.showModal(title, `${Utils.escapeHtml(person.name)}'s relationship status is now ${person.status}%.${pregnancyAnnouncement}`);
+    const deltaLabel = delta !== 0 ? ` (${delta > 0 ? '+' : ''}${delta} Status -> ${person.status}%)` : ` (Status ${person.status}%)`;
+    _lastInteractionFeedback = {
+        personId,
+        tone: color,
+        text: `${action.name} complete${deltaLabel}.${pregnancyAnnouncement ? ' Expecting a baby!' : ''}`
+    };
 
-    // Refresh interaction screen
-    setTimeout(() => renderPersonInteraction(personId), 300);
+    if (pregnancyAnnouncement) {
+        UI.showModal('Great News!', `${Utils.escapeHtml(person.name)}'s relationship status is now ${person.status}%.${pregnancyAnnouncement}`);
+    }
+
+    // Refresh interaction screen immediately with one-shot feedback
+    renderPersonInteraction(personId);
 };
 
 // --- SPEND TIME WITH ALL ---
 export const spendTimeWithAll = () => {
     const user = state.gameState?.user;
     if (!user || !user.relationships || user.relationships.length === 0) return;
-    
-    // Safety Gate
-    if (user.age <= 1) {
-        UI.showModal('Action Blocked', "You are too young to do this.");
-        return;
-    }
-
-    if (user.hasSpentTimeWithAll) {
-        UI.showModal('Action Blocked', "You have already spent time with everyone this year.");
-        return;
-    }
+    if (user.age <= 1) { UI.showModal('Action Blocked', "You are too young to do this."); return; }
+    if (user.hasSpentTimeWithAll) { UI.showModal('Action Blocked', "You have already spent time with everyone this year."); return; }
 
     let interactionsCount = 0;
     user.relationships.forEach(person => {
-        if (!person || isDeadNPC(person)) return;
-        // Exclude classmates from the global Spend Time With All
-        if (person.category === 'classmate') return;
-
+        if (!person || isDeadNPC(person) || person.category === 'classmate') return;
         if (!GameLogic.isHostile(person)) {
-            const prev = person.status || 0;
-            // Spend Time gives +15 status change
-            person.status = Math.max(0, Math.min(100, prev + 15));
+            person.status = Math.max(0, Math.min(100, (person.status || 0) + 15));
             person.interactedThisYear = true;
             interactionsCount++;
-
-            // Check for category shift to Friend if they were enemy but not hostile anymore
             const shiftedCategory = GameLogic.checkRelationshipCategoryShift(person.category, person.status);
             if (shiftedCategory === 'friend') {
                 person.category = 'friend';

@@ -38,6 +38,31 @@ export function finishCourtSentencing() {
     }
 }
 
+let activeCrimeFilter = 'all';
+
+export function setCrimeCategoryFilter(filter) {
+    activeCrimeFilter = typeof filter === 'string' && filter ? filter : 'all';
+    renderCrimeDashboard();
+}
+
+const CRIME_SECTIONS = {
+    juvenile: { label: 'Mischief', icon: 'fa-ghost', color: 'text-amber-400' },
+    petty: { label: 'Street &amp; Petty Crimes', icon: 'fa-user-ninja', color: 'text-emerald-400' },
+    violent: { label: 'Violent Crimes', icon: 'fa-skull', color: 'text-red-400' },
+    heist: { label: 'High-Stakes Heists', icon: 'fa-sack-dollar', color: 'text-purple-400' }
+};
+
+function renderCrimeSection(key, crimes) {
+    const s = CRIME_SECTIONS[key];
+    return `
+        <div class="space-y-2">
+            <div class="text-xs font-bold uppercase tracking-wider ${s.color} px-1 flex items-center gap-1.5">
+                <i class="fas ${s.icon}"></i> ${s.label}
+            </div>
+            <div class="grid grid-cols-1 gap-2">${crimes.map(c => renderCrimeCard(c)).join('')}</div>
+        </div>`;
+}
+
 export function renderCrimeDashboard() {
     const user = state.gameState?.user;
     if (!user) return;
@@ -53,81 +78,46 @@ export function renderCrimeDashboard() {
 
     const isTeen = age >= 12 && age < 18;
     const crimesList = Object.values(GameLogic.CRIMES);
+    const byCat = cat => crimesList.filter(c => c.category === cat);
+    const convictions = Array.isArray(user.criminalRecord) ? user.criminalRecord.length : 0;
 
-    const juvenileCrimes = crimesList.filter(c => c.category === 'juvenile');
-    const pettyCrimes = crimesList.filter(c => c.category === 'petty');
-    const violentCrimes = crimesList.filter(c => c.category === 'violent');
-    const heistCrimes = crimesList.filter(c => c.category === 'heist');
+    let bodyHtml;
+    if (isTeen) {
+        bodyHtml = `
+            ${renderCrimeSection('juvenile', byCat('juvenile'))}
+            <div class="bg-slate-800/80 p-4 rounded-xl border border-slate-700 text-center space-y-1">
+                <div class="text-amber-400 font-bold text-xs"><i class="fas fa-lock mr-1"></i>Adult Underworld Locked</div>
+                <div class="text-slate-400 text-xs">Petty street crimes, violent acts, and bank heists unlock at age 18.</div>
+            </div>`;
+    } else {
+        const chips = [['all', 'All'], ['petty', 'Street'], ['violent', 'Violent'], ['heist', 'Heists'], ['juvenile', 'Mischief']];
+        const filter = chips.some(([k]) => k === activeCrimeFilter) ? activeCrimeFilter : 'all';
+        const keys = filter === 'all' ? ['petty', 'violent', 'heist'] : [filter];
+        bodyHtml = `
+            <div class="flex gap-1.5 overflow-x-auto touch-pan-x pb-1 -mx-1 px-1">
+                ${chips.map(([k, label]) => `
+                    <button data-action="setCrimeCategoryFilter" data-args="${k}" class="shrink-0 text-xs font-bold px-3 py-1.5 rounded-full border transition ${k === filter ? 'bg-red-700 text-white border-red-600' : 'bg-slate-800 text-slate-400 border-slate-700 hover:text-white'}">${label}</button>
+                `).join('')}
+            </div>
+            ${keys.map(k => renderCrimeSection(k, byCat(k))).join('')}`;
+    }
 
     UI.updateBottomNav('more');
     get('game-container').innerHTML = `
-        <div class="flex flex-col h-full max-w-lg mx-auto">
+        <div class="max-w-lg mx-auto pb-6">
             <div class="mb-4 flex items-center justify-between">
                 <button data-action="renderMoreDashboard" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to More Options
+                    <i class="fas fa-arrow-left"></i> Back
                 </button>
+                ${convictions > 0 ? `<span class="text-[11px] font-bold px-2.5 py-1 rounded-full bg-red-950/60 text-red-400 border border-red-800/50"><i class="fas fa-gavel mr-1"></i>${convictions} Conviction${convictions === 1 ? '' : 's'}</span>` : ''}
             </div>
-            
-            <div class="flex items-center gap-3 mb-2 px-1">
+            <div class="flex items-center gap-3 mb-3 px-1">
                 <div class="w-10 h-10 rounded-xl bg-red-950/80 border border-red-800/60 flex items-center justify-center text-red-400 text-xl shrink-0 shadow">
                     <i class="fas fa-mask"></i>
                 </div>
-                <div>
-                    <h2 class="text-2xl font-bold text-white">Underworld & Crime</h2>
-                    <p class="text-slate-400 text-xs">High-risk activities, mischief, street crime, and heists.</p>
-                </div>
+                <h2 class="text-2xl font-bold text-white">Underworld &amp; Crime</h2>
             </div>
-
-            <div class="flex-1 overflow-y-auto pb-6 space-y-5 mt-2">
-
-                <!-- MISCHIEF -->
-                <div class="space-y-2">
-                    <div class="text-xs font-bold uppercase tracking-wider text-amber-400 px-1 flex items-center gap-1.5">
-                        <i class="fas fa-ghost"></i> Mischief
-                    </div>
-                    <div class="grid grid-cols-1 gap-2">
-                        ${juvenileCrimes.map(c => renderCrimeCard(c)).join('')}
-                    </div>
-                </div>
-
-                ${!isTeen ? `
-                <!-- PETTY & STREET CRIMES -->
-                <div class="space-y-2">
-                    <div class="text-xs font-bold uppercase tracking-wider text-emerald-400 px-1 flex items-center gap-1.5">
-                        <i class="fas fa-user-ninja"></i> Street & Petty Crimes
-                    </div>
-                    <div class="grid grid-cols-1 gap-2">
-                        ${pettyCrimes.map(c => renderCrimeCard(c)).join('')}
-                    </div>
-                </div>
-
-                <!-- VIOLENT CRIMES -->
-                <div class="space-y-2">
-                    <div class="text-xs font-bold uppercase tracking-wider text-red-400 px-1 flex items-center gap-1.5">
-                        <i class="fas fa-skull"></i> Violent Crimes
-                    </div>
-                    <div class="grid grid-cols-1 gap-2">
-                        ${violentCrimes.map(c => renderCrimeCard(c)).join('')}
-                    </div>
-                </div>
-
-                <!-- HIGH-STAKES HEISTS -->
-                <div class="space-y-2">
-                    <div class="text-xs font-bold uppercase tracking-wider text-purple-400 px-1 flex items-center gap-1.5">
-                        <i class="fas fa-sack-dollar"></i> High-Stakes Heists
-                    </div>
-                    <div class="grid grid-cols-1 gap-2">
-                        ${heistCrimes.map(c => renderCrimeCard(c)).join('')}
-                    </div>
-                </div>
-                ` : `
-                <div class="bg-slate-800/80 p-4 rounded-xl border border-slate-700 text-center space-y-1">
-                    <div class="text-amber-400 font-bold text-xs"><i class="fas fa-lock mr-1"></i>Adult Underworld Locked</div>
-                    <div class="text-slate-400 text-xs">Petty street crimes, violent acts, and bank heists unlock at age 18.</div>
-                </div>
-                `}
-
-            </div>
+            <div class="space-y-5">${bodyHtml}</div>
         </div>
     `;
 }
@@ -167,7 +157,7 @@ export function openCrimeModal(crimeId) {
         return;
     }
 
-    const relationships = Array.isArray(user.relationships) ? user.relationships : [];
+    const relationships = (Array.isArray(user.relationships) ? user.relationships : []).filter(r => GameLogic.isAlive(r));
     const hasTargets = relationships.length > 0 && ['assault', 'attempted_murder', 'murder', 'burglary'].includes(crime.id);
 
     const targetDropdownHtml = hasTargets ? `
@@ -523,11 +513,16 @@ export function showCourtArraignmentModal(errorMsg = null) {
         </div>
     `;
 
-    UI.showCustomModal({
-        title: "Court Trial Arraignment",
-        content: html,
-        showCloseBtn: false
-    });
+    const overlay = get('modal-overlay');
+    if (overlay && !overlay.classList.contains('hidden')) {
+        UI.replaceModalContent("Court Trial Arraignment", html, { showCloseBtn: false });
+    } else {
+        UI.showCustomModal({
+            title: "Court Trial Arraignment",
+            content: html,
+            showCloseBtn: false
+        });
+    }
 }
 
 export function selectLegalCounsel(lawyerTier) {
@@ -543,6 +538,9 @@ export function selectLegalCounsel(lawyerTier) {
     UI.updateHeader(user);
     if (typeof saveGame === 'function') saveGame();
 
+    const overlay = get('modal-overlay');
+    const isOverlayVisible = overlay && !overlay.classList.contains('hidden');
+
     if (result.verdict === 'not_guilty') {
         addLog(result.message, 'good');
         const acquitHtml = `
@@ -555,14 +553,17 @@ export function selectLegalCounsel(lawyerTier) {
                 </button>
             </div>
         `;
-        UI.showCustomModal("Acquitted!", acquitHtml);
+        if (isOverlayVisible) {
+            UI.replaceModalContent("Acquitted!", acquitHtml, { showCloseBtn: true });
+        } else {
+            UI.showCustomModal("Acquitted!", acquitHtml);
+        }
     } else {
         addLog(result.message, 'bad');
 
         const isMafia = user.careerTrack === 'mafia_syndicate';
         const jobStatusText = isMafia ? 'Retained (Syndicate Member)' : (result.crime?.category !== 'juvenile' ? 'Terminated' : 'N/A');
-
-        UI.showCustomModal("Convicted & Sentenced", `
+        const convictHtml = `
             <div class="text-center space-y-3">
                 <div class="text-4xl">👨‍⚖️</div>
                 <h3 class="text-xl font-bold text-red-400">GUILTY VERDICT</h3>
@@ -576,7 +577,17 @@ export function selectLegalCounsel(lawyerTier) {
                     ${user.inPrison ? 'Enter Prison System' : 'Continue'}
                 </button>
             </div>
-        `);
+        `;
+
+        if (isOverlayVisible) {
+            UI.replaceModalContent("Convicted & Sentenced", convictHtml, { showCloseBtn: false });
+        } else {
+            UI.showCustomModal({
+                title: "Convicted & Sentenced",
+                content: convictHtml,
+                showCloseBtn: false
+            });
+        }
     }
 }
 

@@ -224,7 +224,7 @@ export function renderMoreDashboard() {
                             iconColor: 'text-indigo-400',
                             badgeText: certCount > 0 ? `${certCount} Certified` : '',
                             badgeColor: 'border-indigo-800/60 text-indigo-300 bg-indigo-950/40',
-                            title: 'Skill Workshops',
+                            title: 'Skill Workshops &amp; Courses',
                             subtitle: 'Music, Coding, Leadership, Defense, Culinary &amp; Sports',
                             action: 'renderSkillsHub',
                             buttonText: 'Explore',

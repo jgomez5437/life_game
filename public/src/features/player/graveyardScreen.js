@@ -81,16 +81,22 @@ export function renderGraveyardModal() {
                     </div>
 
                     ${ancestor.eulogy ? `
-                        <button data-action="showAncestorEulogy" data-args="'${ancestor.id}'" class="mt-3 w-full py-1.5 px-3 rounded-lg text-xs font-bold text-slate-300 bg-slate-700/60 hover:bg-slate-700 hover:text-white transition flex items-center justify-center gap-1.5">
-                            <i class="fas fa-scroll text-amber-400 text-[11px]"></i> Read Life Summary
-                        </button>
+                        <details class="mt-2.5 bg-slate-900/60 rounded-lg border border-slate-700/60 group">
+                            <summary class="cursor-pointer list-none py-1.5 px-3 text-xs font-bold text-slate-300 hover:text-white flex items-center justify-between select-none">
+                                <span class="flex items-center gap-1.5"><i class="fas fa-scroll text-amber-400 text-[11px]"></i> Read Life Summary</span>
+                                <i class="fas fa-chevron-down text-[10px] text-slate-400 transition-transform group-open:rotate-180"></i>
+                            </summary>
+                            <div class="px-3 pb-2.5 pt-1 border-t border-slate-700/50 text-xs text-slate-300 italic leading-relaxed">
+                                &ldquo;${Utils.escapeHtml(ancestor.eulogy)}&rdquo;
+                            </div>
+                        </details>
                     ` : ''}
                 </div>
             `;
         }).join('');
 
         contentHtml = `
-            <div class="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+            <div class="space-y-3">
                 ${ancestorsCardsHtml}
             </div>
         `;
@@ -113,10 +119,6 @@ export function renderGraveyardModal() {
 
             <!-- Graveyard Cards / Content -->
             ${contentHtml}
-
-            <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition border border-slate-600 flex items-center justify-center gap-2 mt-2">
-                <i class="fas fa-times"></i> Close Graveyard
-            </button>
         </div>
     `;
 

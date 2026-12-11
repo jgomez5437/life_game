@@ -221,8 +221,14 @@ const renderFuneralScreen = (deceased) => {
         `;
     }
 
+    const pendingCount = (state.gameState.pendingFunerals || []).length;
+    const queueBadge = pendingCount > 1
+        ? `<div class="mb-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-slate-800 border border-slate-700 text-slate-300 text-[11px] font-bold uppercase tracking-wider"><i class="fas fa-layer-group text-slate-400"></i> Funeral 1 of ${pendingCount}</div>`
+        : '';
+
     const html = `
         <div class="fade-in max-w-md mx-auto min-h-full py-8 flex flex-col justify-center items-center text-center px-4">
+            ${queueBadge}
             <div class="w-16 h-16 rounded-full bg-slate-700 overflow-hidden flex items-center justify-center mx-auto mb-3 border border-slate-600 opacity-75">
                 ${renderAvatar(deceased)}
             </div>
@@ -285,10 +291,6 @@ export const chooseFuneralType = () => {
             <i class="fas fa-church text-6xl text-slate-600 mb-6"></i>
             <h1 class="text-3xl font-bold text-white mb-2">Plan Funeral</h1>
             <p class="text-slate-300 text-sm mb-6">Choose how to lay ${Utils.escapeHtml(deceased.name)} to rest.</p>
-            <div class="w-full mb-6 text-right">
-                <span class="text-slate-400 text-xs font-bold uppercase tracking-widest">Bank Balance</span><br>
-                <span class="text-green-400 font-bold text-xl">${Utils.formatMoney(user.money)}</span>
-            </div>
             <div class="w-full">
                 ${html}
                 <button data-action="cancelFuneralPlan" class="w-full mt-4 text-slate-400 hover:text-white text-sm">Go Back</button>

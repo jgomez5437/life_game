@@ -130,8 +130,10 @@ export const ACTION_TO_MODULE = {
 
     // Relationships & Romance
     renderRelationships: 'relationships',
+    setRelationshipFilter: 'relationships',
     renderPersonInteraction: 'relationships',
     openRelationshipConfirm: 'relationships',
+    performRelationshipAction: 'relationships',
     spendTimeWithAll: 'relationships',
     goOutMeetSomeone: 'relationships',
     openMeetPeopleModal: 'relationships',
@@ -207,6 +209,8 @@ export const ACTION_TO_MODULE = {
     askParentInstrumentPermission: 'skills',
     takeInstrumentLesson: 'skills',
     renderCasinoHub: 'casino',
+    setCasinoHubTab: 'casino',
+    setCasinoInputPreset: 'casino',
     openBlackjackBetting: 'casino',
     startBlackjackGame: 'casino',
     blackjackHit: 'casino',
@@ -250,6 +254,7 @@ export const ACTION_TO_MODULE = {
     selectLegalCounsel: 'crime',
     finishCourtSentencing: 'crime',
     returnFromCrimeOrArrest: 'crime',
+    setCrimeCategoryFilter: 'crime',
     attemptMafiaCrime: 'jobCareerManager',
     renderPrisonDashboard: 'prison',
     setPrisonTab: 'prison',

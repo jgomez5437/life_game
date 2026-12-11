@@ -274,6 +274,9 @@ export function openLotteryModal() {
                     `;
                 }).join('')}
             </div>
+            <button type="button" data-action="closeAllModals" class="w-full bg-slate-700 hover:bg-slate-600 border border-slate-600 text-slate-300 font-bold py-2.5 rounded-xl text-xs transition mt-1">
+                Close
+            </button>
         </div>
     `;
 
@@ -318,20 +321,26 @@ export function buyLotteryTicket(ticketTypeId) {
         UI.updateHeader(user);
 
         const outcomeHtml = result.payout > 0 ? `
-            <div class="text-center py-3">
-                <div class="text-4xl text-amber-400 mb-2">🎉</div>
-                <h3 class="text-xl font-bold text-emerald-400 mb-1">${result.title}</h3>
-                <p class="text-sm text-slate-300 mb-4">Congratulations! <strong>+${Utils.formatMoney(result.payout)}</strong> has been added to your bank account.</p>
-                <div class="text-xs text-slate-400 mb-4">Tickets remaining this year: ${result.ticketsRemaining}/10</div>
-                ${result.ticketsRemaining > 0 ? `<button type="button" data-action="openLotteryModal" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs transition">Play Again</button>` : ''}
+            <div class="text-center py-3 space-y-3">
+                <div class="text-4xl text-amber-400">🎉</div>
+                <h3 class="text-xl font-bold text-emerald-400">${result.title}</h3>
+                <p class="text-sm text-slate-300">Congratulations! <strong>+${Utils.formatMoney(result.payout)}</strong> has been added to your bank account.</p>
+                <div class="text-xs text-slate-400">Tickets remaining this year: ${result.ticketsRemaining}/10</div>
+                <div class="space-y-2 pt-1">
+                    ${result.ticketsRemaining > 0 ? `<button type="button" data-action="openLotteryModal" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs transition">Play Again</button>` : ''}
+                    <button type="button" data-action="closeAllModals" class="w-full bg-slate-700 hover:bg-slate-600 border border-slate-600 text-slate-300 font-bold py-2.5 rounded-xl text-xs transition">Close</button>
+                </div>
             </div>
         ` : `
-            <div class="text-center py-3">
-                <div class="text-4xl text-slate-500 mb-2">🎟️</div>
-                <h3 class="text-lg font-bold text-slate-300 mb-1">${result.title}</h3>
-                <p class="text-xs text-slate-400 mb-4">Your numbers didn't hit this time.</p>
-                <div class="text-xs text-slate-400 mb-4">Tickets remaining this year: ${result.ticketsRemaining}/10</div>
-                ${result.ticketsRemaining > 0 ? `<button type="button" data-action="openLotteryModal" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs transition">Try Again</button>` : ''}
+            <div class="text-center py-3 space-y-3">
+                <div class="text-4xl text-slate-500">🎟️</div>
+                <h3 class="text-lg font-bold text-slate-300">${result.title}</h3>
+                <p class="text-xs text-slate-400">Your numbers didn't hit this time.</p>
+                <div class="text-xs text-slate-400">Tickets remaining this year: ${result.ticketsRemaining}/10</div>
+                <div class="space-y-2 pt-1">
+                    ${result.ticketsRemaining > 0 ? `<button type="button" data-action="openLotteryModal" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs transition">Try Again</button>` : ''}
+                    <button type="button" data-action="closeAllModals" class="w-full bg-slate-700 hover:bg-slate-600 border border-slate-600 text-slate-300 font-bold py-2.5 rounded-xl text-xs transition">Close</button>
+                </div>
             </div>
         `;
 

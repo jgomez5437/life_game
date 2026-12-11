@@ -9,6 +9,27 @@ import { SoundManager } from '../../core/soundManager.js';
 
 const get = id => document.getElementById(id);
 
+let activeCasinoHubTab = 'casino';
+
+export function setCasinoHubTab(tab = 'casino') {
+    activeCasinoHubTab = tab || 'casino';
+    renderCasinoHub();
+}
+
+export function setCasinoInputPreset(inputId, value, displayId = null) {
+    const input = document.getElementById(inputId);
+    if (!input) return;
+    const min = input.min !== '' ? Number(input.min) : -Infinity;
+    const max = input.max !== '' ? Number(input.max) : Infinity;
+    const raw = value === 'max' ? max : Number(value);
+    const clamped = Math.max(min, Math.min(max, raw));
+    input.value = String(clamped);
+    if (displayId) {
+        const display = document.getElementById(displayId);
+        if (display) display.textContent = Utils.formatMoney(clamped);
+    }
+}
+
 // --- CASINO HUB MAIN SCREEN ---
 export function renderCasinoHub() {
     const user = state.gameState.user;
@@ -18,33 +39,69 @@ export function renderCasinoHub() {
         return;
     }
 
-    const casinoHtml = `
-        <div class="fade-in flex flex-col h-full max-w-lg mx-auto">
-            <!-- Header Nav -->
-            <div class="mb-4 flex items-center justify-between">
-                <button data-action="renderMoreDashboard" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to More Options
+    const validTabs = ['casino', 'horse_racing', 'lottery'];
+    if (!validTabs.includes(activeCasinoHubTab)) activeCasinoHubTab = 'casino';
+
+    const ticketsLeft = Math.max(0, 10 - (user.lotteryTicketsBoughtThisYear || 0));
+
+    const tabStripHtml = `
+        <div class="flex items-center gap-1.5 overflow-x-auto pb-2 mb-4 no-scrollbar text-xs font-bold">
+            <button data-action="setCasinoHubTab" data-args="&apos;casino&apos;" class="px-3.5 py-2 rounded-xl border transition shrink-0 flex items-center gap-1.5 ${activeCasinoHubTab === 'casino' ? 'bg-amber-600 text-white border-amber-500 shadow' : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'}">
+                <i class="fas fa-dice"></i> Casino
+            </button>
+            <button data-action="setCasinoHubTab" data-args="&apos;horse_racing&apos;" class="px-3.5 py-2 rounded-xl border transition shrink-0 flex items-center gap-1.5 ${activeCasinoHubTab === 'horse_racing' ? 'bg-emerald-600 text-white border-emerald-500 shadow' : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'}">
+                <i class="fas fa-horse"></i> Horse Racing
+            </button>
+            <button data-action="setCasinoHubTab" data-args="&apos;lottery&apos;" class="px-3.5 py-2 rounded-xl border transition shrink-0 flex items-center gap-1.5 ${activeCasinoHubTab === 'lottery' ? 'bg-purple-600 text-white border-purple-500 shadow' : 'bg-slate-800 text-slate-300 border-slate-700 hover:text-white'}">
+                <i class="fas fa-ticket-alt"></i> Lottery (${ticketsLeft})
+            </button>
+        </div>
+    `;
+
+    let tabBodyHtml = '';
+    if (activeCasinoHubTab === 'horse_racing') {
+        tabBodyHtml = `
+            <div class="bg-slate-800 p-4 rounded-xl border border-emerald-700/60 hover:border-emerald-500/70 transition shadow-md space-y-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-xl bg-emerald-900/40 border border-emerald-600/50 flex items-center justify-center text-emerald-300 text-xl shrink-0">
+                        <i class="fas fa-horse-head"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="font-bold text-white text-base truncate">Derby Downs Horse Racing</h3>
+                            <span class="text-[10px] bg-emerald-950 text-emerald-300 font-bold px-2 py-0.5 rounded border border-emerald-800 shrink-0">Up to 25x Odds</span>
+                        </div>
+                        <p class="text-slate-400 text-xs mt-0.5">Scout 5 runners, back a favorite or dark horse, and watch the race unfold.</p>
+                    </div>
+                </div>
+                <button data-action="openHorseRacingModal" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-lg text-xs transition flex items-center justify-center gap-2 shadow">
+                    <i class="fas fa-flag-checkered"></i> Enter Race Track (${Utils.formatMoney(25)} min)
                 </button>
-                <span class="text-xs text-amber-400 font-bold uppercase tracking-wider"><i class="fas fa-gem mr-1"></i> High Stakes Floor</span>
             </div>
-
-            <!-- Casino Header Card -->
-            <div class="bg-gradient-to-br from-amber-950 via-slate-900 to-purple-950 p-5 rounded-2xl border border-amber-700/60 shadow-xl mb-5 text-center relative overflow-hidden">
-                <div class="absolute -right-6 -bottom-6 text-amber-500/10 text-9xl font-extrabold pointer-events-none">🎰</div>
-                <div class="w-14 h-14 rounded-full bg-amber-900/40 border border-amber-500/50 flex items-center justify-center text-amber-300 mx-auto mb-2 text-2xl shadow-lg">
-                    <i class="fas fa-dice"></i>
+        `;
+    } else if (activeCasinoHubTab === 'lottery') {
+        tabBodyHtml = `
+            <div class="bg-slate-800 p-4 rounded-xl border border-purple-700/60 hover:border-purple-500/70 transition shadow-md space-y-3">
+                <div class="flex items-center gap-3">
+                    <div class="w-12 h-12 rounded-xl bg-purple-900/40 border border-purple-600/50 flex items-center justify-center text-purple-300 text-xl shrink-0">
+                        <i class="fas fa-ticket-alt"></i>
+                    </div>
+                    <div class="flex-1 min-w-0">
+                        <div class="flex items-center justify-between gap-2">
+                            <h3 class="font-bold text-white text-base truncate">State Lottery Station</h3>
+                            <span class="text-[10px] bg-purple-950 text-purple-300 font-bold px-2 py-0.5 rounded border border-purple-800 shrink-0">${ticketsLeft} Left</span>
+                        </div>
+                        <p class="text-slate-400 text-xs mt-0.5">Instant scratch-offs and multi-million powerball drawings.</p>
+                    </div>
                 </div>
-                <h2 class="text-2xl font-extrabold text-amber-200 tracking-wide">Royal Palm Casino</h2>
-                <p class="text-slate-300 text-xs mt-1 max-w-xs mx-auto">Test your luck across high-stakes Blackjack, European Roulette, and Mega Jackpot Slots!</p>
-                <div class="mt-4 bg-slate-900/80 border border-amber-500/30 rounded-xl py-2 px-4 inline-block shadow-inner">
-                    <span class="text-xs text-slate-400 font-semibold mr-2">Available Bankroll:</span>
-                    <span class="text-emerald-400 font-extrabold text-base">${Utils.formatMoney(user.money)}</span>
-                </div>
+                <button data-action="openLotteryModal" class="w-full bg-purple-600 hover:bg-purple-500 text-white font-bold py-2.5 rounded-lg text-xs transition flex items-center justify-center gap-2 shadow">
+                    <i class="fas fa-ticket-alt"></i> Open Lottery Station
+                </button>
             </div>
-
-            <!-- Games Grid -->
-            <div class="flex-1 overflow-y-auto space-y-4 pb-6">
-                
+        `;
+    } else {
+        tabBodyHtml = `
+            <div class="space-y-4">
                 <!-- Game 1: Blackjack -->
                 <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 hover:border-purple-500/50 transition shadow-md">
                     <div class="flex items-center gap-3 mb-3">
@@ -101,8 +158,39 @@ export function renderCasinoHub() {
                         <i class="fas fa-play"></i> Spin Slot Machine
                     </button>
                 </div>
-
             </div>
+        `;
+    }
+
+    const casinoHtml = `
+        <div class="fade-in max-w-lg mx-auto pb-6">
+            <!-- Header Nav -->
+            <div class="mb-4 flex items-center justify-between">
+                <button data-action="renderMoreDashboard" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+                    <i class="fas fa-arrow-left"></i> Back to More Options
+                </button>
+                <span class="text-xs text-amber-400 font-bold uppercase tracking-wider"><i class="fas fa-gem mr-1"></i> High Stakes Floor</span>
+            </div>
+
+            <!-- Compact Bankroll Header -->
+            <div class="bg-gradient-to-br from-amber-950 via-slate-900 to-purple-950 p-4 rounded-2xl border border-amber-700/60 shadow-lg mb-4 flex items-center justify-between gap-3">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-11 h-11 rounded-full bg-amber-900/40 border border-amber-500/50 flex items-center justify-center text-amber-300 text-xl shrink-0 shadow">
+                        <i class="fas fa-dice"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <h2 class="text-lg font-extrabold text-amber-200 tracking-wide truncate">Royal Palm Casino</h2>
+                        <p class="text-slate-300 text-[11px] truncate">Casino, Horse Track &amp; Lottery</p>
+                    </div>
+                </div>
+                <div class="bg-slate-900/80 border border-amber-500/30 rounded-xl py-1.5 px-3 text-right shrink-0">
+                    <div class="text-[10px] text-slate-400 font-semibold uppercase">Bankroll</div>
+                    <div class="text-emerald-400 font-extrabold text-sm">${Utils.formatMoney(user.money)}</div>
+                </div>
+            </div>
+
+            ${tabStripHtml}
+            ${tabBodyHtml}
         </div>
     `;
 
@@ -132,6 +220,11 @@ export function openBlackjackBetting() {
     }
     
     const maxBet = Math.floor(Math.min(user.money, 500000) / 25) * 25;
+    const presetValues = [25, 100, 500, 2500];
+    const presetButtonsHtml = presetValues.map(amt => {
+        const disabled = amt > maxBet;
+        return `<button type="button" data-action="setCasinoInputPreset" data-args="&apos;blackjackBetSlider&apos;, ${amt}, &apos;betValueDisplay&apos;" ${disabled ? 'disabled' : ''} class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1 rounded font-bold border border-slate-700 ${disabled ? 'opacity-40 cursor-not-allowed' : ''}">${Utils.formatMoney(amt)}</button>`;
+    }).join('');
     const htmlContent = `
         <div class="flex flex-col gap-4 text-left">
             <div class="flex justify-between items-center">
@@ -144,8 +237,13 @@ export function openBlackjackBetting() {
                 <span>${Utils.formatMoney(25)}</span>
                 <span>${Utils.formatMoney(maxBet)}</span>
             </div>
+
+            <div class="grid grid-cols-5 gap-1">
+                ${presetButtonsHtml}
+                <button type="button" data-action="setCasinoInputPreset" data-args="&apos;blackjackBetSlider&apos;, &apos;max&apos;, &apos;betValueDisplay&apos;" class="bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs py-1 rounded font-bold border border-slate-700">Max</button>
+            </div>
             
-            <div class="flex gap-2 mt-4">
+            <div class="flex gap-2 mt-2">
                 <button data-action="startBlackjackGame" class="flex-1 bg-green-600 hover:bg-green-500 py-3 rounded-lg text-white font-bold text-sm transition">Bet & Deal</button>
                 <button data-action="closeAllModals" class="flex-1 bg-slate-700 hover:bg-slate-600 py-3 rounded-lg text-white font-bold text-sm transition">Cancel</button>
             </div>
@@ -386,10 +484,10 @@ export function openRouletteModal() {
                     <input type="number" id="roulette-bet-amt" value="${Math.min(100, user.money)}" min="25" max="${maxWager}" class="w-full bg-slate-900 border border-slate-600 rounded-xl p-3 text-white text-center font-bold text-lg outline-none focus:border-red-500">
                 </div>
                 <div class="grid grid-cols-4 gap-1 mt-2">
-                    <button onclick="document.getElementById('roulette-bet-amt').value = 25" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1 rounded font-bold border border-slate-700">${Utils.formatMoney(25)}</button>
-                    <button onclick="document.getElementById('roulette-bet-amt').value = 100" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1 rounded font-bold border border-slate-700">${Utils.formatMoney(100)}</button>
-                    <button onclick="document.getElementById('roulette-bet-amt').value = 500" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1 rounded font-bold border border-slate-700">${Utils.formatMoney(500)}</button>
-                    <button onclick="document.getElementById('roulette-bet-amt').value = ${Math.min(2500, maxWager)}" class="bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs py-1 rounded font-bold border border-slate-700">${Utils.formatMoney(Math.min(2500, maxWager))}</button>
+                    <button type="button" data-action="setCasinoInputPreset" data-args="&apos;roulette-bet-amt&apos;, 25" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1 rounded font-bold border border-slate-700">${Utils.formatMoney(25)}</button>
+                    <button type="button" data-action="setCasinoInputPreset" data-args="&apos;roulette-bet-amt&apos;, 100" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1 rounded font-bold border border-slate-700">${Utils.formatMoney(100)}</button>
+                    <button type="button" data-action="setCasinoInputPreset" data-args="&apos;roulette-bet-amt&apos;, 500" class="bg-slate-800 hover:bg-slate-700 text-slate-300 text-xs py-1 rounded font-bold border border-slate-700">${Utils.formatMoney(500)}</button>
+                    <button type="button" data-action="setCasinoInputPreset" data-args="&apos;roulette-bet-amt&apos;, ${Math.min(2500, maxWager)}" class="bg-slate-800 hover:bg-slate-700 text-amber-400 text-xs py-1 rounded font-bold border border-slate-700">${Utils.formatMoney(Math.min(2500, maxWager))}</button>
                 </div>
             </div>
 

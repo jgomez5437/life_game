@@ -143,7 +143,7 @@ export const processNextLifeEvent = () => {
     if (renderData.avatar || targetNPC) {
         const npcObj = renderData.avatar || targetNPC;
         avatarHtml = `
-            <div class="w-20 h-20 rounded-full bg-slate-700 overflow-hidden flex items-center justify-center mx-auto mb-3 border-2 border-slate-500 shadow-xl">
+            <div class="w-16 h-16 rounded-full bg-slate-700 overflow-hidden flex items-center justify-center mx-auto mb-2 border-2 border-slate-500 shadow-lg">
                 ${renderAvatar(npcObj)}
             </div>
         `;
@@ -203,18 +203,15 @@ export const processNextLifeEvent = () => {
     }).join('');
 
     const modalHtml = `
-        <div class="fade-in max-w-md mx-auto py-2 flex flex-col items-center text-center">
+        <div class="fade-in max-w-md mx-auto py-1 flex flex-col items-center text-center">
             ${avatarHtml}
-            <div class="text-[10px] sm:text-xs font-bold uppercase tracking-wider ${badgeColor} text-white px-2.5 py-0.5 rounded-full mb-2 shadow-sm">
+            <div class="text-[10px] sm:text-xs font-bold uppercase tracking-wider ${badgeColor} text-white px-2.5 py-0.5 rounded-full mb-2.5 shadow-sm">
                 ${Utils.escapeHtml(badgeText)}
             </div>
-            <h2 class="text-xl sm:text-2xl font-bold text-white mb-2 leading-snug">
-                ${Utils.escapeHtml(titleText)}
-            </h2>
-            <p class="text-slate-300 text-sm mb-5 text-left bg-slate-900/60 p-3.5 rounded-xl border border-slate-800 leading-relaxed">
+            <p class="w-full text-slate-300 text-sm mb-3.5 text-left bg-slate-900/60 p-3 rounded-xl border border-slate-800 leading-relaxed">
                 ${Utils.escapeHtml(renderData.narrative)}
             </p>
-            <div class="w-full space-y-2.5">
+            <div class="w-full space-y-2">
                 ${optionsHtml}
             </div>
         </div>
@@ -300,10 +297,9 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
     }
 
     const outcomeHtml = `
-        <div class="fade-in max-w-md mx-auto py-3 flex flex-col items-center text-center">
+        <div class="fade-in max-w-md mx-auto py-1 flex flex-col items-center text-center">
             ${outcomeIcon}
-            <h3 class="text-lg font-bold text-white mb-2">Outcome</h3>
-            <div class="w-full ${outcomeBg} p-4 rounded-xl border mb-4 text-sm text-slate-200 leading-relaxed text-left shadow-md">
+            <div class="w-full ${outcomeBg} p-3.5 rounded-xl border mb-3.5 text-sm text-slate-200 leading-relaxed text-left shadow-md">
                 ${Utils.escapeHtml(outcomeText)}
             </div>
             ${badgesHtml}

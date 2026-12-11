@@ -247,13 +247,13 @@ describe('Modal Header Exit Button & Interactive Navigation Suite', () => {
         renderGraveyardModal();
         expect(titleEl.textContent).toBe("Family Graveyard & Lineage");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Close Graveyard');
+        expect(contentEl.innerHTML).not.toContain('Close Graveyard');
 
         // 2. Achievements Modal
         openAchievementsModal();
         expect(titleEl.textContent).toBe("Achievements & Trophies");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Close Achievements');
+        expect(contentEl.innerHTML).not.toContain('Close Achievements');
 
         // 3. VIP Lounge Modal
         renderVipLoungeModal();

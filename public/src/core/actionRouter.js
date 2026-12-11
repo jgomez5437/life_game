@@ -1,5 +1,5 @@
 import { login, logout } from '../auth/auth.js';
-import { startGuestMode } from '../auth/loginScreen.js';
+import { startGuestMode, renderLoginScreen } from '../auth/loginScreen.js';
 import { state } from './state.js';
 import { UI } from '../ui/ui.js';
 import { loadModuleWithRecovery } from './moduleLoader.js';
@@ -32,8 +32,8 @@ import {
     openTradeInModal, executeTradeInPurchase, renderRealEstateDealer, openRealEstateDetailsModal, buyPropertyCash, buyPropertyMortgage,
     renderJewelryDealer, openJewelryDetailsModal, buyJewelry, renderInvestmentsScreen, switchInvestmentTab, setStockFilter,
     openStockDetailsModal, openBuyStockModal, confirmBuyStock, openSellStockModal, confirmSellStock,
-    openDepositSavingsModal, confirmDepositSavings, openWithdrawSavingsModal, confirmWithdrawSavings, setInvestmentInputPreset, renderRelationships,
-    renderPersonInteraction, openRelationshipConfirm, spendTimeWithAll, goOutMeetSomeone, openMeetPeopleModal,
+    openDepositSavingsModal, confirmDepositSavings, openWithdrawSavingsModal, confirmWithdrawSavings, setInvestmentInputPreset, renderRelationships, setRelationshipFilter,
+    renderPersonInteraction, openRelationshipConfirm, performRelationshipAction, spendTimeWithAll, goOutMeetSomeone, openMeetPeopleModal,
     setAttractionPreference, handleBlindDate, handleDatingApp, renderDatingAppModal, selectDatingAppMatch,
     handleMeetFriend, handleNightOut, renderLuxeMatchModal, selectLuxeAgePreset, selectLuxeWealthTier,
     confirmLuxeMatch, handleMakeAMove, confirmHookupChoice, handleEndAffair, handleCheatingConfrontationChoice,
@@ -49,7 +49,7 @@ import {
     collapseSkills, closeSkillsModal, practiceSkill, enrollSkillCourse, askParentInstrumentPermission,
     takeInstrumentLesson, renderCrimeDashboard, openCrimeModal, commitCrimeAction, showArrestModal,
     openBribeModal, submitBribeAction, handleArrestChoice, showCourtArraignmentModal, selectLegalCounsel,
-    finishCourtSentencing, returnFromCrimeOrArrest, renderCasinoHub, openBlackjackBetting, startBlackjackGame,
+    finishCourtSentencing, returnFromCrimeOrArrest, setCrimeCategoryFilter, renderCasinoHub, setCasinoHubTab, setCasinoInputPreset, openBlackjackBetting, startBlackjackGame,
     blackjackHit, blackjackStand, openRouletteModal, confirmRouletteBet, confirmRouletteSingleNumberBet,
     openSlotsModal, confirmSlotsSpin, openHorseRacingModal, refreshHorseRaceLineup, selectRaceHorse,
     setHorseRaceBet, confirmHorseRaceBet, openSettingsModal, triggerManualSave, promptResetGame,
@@ -112,6 +112,7 @@ export const routeHandlers = {
   login,
   logout,
   startGuestMode,
+  renderLoginScreen,
   renderVehicleManager,
   renderLifeDashboard,
   renderShoppingHub,
@@ -213,8 +214,10 @@ export const routeHandlers = {
   get renderDeathScreen() { return renderDeathScreen; },
   get showFullEulogy() { return showFullEulogy; },
   renderRelationships,
+  setRelationshipFilter,
   renderPersonInteraction,
   openRelationshipConfirm,
+  performRelationshipAction,
   spendTimeWithAll,
   goOutMeetSomeone,
   openMeetPeopleModal,
@@ -251,6 +254,9 @@ export const routeHandlers = {
   get processNextLifeEvent() { return processNextLifeEvent; },
   renderMoreDashboard,
   renderCasinoHub,
+  setCasinoHubTab,
+  setCasinoInputPreset,
+  setCrimeCategoryFilter,
   openRouletteModal,
   confirmRouletteBet,
   confirmRouletteSingleNumberBet,

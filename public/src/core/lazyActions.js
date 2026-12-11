@@ -179,8 +179,10 @@ export const setInvestmentInputPreset = lazy('investments', 'setInvestmentInputP
 
 // Relationships
 export const renderRelationships = lazy('relationships', 'renderRelationships');
+export const setRelationshipFilter = lazy('relationships', 'setRelationshipFilter');
 export const renderPersonInteraction = lazy('relationships', 'renderPersonInteraction');
 export const openRelationshipConfirm = lazy('relationships', 'openRelationshipConfirm');
+export const performRelationshipAction = lazy('relationships', 'performRelationshipAction');
 export const spendTimeWithAll = lazy('relationships', 'spendTimeWithAll');
 export const goOutMeetSomeone = lazy('relationships', 'goOutMeetSomeone');
 export const openMeetPeopleModal = lazy('relationships', 'openMeetPeopleModal');
@@ -272,10 +274,13 @@ export const showCourtArraignmentModal = lazy('crime', 'showCourtArraignmentModa
 export const selectLegalCounsel = lazy('crime', 'selectLegalCounsel');
 export const finishCourtSentencing = lazy('crime', 'finishCourtSentencing');
 export const returnFromCrimeOrArrest = lazy('crime', 'returnFromCrimeOrArrest');
+export const setCrimeCategoryFilter = lazy('crime', 'setCrimeCategoryFilter');
 
 
 // Casino
 export const renderCasinoHub = lazy('casino', 'renderCasinoHub');
+export const setCasinoHubTab = lazy('casino', 'setCasinoHubTab');
+export const setCasinoInputPreset = lazy('casino', 'setCasinoInputPreset');
 export const openBlackjackBetting = lazy('casino', 'openBlackjackBetting');
 export const startBlackjackGame = lazy('casino', 'startBlackjackGame');
 export const blackjackHit = lazy('casino', 'blackjackHit');

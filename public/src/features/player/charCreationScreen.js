@@ -411,9 +411,15 @@ export const renderCharCreation = () => {
     activeTab = 'identity';
 
     const tabs = getCompletionTabs();
+    const backAction = (state.gameState?.user && GameLogic.isAlive(state.gameState.user)) ? 'renderLifeDashboard' : 'renderLoginScreen';
 
     const creationHTML = `
         <div class="fade-in max-w-xl mx-auto px-3 sm:px-4 py-2">
+            <div class="mb-2.5 flex items-center justify-between">
+                <button type="button" data-action="${backAction}" class="text-slate-400 hover:text-white text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+                    <i class="fas fa-arrow-left"></i> Back
+                </button>
+            </div>
             <!-- Compact Horizontal Character Profile Card -->
             <div id="avatar-stage-card" class="bg-slate-800 border border-slate-700 rounded-2xl p-3.5 sm:p-4 shadow-lg flex items-center gap-3.5 sm:gap-4 mb-3.5">
                 <!-- Framed Avatar Portrait (No Zoom) -->
@@ -518,36 +524,36 @@ export const renderCharCreation = () => {
                                     <span>Health</span>
                                     <span id="god-create-health-val" class="text-emerald-400 font-mono">100%</span>
                                 </div>
-                                <input type="range" id="god-create-health" min="0" max="100" value="100" oninput="document.getElementById('god-create-health-val').innerText = this.value + '%'" class="w-full accent-emerald-500">
+                                <input type="range" id="god-create-health" min="0" max="100" value="100" data-live-target="god-create-health-val" data-live-suffix="%" class="w-full accent-emerald-500">
                             </div>
                             <div>
                                 <div class="flex justify-between text-xs text-slate-300 font-bold mb-1">
                                     <span>Happiness</span>
                                     <span id="god-create-happiness-val" class="text-amber-400 font-mono">100%</span>
                                 </div>
-                                <input type="range" id="god-create-happiness" min="0" max="100" value="100" oninput="document.getElementById('god-create-happiness-val').innerText = this.value + '%'" class="w-full accent-amber-400">
+                                <input type="range" id="god-create-happiness" min="0" max="100" value="100" data-live-target="god-create-happiness-val" data-live-suffix="%" class="w-full accent-amber-400">
                             </div>
                             <div>
                                 <div class="flex justify-between text-xs text-slate-300 font-bold mb-1">
                                     <span>Smarts</span>
                                     <span id="god-create-smarts-val" class="text-blue-400 font-mono">100%</span>
                                 </div>
-                                <input type="range" id="god-create-smarts" min="0" max="100" value="100" oninput="document.getElementById('god-create-smarts-val').innerText = this.value + '%'" class="w-full accent-blue-500">
+                                <input type="range" id="god-create-smarts" min="0" max="100" value="100" data-live-target="god-create-smarts-val" data-live-suffix="%" class="w-full accent-blue-500">
                             </div>
                             <div>
                                 <div class="flex justify-between text-xs text-slate-300 font-bold mb-1">
                                     <span>Looks</span>
                                     <span id="god-create-looks-val" class="text-pink-400 font-mono">100%</span>
                                 </div>
-                                <input type="range" id="god-create-looks" min="0" max="100" value="100" oninput="document.getElementById('god-create-looks-val').innerText = this.value + '%'" class="w-full accent-pink-500">
+                                <input type="range" id="god-create-looks" min="0" max="100" value="100" data-live-target="god-create-looks-val" data-live-suffix="%" class="w-full accent-pink-500">
                             </div>
                         </div>
                     </div>
                 ` : ''}
             </div>
 
-            <!-- Start Life CTA Button at Bottom -->
-            <div class="pt-4 pb-6">
+            <!-- Sticky Start Life CTA Button -->
+            <div class="sticky bottom-0 z-10 bg-slate-900/95 backdrop-blur py-3 -mx-3 px-3 sm:-mx-4 sm:px-4 border-t border-slate-800/80 mt-4">
                 <button type="button" id="btn-start-life" data-action="submitCharacter" class="w-full btn-life text-white font-bold py-3.5 rounded-xl text-base sm:text-lg shadow-lg active:scale-98 transition flex items-center justify-center gap-2">
                     <span>Start Life</span>
                     <i class="fas fa-arrow-right text-sm"></i>
