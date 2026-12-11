@@ -746,6 +746,12 @@ body.light-mode .bg-red-800\/50,
 body.light-mode .bg-red-800\/60,
 body.light-mode .bg-red-800\/70,
 body.light-mode .bg-red-800\/80,
+body.light-mode .bg-rose-950,
+body.light-mode .bg-rose-950\/40,
+body.light-mode .bg-rose-950\/50,
+body.light-mode .bg-rose-950\/60,
+body.light-mode .bg-rose-950\/70,
+body.light-mode .bg-rose-950\/80,
 body.light-mode .bg-rose-900\/80 {
     background-color: #fef2f2 !important; /* Red 50 */
     border-color: #fecaca !important; /* Red 200 */
@@ -1239,6 +1245,8 @@ body.light-mode .text-red-600 {
 }
 
 body.light-mode .text-rose-100,
+body.light-mode .text-rose-200,
+body.light-mode .text-rose-300,
 body.light-mode .text-rose-400 {
     color: #be123c !important; /* Rose 700 */
 }

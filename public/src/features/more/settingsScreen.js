@@ -160,11 +160,16 @@ export function openSettingsModal() {
         </div>
     `;
 
-    UI.showCustomModal({
-        title: "Settings",
-        content: htmlContent,
-        showCloseBtn: true
-    });
+    const overlay = document.getElementById('modal-overlay');
+    if (document.getElementById('settings-modal-root') && overlay && !overlay.classList.contains('hidden')) {
+        UI.replaceModalContent("Settings", htmlContent, { showCloseBtn: true });
+    } else {
+        UI.showCustomModal({
+            title: "Settings",
+            content: htmlContent,
+            showCloseBtn: true
+        });
+    }
 }
 
 export function applyTheme(theme) {

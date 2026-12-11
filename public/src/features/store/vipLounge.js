@@ -120,13 +120,18 @@ export function renderVipLoungeModal() {
         </div>
     `;
 
-    UI.showCustomModal({
-        title: "VIP Lounge",
-        content: htmlContent,
-        confirmText: null,
-        cancelText: null,
-        showCloseBtn: true
-    });
+    const overlay = document.getElementById('modal-overlay');
+    if (document.getElementById('vip-lounge-modal') && overlay && !overlay.classList.contains('hidden')) {
+        UI.replaceModalContent("VIP Lounge", htmlContent, { showCloseBtn: true });
+    } else {
+        UI.showCustomModal({
+            title: "VIP Lounge",
+            content: htmlContent,
+            confirmText: null,
+            cancelText: null,
+            showCloseBtn: true
+        });
+    }
 }
 
 /**
