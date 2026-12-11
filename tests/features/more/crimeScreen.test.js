@@ -315,5 +315,32 @@ describe('Crime Hub UI & Interaction Flow (crimeScreen.js)', () => {
 
             closeSpy.mockRestore();
         });
+
+        test('crime -> arrest -> bribe -> arraignment -> acquittal clears _modalStack so close button hides overlay', () => {
+            const overlay = document.getElementById('modal-overlay');
+            if (!document.getElementById('modal-close-btn')) {
+                const closeBtn = document.createElement('button');
+                closeBtn.id = 'modal-close-btn';
+                overlay.appendChild(closeBtn);
+            }
+
+            const spy = jest.spyOn(Math, 'random').mockReturnValue(0.01);
+            try {
+                openCrimeModal();
+                showArrestModal();
+                openBribeModal();
+                showCourtArraignmentModal();
+                selectLegalCounsel('public_defender');
+
+                expect(document.getElementById('modal-title').textContent).toBe('Acquitted!');
+
+                document.getElementById('modal-close-btn').click();
+                expect(overlay.classList.contains('hidden')).toBe(true);
+                expect(document.getElementById('modal-title').textContent).not.toBe('Police Arrest');
+                expect(document.getElementById('modal-title').textContent).not.toBe('Bribe Officer');
+            } finally {
+                spy.mockRestore();
+            }
+        });
     });
 });

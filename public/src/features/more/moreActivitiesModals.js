@@ -1,6 +1,6 @@
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
-import { addLog } from '../player/mainScreen.js';
+import { addLog, renderLifeDashboard } from '../player/mainScreen.js';
 import { saveGame } from '../../core/main.js';
 import { UI } from '../../ui/ui.js';
 import { Utils, COUNTRIES_DATA } from '../../ui/utils.js';
@@ -8,6 +8,17 @@ import { unlockAchievement, checkPeriodicAchievements } from '../../core/achieve
 import { renderMoreDashboard } from './moreScreen.js';
 
 const get = id => document.getElementById(id);
+
+function refreshActiveHealthScreen() {
+    if (document.getElementById('more-options-screen')) {
+        renderMoreDashboard();
+    } else if (document.getElementById('life-history-card')) {
+        renderLifeDashboard();
+    }
+    if (typeof UI.refreshDesktopPanels === 'function') {
+        UI.refreshDesktopPanels();
+    }
+}
 
 export function openGymModal() {
     const user = state.gameState?.user;
@@ -30,28 +41,24 @@ export function openGymModal() {
                     ${isMember ? '<span class="text-[10px] bg-blue-600 text-white font-bold px-2 py-0.5 rounded-full">ACTIVE</span>' : ''}
                 </div>
                 <div class="text-xs text-slate-400 mt-0.5">
-                    ${isMember ? '$50/mo ($600/yr) • Unlimited free workouts & +1 annual Health' : 'Pay $20 per visit or join for $50/mo'}
+                    ${isMember ? '$50/mo ($600/yr) • Unlimited free workouts &amp; +1 annual Health' : 'Pay $20 per visit or join for $50/mo'}
                 </div>
             </div>
 
-            <button data-action="visitGymOneTime" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-between">
+            <button type="button" data-action="visitGymOneTime" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-between">
                 <span class="flex items-center gap-2"><i class="fas fa-dumbbell"></i> Workout Today (+${boost} Health, +Looks, +3 Happiness)</span>
                 <span class="font-extrabold">${workoutCostLabel}</span>
             </button>
 
             ${isMember ? `
-                <button data-action="cancelGymMembership" class="w-full bg-red-900/50 hover:bg-red-800/70 text-red-200 border border-red-700/60 font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-center gap-2">
+                <button type="button" data-action="cancelGymMembership" class="w-full bg-red-900/50 hover:bg-red-800/70 text-red-200 border border-red-700/60 font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-center gap-2">
                     <i class="fas fa-times-circle"></i> Cancel Gym Membership
                 </button>
             ` : `
-                <button data-action="buyGymMembership" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-center gap-2">
+                <button type="button" data-action="buyGymMembership" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-center gap-2">
                     <i class="fas fa-id-card"></i> Join Gym Membership ($50/mo)
                 </button>
             `}
-
-            <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition border border-slate-600">
-                Close
-            </button>
         </div>
     `;
 
@@ -85,7 +92,7 @@ export function visitGymOneTime() {
         else saveGame();
         UI.closeAllModals();
         UI.showModal("Workout Complete", `<p class="text-slate-300 text-sm">${msg}</p>`);
-        renderMoreDashboard();
+        refreshActiveHealthScreen();
     } else {
         UI.showModal("Not enough money", "You cannot afford the one-time gym fee.");
     }
@@ -104,7 +111,7 @@ export function buyGymMembership() {
     else saveGame();
     UI.closeAllModals();
     UI.showModal("Gym Membership Active", `<p class="text-slate-300 text-sm">You joined the gym ($50/mo). Enjoy unlimited workouts!</p>`);
-    renderMoreDashboard();
+    refreshActiveHealthScreen();
 }
 
 export function cancelGymMembership() {
@@ -116,7 +123,7 @@ export function cancelGymMembership() {
     else saveGame();
     UI.closeAllModals();
     UI.showModal("Membership Cancelled", `<p class="text-slate-300 text-sm">You cancelled your gym membership and will no longer be billed $50/mo.</p>`);
-    renderMoreDashboard();
+    refreshActiveHealthScreen();
 }
 
 export function startBetterDiet() {
@@ -138,13 +145,25 @@ export function openDietSelectionModal() {
 
     const html = `
         <div class="space-y-3">
-            <p class="text-xs text-slate-300">Choosing or changing your diet plan requires paying the <strong>first month upfront immediately</strong>. Monthly billing applies during annual financial processing.</p>
+            <p class="text-xs text-slate-300">Choosing or changing your diet plan requires paying the <strong>first month upfront immediately</strong>.</p>
             <div class="max-h-80 overflow-y-auto space-y-2 pr-1">
                 ${plans.map(plan => {
                     const isSelected = currentDietId === plan.id;
+                    const decayPct = Math.round((1 - (plan.healthDecayMod ?? 1)) * 100);
+                    const decayChip = decayPct > 0
+                        ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/60 text-emerald-300 border border-emerald-700/50">-${decayPct}% Aging Decay</span>`
+                        : decayPct < 0
+                            ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-300 border border-rose-700/50">+${Math.abs(decayPct)}% Decay Risk</span>`
+                            : '';
+                    const happyChip = plan.happinessBonus > 0
+                        ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-700/50">+${plan.happinessBonus} Happ/yr</span>`
+                        : '';
+                    const gymChip = plan.gymBonus
+                        ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-950/60 text-blue-300 border border-blue-700/50">+20% Gym Gain</span>`
+                        : '';
                     return `
                         <div class="p-3 rounded-xl border ${isSelected ? 'border-emerald-500 bg-emerald-950/30' : 'border-slate-700 bg-slate-800/80'} transition">
-                            <div class="flex justify-between items-start mb-1">
+                            <div class="flex justify-between items-start mb-1.5">
                                 <div>
                                     <div class="font-bold text-white text-sm flex items-center gap-2">
                                         ${plan.name}
@@ -158,12 +177,15 @@ export function openDietSelectionModal() {
                                     </div>
                                 </div>
                             </div>
-                            <div class="mt-2 text-right">
+                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-700/50">
+                                <div class="flex flex-wrap gap-1">
+                                    ${decayChip}${happyChip}${gymChip}
+                                </div>
                                 ${isSelected ? `
                                     <button disabled class="px-3 py-1 bg-slate-700 text-slate-400 text-xs font-bold rounded cursor-not-allowed">Current Plan</button>
                                 ` : `
-                                    <button data-action="selectDiet" data-args="${plan.id}" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded transition">
-                                        Select (${plan.monthlyCost > 0 ? `Pay ${Utils.formatMoney(plan.monthlyCost)}` : 'Switch Free'})
+                                    <button type="button" data-action="selectDiet" data-args="${plan.id}" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded transition">
+                                        ${plan.monthlyCost > 0 ? `Pay ${Utils.formatMoney(plan.monthlyCost)}` : 'Switch Free'}
                                     </button>
                                 `}
                             </div>
@@ -171,9 +193,6 @@ export function openDietSelectionModal() {
                     `;
                 }).join('')}
             </div>
-            <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition border border-slate-600 flex items-center justify-center gap-2 mt-3">
-                <i class="fas fa-times"></i> Cancel / Keep Current Diet
-            </button>
         </div>
     `;
 
@@ -206,7 +225,7 @@ export function selectDiet(dietId) {
     if (typeof window.saveGame === 'function') window.saveGame();
     else saveGame();
     UI.closeAllModals();
-    renderMoreDashboard();
+    refreshActiveHealthScreen();
 
     UI.showModal("Diet Plan Active", `You are now on the <strong>${plan.name}</strong>!${plan.monthlyCost > 0 ? ` Upfront 1-month fee of ${Utils.formatMoney(plan.monthlyCost)} deducted.` : ''}`);
 }
@@ -248,22 +267,22 @@ export function openLotteryModal() {
                                     ${isMega ? `<div class="text-[11px] font-extrabold text-amber-400 mt-0.5"><i class="fas fa-trophy text-amber-400 mr-1"></i>EST. JACKPOT: ${Utils.formatMoney(megaJackpot)}</div>` : ''}
                                 </div>
                             </div>
-                            <button data-action="buyLotteryTicket" data-args="${t.id}" ${ticketsLeft <= 0 ? 'disabled' : ''} class="${ticketsLeft <= 0 ? 'bg-slate-700 text-slate-500 cursor-not-allowed' : 'bg-amber-600 hover:bg-amber-500 text-white'} font-bold px-3 py-1.5 text-xs rounded-lg transition shrink-0 ml-2">
+                            <button type="button" data-action="buyLotteryTicket" data-args="${t.id}" ${ticketsLeft <= 0 ? 'disabled' : ''} class="${ticketsLeft <= 0 ? 'bg-slate-700 text-slate-500 cursor-not-allowed' : 'bg-amber-600 hover:bg-amber-500 text-white'} font-bold px-3 py-1.5 text-xs rounded-lg transition shrink-0 ml-2">
                                 Buy Ticket
                             </button>
                         </div>
                     `;
                 }).join('')}
             </div>
-            <div class="text-right pt-2 border-t border-slate-700">
-                <button data-action="closeAllModals" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs rounded-lg transition">Close</button>
-            </div>
+            <button type="button" data-action="closeAllModals" class="w-full bg-slate-700 hover:bg-slate-600 border border-slate-600 text-slate-300 font-bold py-2.5 rounded-xl text-xs transition mt-1">
+                Close
+            </button>
         </div>
     `;
 
     const modalOverlay = document.getElementById('modal-overlay');
     if (modalOverlay && !modalOverlay.classList.contains('hidden')) {
-        UI.replaceModalContent("Lottery Station", html);
+        UI.replaceModalContent("Lottery Station", html, { showCloseBtn: true });
     } else {
         UI.showCustomModal({
             title: "Lottery Station",
@@ -300,33 +319,37 @@ export function buyLotteryTicket(ticketTypeId) {
 
         if (typeof saveGame === 'function') saveGame();
         UI.updateHeader(user);
+        const lotTabCount = document.getElementById('casino-lottery-tab-count');
+        if (lotTabCount) lotTabCount.textContent = String(result.ticketsRemaining);
+        const lotCardCount = document.getElementById('casino-lottery-card-count');
+        if (lotCardCount) lotCardCount.textContent = `${result.ticketsRemaining} Left`;
 
         const outcomeHtml = result.payout > 0 ? `
-            <div class="text-center py-3">
-                <div class="text-4xl text-amber-400 mb-2">🎉</div>
-                <h3 class="text-xl font-bold text-emerald-400 mb-1">${result.title}</h3>
-                <p class="text-sm text-slate-300 mb-4">Congratulations! <strong>+${Utils.formatMoney(result.payout)}</strong> has been added to your bank account.</p>
-                <div class="text-xs text-slate-400 mb-4">Tickets remaining this year: ${result.ticketsRemaining}/10</div>
-                <div class="flex gap-2">
-                    ${result.ticketsRemaining > 0 ? `<button data-action="openLotteryModal" class="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 rounded-lg text-xs transition">Play Again</button>` : ''}
-                    <button data-action="closeAllModals" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 rounded-lg text-xs transition">Close</button>
+            <div class="text-center py-3 space-y-3">
+                <div class="text-4xl text-amber-400">🎉</div>
+                <h3 class="text-xl font-bold text-emerald-400">${result.title}</h3>
+                <p class="text-sm text-slate-300">Congratulations! <strong>+${Utils.formatMoney(result.payout)}</strong> has been added to your bank account.</p>
+                <div class="text-xs text-slate-400">Tickets remaining this year: ${result.ticketsRemaining}/10</div>
+                <div class="space-y-2 pt-1">
+                    ${result.ticketsRemaining > 0 ? `<button type="button" data-action="openLotteryModal" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs transition">Play Again</button>` : ''}
+                    <button type="button" data-action="closeAllModals" class="w-full bg-slate-700 hover:bg-slate-600 border border-slate-600 text-slate-300 font-bold py-2.5 rounded-xl text-xs transition">Close</button>
                 </div>
             </div>
         ` : `
-            <div class="text-center py-3">
-                <div class="text-4xl text-slate-500 mb-2">🎟️</div>
-                <h3 class="text-lg font-bold text-slate-300 mb-1">${result.title}</h3>
-                <p class="text-xs text-slate-400 mb-4">Your numbers didn't hit this time.</p>
-                <div class="text-xs text-slate-400 mb-4">Tickets remaining this year: ${result.ticketsRemaining}/10</div>
-                <div class="flex gap-2">
-                    ${result.ticketsRemaining > 0 ? `<button data-action="openLotteryModal" class="flex-1 bg-amber-600 hover:bg-amber-500 text-white font-bold py-2 rounded-lg text-xs transition">Try Again</button>` : ''}
-                    <button data-action="closeAllModals" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 rounded-lg text-xs transition">Close</button>
+            <div class="text-center py-3 space-y-3">
+                <div class="text-4xl text-slate-500">🎟️</div>
+                <h3 class="text-lg font-bold text-slate-300">${result.title}</h3>
+                <p class="text-xs text-slate-400">Your numbers didn't hit this time.</p>
+                <div class="text-xs text-slate-400">Tickets remaining this year: ${result.ticketsRemaining}/10</div>
+                <div class="space-y-2 pt-1">
+                    ${result.ticketsRemaining > 0 ? `<button type="button" data-action="openLotteryModal" class="w-full bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs transition">Try Again</button>` : ''}
+                    <button type="button" data-action="closeAllModals" class="w-full bg-slate-700 hover:bg-slate-600 border border-slate-600 text-slate-300 font-bold py-2.5 rounded-xl text-xs transition">Close</button>
                 </div>
             </div>
         `;
 
-        UI.replaceModalContent("Lottery Reveal", outcomeHtml);
-        renderMoreDashboard();
+        UI.replaceModalContent("Lottery Reveal", outcomeHtml, { showCloseBtn: true });
+        refreshActiveHealthScreen();
     } finally {
         isLotteryProcessing = false;
     }
@@ -339,9 +362,23 @@ export function visitDoctor() {
     const activeDiseases = Array.isArray(user.diseases) ? user.diseases : [];
     if (activeDiseases.length > 0) {
         openMedicalClinicModal();
-    } else {
-        generalCheckup();
+        return;
     }
+
+    if ((user.age || 0) < 18) {
+        generalCheckup();
+        return;
+    }
+
+    const { boost, cost } = GameLogic.calculateMedicalVisit();
+    UI.showCustomModal({
+        title: "Confirm Routine Checkup",
+        content: `<p class="text-xs text-slate-300 leading-relaxed">A routine medical checkup costs <strong>${Utils.formatMoney(cost)}</strong> and restores <strong>+${boost} Health</strong>. Would you like to book this visit?</p>`,
+        confirmText: `Pay ${Utils.formatMoney(cost)} &amp; Visit`,
+        cancelText: "Cancel",
+        showCloseBtn: true,
+        onConfirm: () => generalCheckup()
+    });
 }
 
 export function openMedicalClinicModal() {
@@ -377,7 +414,7 @@ export function openMedicalClinicModal() {
                 </div>
                 <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-800">
                     <span class="text-[11px] text-slate-400">${statusLabel}</span>
-                    <button data-action="treatDisease" data-args="'${Utils.escapeHtml(d.id)}'" ${btnDisabled ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${btnDisabled ? 'bg-slate-700 text-slate-400 cursor-not-allowed' : 'bg-red-700 hover:bg-red-600 text-white'}">
+                    <button type="button" data-action="treatDisease" data-args="'${Utils.escapeHtml(d.id)}'" ${btnDisabled ? 'disabled' : ''} class="px-3 py-1.5 rounded-lg text-xs font-bold transition ${btnDisabled ? 'bg-slate-700 text-slate-400 cursor-not-allowed' : 'bg-red-700 hover:bg-red-600 text-white'}">
                         ${btnText}
                     </button>
                 </div>
@@ -393,12 +430,9 @@ export function openMedicalClinicModal() {
             <div class="space-y-2 max-h-72 overflow-y-auto pr-1">
                 ${conditionsHtml}
             </div>
-            <div class="pt-2 border-t border-slate-700/60 space-y-2">
-                <button data-action="generalCheckup" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-2">
+            <div class="pt-2 border-t border-slate-700/60">
+                <button type="button" data-action="generalCheckup" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-2">
                     <i class="fas fa-stethoscope"></i> Routine Checkup (+10 Health · ${costLabel})
-                </button>
-                <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition border border-slate-600">
-                    Close Clinic
                 </button>
             </div>
         </div>
@@ -429,7 +463,7 @@ export function treatDisease(diseaseId) {
         res.cured ? "Condition Cured" : (res.managed ? "Care Plan Set" : "Treatment Update"),
         `<p class="text-slate-300 text-sm">${Utils.escapeHtml(res.message)}</p>`
     );
-    renderMoreDashboard();
+    refreshActiveHealthScreen();
 }
 
 export function generalCheckup() {
@@ -451,7 +485,7 @@ export function generalCheckup() {
         else saveGame();
         UI.closeAllModals();
         UI.showModal("Medical Checkup", `<p class="text-slate-300 text-sm">${Utils.escapeHtml(msg)} (+${boost} Health)</p>`);
-        renderMoreDashboard();
+        refreshActiveHealthScreen();
     } else {
         UI.showModal("Not enough money", "You cannot afford to visit the doctor.");
     }
@@ -467,21 +501,17 @@ export function openTravelModal() {
 
     const htmlContent = `
         <div class="flex flex-col gap-3">
-            <button data-action="bookTrip" data-args="1" class="bg-slate-700 hover:bg-slate-600 p-4 rounded-xl text-left border border-slate-600 transition">
+            <button type="button" data-action="bookTrip" data-args="1" class="bg-slate-700 hover:bg-slate-600 p-4 rounded-xl text-left border border-slate-600 transition">
                 <div class="font-bold text-white text-lg">Local Getaway (${Utils.formatMoney(500)})</div>
                 <div class="text-sm text-slate-400">A short break to refresh your mind. (+5 Health, +10 Happiness)</div>
             </button>
-            <button data-action="bookTrip" data-args="2" class="bg-slate-700 hover:bg-slate-600 p-4 rounded-xl text-left border border-slate-600 transition">
+            <button type="button" data-action="bookTrip" data-args="2" class="bg-slate-700 hover:bg-slate-600 p-4 rounded-xl text-left border border-slate-600 transition">
                 <div class="font-bold text-white text-lg">Cross-Country Trip (${Utils.formatMoney(2000)})</div>
                 <div class="text-sm text-slate-400">Explore new horizons and take a breather. (+10 Health, +20 Happiness)</div>
             </button>
-            <button data-action="bookTrip" data-args="3" class="bg-slate-700 hover:bg-slate-600 p-4 rounded-xl text-left border border-slate-600 transition">
+            <button type="button" data-action="bookTrip" data-args="3" class="bg-slate-700 hover:bg-slate-600 p-4 rounded-xl text-left border border-slate-600 transition">
                 <div class="font-bold text-white text-lg border-l-4 border-yellow-400 pl-2">Luxury International Tour (${Utils.formatMoney(10000)})</div>
                 <div class="text-sm text-slate-400 pl-3">A once-in-a-lifetime journey across the globe. (+15 Health, +35 Happiness)</div>
-            </button>
-
-            <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition border border-slate-600 flex items-center justify-center gap-2 mt-1">
-                <i class="fas fa-times"></i> Cancel Vacation
             </button>
         </div>
     `;
@@ -511,19 +541,18 @@ export function bookTrip(tier) {
     GameLogic.adjustStat(user, 'health', outcome.healthChange);
     GameLogic.adjustStat(user, 'happiness', outcome.happinessChange || 10);
     
-    let moneyMsg = "";
-    if (outcome.moneyChange > 0) moneyMsg = `<br><span class="text-green-400">+$${outcome.moneyChange}</span>`;
-    if (outcome.moneyChange < 0) moneyMsg = `<br><span class="text-red-400">-$${Math.abs(outcome.moneyChange)}</span>`;
-    
     let logType = 'good';
     if (outcome.healthChange < 0 || outcome.moneyChange < 0) logType = 'bad';
     else if (outcome.healthChange === 0 && outcome.moneyChange === 0) logType = 'neutral';
     
     addLog(`You went on a ${outcome.tripName}. ${outcome.eventMessage}`, logType);
-    
     UI.updateHeader(user);
-    
-    // Show the random event pop up
+    if (typeof window.saveGame === 'function') window.saveGame();
+    else saveGame();
+
+    UI.closeAllModals();
+    refreshActiveHealthScreen();
+
     UI.showModal("Trip Complete", `
         <div class="text-center">
             <i class="fas fa-plane-arrival text-4xl text-cyan-400 mb-4"></i>
@@ -560,11 +589,8 @@ export function openMoveCountryModal() {
     const currentCountry = user.country || 'United States';
     const currentCity = user.city || 'New York';
 
-    // Target countries excluding current country
     const targetCountries = COUNTRIES_DATA.filter(c => c.name !== currentCountry);
     const defaultTargetCountry = targetCountries[0] || COUNTRIES_DATA[0];
-
-    // Cities for default target country (excluding current city)
     const availableCities = defaultTargetCountry.cities.filter(c => c !== currentCity);
 
     const jobWarningHtml = user.jobTitle
@@ -575,7 +601,7 @@ export function openMoveCountryModal() {
         : '';
 
     const html = `
-        <div class="space-y-4">
+        <div class="space-y-4 text-left">
             <p class="text-xs text-slate-300">Moving to a new country costs <strong>${Utils.formatMoney(GameLogic.RELOCATION_COST)}</strong>. Your local currency, headers, and living cost calculations will update accordingly.</p>
             ${jobWarningHtml}
             <div class="space-y-3">
@@ -598,27 +624,19 @@ export function openMoveCountryModal() {
                 </div>
             </div>
 
-            <div class="flex gap-2 pt-2 border-t border-slate-700">
-                <button data-action="confirmMoveCountry" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2 rounded-lg text-xs transition">
-                    Pay ${Utils.formatMoney(GameLogic.RELOCATION_COST)} & Relocate
-                </button>
-                <button data-action="hideModal" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 rounded-lg text-xs transition">
-                    Cancel
+            <div class="pt-2 border-t border-slate-700">
+                <button type="button" data-action="confirmMoveCountry" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl text-xs transition">
+                    Pay ${Utils.formatMoney(GameLogic.RELOCATION_COST)} &amp; Relocate
                 </button>
             </div>
         </div>
     `;
 
-    UI.showCustomModal("Relocate to New Country", html);
-
-    setTimeout(() => {
-        const countrySelect = get('relocate-country-select');
-        if (countrySelect) {
-            countrySelect.addEventListener('change', (e) => {
-                updateRelocateCityDropdown(e.target.value);
-            });
-        }
-    }, 50);
+    UI.showCustomModal({
+        title: "Relocate to New Country",
+        content: html,
+        showCloseBtn: true
+    });
 }
 
 export function updateRelocateCityDropdown(selectedCountryName) {
@@ -656,19 +674,16 @@ export function confirmMoveCountry() {
             <div class="space-y-4 text-left">
                 <p class="text-xs text-slate-300">You are currently in a relationship with <strong>${Utils.escapeHtml(partner.name)}</strong> (${Utils.escapeHtml(partner.type)}). Do you want to ask them to relocate to <strong>${Utils.escapeHtml(targetCountry)}</strong> with you?</p>
                 <div class="space-y-2 pt-2 border-t border-slate-700">
-                    <button data-action="askPartnerToMove" data-args="&apos;${targetCountry}&apos;, &apos;${targetCity}&apos;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-lg text-xs transition">
+                    <button type="button" data-action="askPartnerToMove" data-args="&apos;${targetCountry}&apos;, &apos;${targetCity}&apos;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-lg text-xs transition">
                         <i class="fas fa-heart mr-1"></i> Ask ${Utils.escapeHtml(partner.name)} to Move With You
                     </button>
-                    <button data-action="confirmMoveAlone" data-args="&apos;${targetCountry}&apos;, &apos;${targetCity}&apos;" class="w-full bg-red-900/40 hover:bg-red-800/60 border border-red-700/50 text-red-300 font-bold py-2.5 rounded-lg text-xs transition">
+                    <button type="button" data-action="confirmMoveAlone" data-args="&apos;${targetCountry}&apos;, &apos;${targetCity}&apos;" class="w-full bg-red-900/40 hover:bg-red-800/60 border border-red-700/50 text-red-300 font-bold py-2.5 rounded-lg text-xs transition">
                         <i class="fas fa-user-alt mr-1"></i> Move Alone (End Relationship)
-                    </button>
-                    <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 rounded-lg text-xs transition">
-                        Cancel Relocation
                     </button>
                 </div>
             </div>
         `;
-        UI.showCustomModal(`Relocate with ${Utils.escapeHtml(partner.name)}?`, html);
+        UI.replaceModalContent(`Relocate with ${Utils.escapeHtml(partner.name)}?`, html, { showCloseBtn: true });
         return;
     }
 
@@ -699,16 +714,13 @@ export function askPartnerToMove(targetCountry, targetCity) {
                 </div>
                 <p class="text-xs text-slate-300">Would you like to end your relationship and move alone, or cancel and stay?</p>
                 <div class="space-y-2 pt-2 border-t border-slate-700">
-                    <button data-action="confirmMoveAlone" data-args="&apos;${targetCountry}&apos;, &apos;${targetCity}&apos;" class="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 rounded-lg text-xs transition">
-                        Break Up & Move Alone (${Utils.formatMoney(GameLogic.RELOCATION_COST)})
-                    </button>
-                    <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-white font-bold py-2 rounded-lg text-xs transition">
-                        Cancel Relocation & Stay
+                    <button type="button" data-action="confirmMoveAlone" data-args="&apos;${targetCountry}&apos;, &apos;${targetCity}&apos;" class="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 rounded-lg text-xs transition">
+                        Break Up &amp; Move Alone (${Utils.formatMoney(GameLogic.RELOCATION_COST)})
                     </button>
                 </div>
             </div>
         `;
-        UI.showCustomModal(`${Utils.escapeHtml(partner.name)} Refused to Move`, html);
+        UI.replaceModalContent(`${Utils.escapeHtml(partner.name)} Refused to Move`, html, { showCloseBtn: true });
     }
 }
 
@@ -750,8 +762,8 @@ function executeRelocation(user, targetCountry, targetCity, partnerMovedWith, pa
         saveGame();
     }
 
-    UI.hideModal();
-    renderMoreDashboard();
+    UI.closeAllModals();
+    refreshActiveHealthScreen();
 
     const partnerNoticeHtml = partnerMovedWith && partnerObj
         ? `<div class="mt-2 text-xs text-emerald-400 bg-emerald-950/40 p-2 rounded-lg border border-emerald-800/50"><i class="fas fa-heart mr-1"></i><strong>${Utils.escapeHtml(partnerObj.name)}</strong> moved with you! (+10 Relationship)</div>`

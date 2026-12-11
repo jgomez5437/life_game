@@ -82,26 +82,15 @@ export function renderTabOverview(user, ind, hq, valuation, overhead) {
     const annProfit = recent.reduce((sum, q) => sum + (q.profit || 0), 0);
     const vcOffers = GameLogic.calculateVCInvestorOffers(user);
     const canIPO = !user.isPublic && valuation >= 25000000 && user.equityOwned >= 0.20;
-    const forecast = computeQuarterlyForecast(user);
-    const lowCash = forecast.totalExpenses > (user.compCash || 0);
 
     const alerts = [];
-    if (lowCash) {
-        alerts.push({
-            tab: 'operations',
-            tone: 'border-rose-500/50 bg-rose-950/30 text-rose-200',
-            icon: 'fa-triangle-exclamation text-rose-400',
-            title: 'Low Company Treasury',
-            subtitle: `Projected costs (${Utils.formatCompactMoney(forecast.totalExpenses)}) exceed treasury. Lower production or raise VC capital.`
-        });
-    }
     if (canIPO) {
         alerts.push({
             tab: 'finance',
             tone: 'border-emerald-500/50 bg-emerald-950/30 text-emerald-200',
             icon: 'fa-building-columns text-emerald-400',
             title: 'IPO Milestone Unlocked!',
-            subtitle: 'Your $25M+ valuation qualifies to float 20% on the public stock exchange.'
+            subtitle: 'Float 20% equity on the stock exchange.'
         });
     } else if (vcOffers.length > 0 && !user.isPublic) {
         alerts.push({
@@ -118,153 +107,140 @@ export function renderTabOverview(user, ind, hq, valuation, overhead) {
             tone: 'border-amber-500/40 bg-amber-950/25 text-amber-200',
             icon: 'fa-building text-amber-400',
             title: 'HQ Staff Capacity Full',
-            subtitle: `${user.employees}/${hq.maxEmployees} seats filled. Upgrade HQ in Operations to hire more.`
+            subtitle: `${user.employees}/${hq.maxEmployees} seats filled. Upgrade HQ in Ops.`
         });
     }
 
     const alertsHtml = alerts.length > 0 ? `
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
             ${alerts.map(a => `
-                <button data-action="setBusinessTab" data-args="&apos;${a.tab}&apos;"
-                        class="border ${a.tone} p-3.5 rounded-xl text-left transition hover:brightness-110 flex items-start gap-3">
-                    <i class="fas ${a.icon} mt-0.5 text-base shrink-0"></i>
+                <button type="button" data-action="setBusinessTab" data-args="&apos;${a.tab}&apos;"
+                        class="border ${a.tone} p-3 rounded-xl text-left transition hover:brightness-110 flex items-center gap-3">
+                    <i class="fas ${a.icon} text-base shrink-0"></i>
                     <div class="min-w-0 flex-1">
                         <div class="font-bold text-xs uppercase tracking-wider">${a.title}</div>
-                        <div class="text-xs opacity-90 mt-0.5 leading-snug">${a.subtitle}</div>
+                        <div class="text-xs opacity-90 truncate">${a.subtitle}</div>
                     </div>
-                    <i class="fas fa-chevron-right text-xs opacity-60 mt-1 shrink-0"></i>
+                    <i class="fas fa-chevron-right text-xs opacity-60 shrink-0"></i>
                 </button>
             `).join('')}
         </div>
     ` : '';
 
     return `
-        <div class="space-y-5">
+        <div class="space-y-4">
             <!-- HQ Snapshot Card -->
-            <div class="bg-gradient-to-r from-slate-900 via-indigo-950/80 to-slate-900 border border-slate-700 rounded-2xl p-5 relative overflow-hidden shadow-lg">
-                <div class="absolute -right-4 -bottom-4 text-slate-800/35 text-8xl pointer-events-none">
-                    <i class="fas ${hq.icon}"></i>
+            <div class="bg-gradient-to-r from-slate-900 via-indigo-950/80 to-slate-900 border border-slate-700 rounded-2xl p-4 shadow-sm">
+                <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                    <div>
+                        <div class="text-[10px] text-indigo-400 uppercase font-bold tracking-wider flex items-center gap-1.5">
+                            <i class="fas ${hq.icon}"></i> Headquarters
+                        </div>
+                        <h2 class="text-base sm:text-lg font-bold text-white">${hq.name}</h2>
+                    </div>
+                    <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800/90 text-slate-200 border border-slate-700">
+                        Reputation: <span class="text-indigo-300">${user.businessReputation || 50}/100</span>
+                    </span>
                 </div>
-                <div class="relative z-10">
-                    <div class="text-[10px] text-indigo-400 uppercase font-bold tracking-wider mb-1 flex items-center gap-1.5">
-                        <i class="fas ${hq.icon}"></i> Corporate Headquarters
-                    </div>
-                    <div class="flex flex-wrap items-center justify-between gap-2">
-                        <h2 class="text-lg sm:text-xl font-bold text-white">${hq.name}</h2>
-                        <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800/90 text-slate-200 border border-slate-700">
-                            Reputation: <span class="text-indigo-300">${user.businessReputation || 50}/100</span>
-                        </span>
-                    </div>
-                    <p class="text-xs text-slate-300 mt-1 max-w-xl">${hq.description}</p>
-                    <div class="flex flex-wrap gap-2 mt-3 text-xs">
-                        <span class="bg-slate-800/90 text-slate-200 px-3 py-1 rounded-lg border border-slate-700/80 flex items-center gap-1.5">
-                            <i class="fas fa-users text-indigo-400"></i> Staff: <strong>${user.employees}/${hq.maxEmployees}</strong>
-                        </span>
-                        <span class="bg-slate-800/90 text-slate-200 px-3 py-1 rounded-lg border border-slate-700/80 flex items-center gap-1.5">
-                            <i class="fas fa-pie-chart text-emerald-400"></i> Equity: <strong>${Math.round(user.equityOwned * 100)}%</strong>
-                        </span>
-                        <span class="bg-slate-800/90 text-slate-200 px-3 py-1 rounded-lg border border-slate-700/80 flex items-center gap-1.5">
-                            <i class="fas fa-boxes text-amber-400"></i> Stock: <strong>${(user.inventory || 0).toLocaleString()}</strong>
-                        </span>
-                    </div>
+                <div class="flex flex-wrap gap-2 text-xs">
+                    <span class="bg-slate-800/90 text-slate-200 px-2.5 py-1 rounded-lg border border-slate-700/80">
+                        <i class="fas fa-users text-indigo-400 mr-1"></i>Staff: <strong>${user.employees}/${hq.maxEmployees}</strong>
+                    </span>
+                    <span class="bg-slate-800/90 text-slate-200 px-2.5 py-1 rounded-lg border border-slate-700/80">
+                        <i class="fas fa-pie-chart text-emerald-400 mr-1"></i>Equity: <strong>${Math.round(user.equityOwned * 100)}%</strong>
+                    </span>
+                    <span class="bg-slate-800/90 text-slate-200 px-2.5 py-1 rounded-lg border border-slate-700/80">
+                        <i class="fas fa-boxes text-amber-400 mr-1"></i>Inventory: <strong>${(user.inventory || 0).toLocaleString()}</strong>
+                    </span>
                 </div>
             </div>
 
             ${alertsHtml}
 
             <!-- Metric Grid -->
-            <div class="grid grid-cols-2 md:grid-cols-4 gap-3">
-                <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-4">
-                    <div class="text-[11px] text-slate-400 font-medium mb-1">Trailing 12M Revenue</div>
-                    <div class="text-lg font-bold text-white font-mono truncate" title="${Utils.formatMoney(annRev)}">${Utils.formatCompactMoney(annRev)}</div>
-                    <div class="text-[10px] text-slate-500 mt-0.5">Last 4 quarters</div>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-2.5">
+                <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5">
+                    <div class="text-[11px] text-slate-400 font-medium mb-0.5">Trailing 12M Rev</div>
+                    <div class="text-base font-bold text-white font-mono truncate" title="${Utils.formatMoney(annRev)}">${Utils.formatCompactMoney(annRev)}</div>
                 </div>
-                <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-4">
-                    <div class="text-[11px] text-slate-400 font-medium mb-1">Trailing 12M Profit</div>
-                    <div class="text-lg font-bold ${annProfit >= 0 ? 'text-green-400' : 'text-red-400'} font-mono truncate" title="${Utils.formatMoney(annProfit)}">
+                <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5">
+                    <div class="text-[11px] text-slate-400 font-medium mb-0.5">Trailing 12M Profit</div>
+                    <div class="text-base font-bold ${annProfit >= 0 ? 'text-green-400' : 'text-red-400'} font-mono truncate" title="${Utils.formatMoney(annProfit)}">
                         ${annProfit >= 0 ? '+' : ''}${Utils.formatCompactMoney(annProfit)}
                     </div>
-                    <div class="text-[10px] text-slate-500 mt-0.5">Net trailing cashflow</div>
                 </div>
-                <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-4">
-                    <div class="text-[11px] text-slate-400 font-medium mb-1">Customer Satisfaction</div>
-                    <div class="text-lg font-bold text-blue-400">${user.customerSatisfaction}%</div>
-                    <div class="w-full bg-slate-700 rounded-full h-1.5 mt-2">
+                <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5">
+                    <div class="text-[11px] text-slate-400 font-medium mb-0.5">Customer Sat.</div>
+                    <div class="text-base font-bold text-blue-400">${user.customerSatisfaction}%</div>
+                    <div class="w-full bg-slate-700 rounded-full h-1.5 mt-1.5">
                         <div class="bg-blue-400 h-1.5 rounded-full" style="width: ${user.customerSatisfaction}%"></div>
                     </div>
                 </div>
-                <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-4">
-                    <div class="text-[11px] text-slate-400 font-medium mb-1">Employee Morale</div>
-                    <div class="text-lg font-bold text-amber-400">${user.employeeMorale}%</div>
-                    <div class="w-full bg-slate-700 rounded-full h-1.5 mt-2">
+                <div class="bg-slate-800 border border-slate-700/80 rounded-xl p-3.5">
+                    <div class="text-[11px] text-slate-400 font-medium mb-0.5">Employee Morale</div>
+                    <div class="text-base font-bold text-amber-400">${user.employeeMorale}%</div>
+                    <div class="w-full bg-slate-700 rounded-full h-1.5 mt-1.5">
                         <div class="bg-amber-400 h-1.5 rounded-full" style="width: ${user.employeeMorale}%"></div>
                     </div>
                 </div>
             </div>
 
             <!-- Detailed Quarterly Forecast Breakdown -->
-            <div class="bg-slate-800 border border-slate-700/80 p-5 rounded-xl">
-                <div class="flex justify-between items-center mb-4 border-b border-slate-700/80 pb-3">
-                    <h3 class="text-xs font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-2">
-                        <i class="fas fa-calculator"></i> Q${user.companyQuarter} Forecast Breakdown
+            <div class="bg-slate-800 border border-slate-700/80 p-4 rounded-xl">
+                <div class="flex justify-between items-center mb-3 border-b border-slate-700/80 pb-2.5">
+                    <h3 class="text-xs font-bold text-indigo-300 uppercase tracking-wider flex items-center gap-1.5">
+                        <i class="fas fa-calculator"></i> Q${user.companyQuarter} Forecast
                     </h3>
                     <span id="proj-status-badge" class="text-[11px] font-bold"></span>
                 </div>
-                <div class="grid grid-cols-2 md:grid-cols-4 gap-4 text-sm mb-4">
+                <div class="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm mb-3">
                     <div>
                         <div class="text-xs text-slate-400">Est. Revenue</div>
-                        <div id="proj-rev" class="text-base font-bold text-green-400 font-mono">$0</div>
+                        <div id="proj-rev" class="text-sm font-bold text-green-400 font-mono">$0</div>
                     </div>
                     <div>
-                        <div class="text-xs text-slate-400">Production / COGS</div>
-                        <div id="proj-cost" class="text-base font-bold text-red-400 font-mono">-$0</div>
+                        <div class="text-xs text-slate-400">Production</div>
+                        <div id="proj-cost" class="text-sm font-bold text-red-400 font-mono">-$0</div>
                     </div>
                     <div>
-                        <div class="text-xs text-slate-400">Payroll & CEO Pay</div>
-                        <div id="proj-wages" class="text-base font-bold text-red-400 font-mono">-$0</div>
+                        <div class="text-xs text-slate-400">Payroll</div>
+                        <div id="proj-wages" class="text-sm font-bold text-red-400 font-mono">-$0</div>
                     </div>
                     <div>
-                        <div class="text-xs text-slate-400">Fixed HQ Overhead</div>
-                        <div class="text-base font-bold text-red-400 font-mono" title="${Utils.formatMoney(overhead.totalQuarterly)}">-${Utils.formatCompactMoney(overhead.totalQuarterly)}</div>
+                        <div class="text-xs text-slate-400">Overhead</div>
+                        <div class="text-sm font-bold text-red-400 font-mono" title="${Utils.formatMoney(overhead.totalQuarterly)}">-${Utils.formatCompactMoney(overhead.totalQuarterly)}</div>
                     </div>
                 </div>
-                <div class="border-t border-slate-700/80 pt-3 flex justify-between items-center font-bold">
-                    <span class="text-slate-300 text-sm">Projected Net Quarterly Profit:</span>
-                    <span id="proj-profit" class="text-lg font-mono">$0</span>
+                <div class="border-t border-slate-700/80 pt-2.5 flex justify-between items-center font-bold">
+                    <span class="text-slate-300 text-xs uppercase tracking-wider">Projected Net Profit</span>
+                    <span id="proj-profit" class="text-base font-mono">$0</span>
                 </div>
             </div>
+        </div>
+    `;
+}
 
-            <!-- Quick Department Shortcuts -->
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
-                <button data-action="setBusinessTab" data-args="&apos;operations&apos;" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 p-3.5 rounded-xl text-left transition flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-lg bg-indigo-900/40 flex items-center justify-center text-indigo-400 shrink-0"><i class="fas fa-industry"></i></div>
-                    <div class="min-w-0">
-                        <div class="font-bold text-white text-xs">Operations</div>
-                        <div class="text-[11px] text-slate-400 truncate">Output & HQ</div>
-                    </div>
-                </button>
-                <button data-action="setBusinessTab" data-args="&apos;marketing&apos;" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 p-3.5 rounded-xl text-left transition flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-lg bg-blue-900/40 flex items-center justify-center text-blue-400 shrink-0"><i class="fas fa-bullhorn"></i></div>
-                    <div class="min-w-0">
-                        <div class="font-bold text-white text-xs">Sales</div>
-                        <div class="text-[11px] text-slate-400 truncate">Price & Ads</div>
-                    </div>
-                </button>
-                <button data-action="setBusinessTab" data-args="&apos;hr&apos;" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 p-3.5 rounded-xl text-left transition flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-lg bg-amber-900/40 flex items-center justify-center text-amber-400 shrink-0"><i class="fas fa-users"></i></div>
-                    <div class="min-w-0">
-                        <div class="font-bold text-white text-xs">HR & Pay</div>
-                        <div class="text-[11px] text-slate-400 truncate">${user.employees} Staff</div>
-                    </div>
-                </button>
-                <button data-action="setBusinessTab" data-args="&apos;finance&apos;" class="bg-slate-800/90 hover:bg-slate-700 border border-slate-700/80 p-3.5 rounded-xl text-left transition flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-lg bg-yellow-900/40 flex items-center justify-center text-yellow-400 shrink-0"><i class="fas fa-coins"></i></div>
-                    <div class="min-w-0">
-                        <div class="font-bold text-white text-xs">Finance</div>
-                        <div class="text-[11px] text-slate-400 truncate">VC & IPO</div>
-                    </div>
-                </button>
+function renderCorporateUpgradeCard(u, user) {
+    const owned = user.businessUpgrades.includes(u.id);
+    const canAfford = user.compCash >= u.cost;
+    return `
+        <div class="bg-slate-900/60 border ${owned ? 'border-emerald-500/40 bg-emerald-950/15' : 'border-slate-700'} rounded-xl p-3.5 flex items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-9 h-9 rounded-lg ${owned ? 'bg-emerald-900/50 text-emerald-400' : 'bg-indigo-900/50 text-indigo-300'} flex items-center justify-center shrink-0">
+                    <i class="fas ${u.icon}"></i>
+                </div>
+                <div class="min-w-0">
+                    <div class="font-bold text-white text-xs sm:text-sm truncate">${u.name}</div>
+                    <div class="text-[11px] text-slate-400 leading-snug">${u.description}</div>
+                </div>
             </div>
+            ${owned
+                ? '<span class="text-[11px] font-bold text-emerald-400 bg-emerald-950/70 border border-emerald-500/30 px-2.5 py-1 rounded-lg shrink-0"><i class="fas fa-check mr-1"></i>Owned</span>'
+                : `<button type="button" data-action="purchaseUpgrade" data-args="&apos;${u.id}&apos;"
+                           class="text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition ${canAfford ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-slate-700 text-slate-400 opacity-75'}">
+                       ${Utils.formatCompactMoney(u.cost)}
+                   </button>`
+            }
         </div>
     `;
 }
@@ -283,83 +259,38 @@ export function renderTabOperations(user, ind, hq, overhead) {
         const isActive = user.supplierId === s.id;
         return `
             <button type="button" data-action="selectSupplierDashboard" data-args="&apos;${s.id}&apos;"
-                    class="text-left border rounded-xl p-3.5 flex justify-between items-center transition ${isActive ? 'border-indigo-500 bg-indigo-900/35 ring-1 ring-indigo-500/40' : 'border-slate-700 bg-slate-900/60 hover:bg-slate-700/70'}">
+                    class="text-left border rounded-xl p-3 flex justify-between items-center transition ${isActive ? 'border-indigo-500 bg-indigo-900/35 ring-1 ring-indigo-500/40' : 'border-slate-700 bg-slate-900/60 hover:bg-slate-700/70'}">
                 <div>
-                    <div class="font-bold text-white text-sm">${s.name} Logistics</div>
-                    <div class="text-xs text-slate-400 mt-0.5">${s.costMod}x unit cost &bull; Quality ${s.quality}%</div>
+                    <div class="font-bold text-white text-sm">${s.name}</div>
+                    <div class="text-[11px] text-slate-400 mt-0.5">${s.costMod}x cost · Quality ${s.quality}%</div>
                 </div>
                 ${isActive
-                    ? '<span class="text-[11px] bg-indigo-600 text-white font-bold px-2.5 py-0.5 rounded-full">Active</span>'
+                    ? '<span class="text-[10px] bg-indigo-600 text-white font-bold px-2 py-0.5 rounded-full">Active</span>'
                     : '<span class="text-[11px] text-slate-400 font-semibold">Select</span>'}
             </button>
         `;
     }).join('');
 
-    const upgradeCards = BUSINESS_UPGRADES.map(u => {
-        const owned = user.businessUpgrades.includes(u.id);
-        const canAfford = user.compCash >= u.cost;
-        return `
-            <div class="bg-slate-900/60 border ${owned ? 'border-emerald-500/40 bg-emerald-950/15' : 'border-slate-700'} rounded-xl p-3.5 flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-9 h-9 rounded-lg ${owned ? 'bg-emerald-900/50 text-emerald-400' : 'bg-indigo-900/50 text-indigo-300'} flex items-center justify-center shrink-0">
-                        <i class="fas ${u.icon}"></i>
-                    </div>
-                    <div class="min-w-0">
-                        <div class="font-bold text-white text-xs sm:text-sm truncate">${u.name}</div>
-                        <div class="text-[11px] text-slate-400 leading-snug">${u.description}</div>
-                    </div>
-                </div>
-                ${owned
-                    ? '<span class="text-[11px] font-bold text-emerald-400 bg-emerald-950/70 border border-emerald-500/30 px-2.5 py-1 rounded-lg shrink-0"><i class="fas fa-check mr-1"></i>Owned</span>'
-                    : `<button data-action="purchaseUpgrade" data-args="&apos;${u.id}&apos;"
-                               class="text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition ${canAfford ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-slate-700 text-slate-400 opacity-75'}">
-                           ${Utils.formatCompactMoney(u.cost)}
-                       </button>`
-                }
-            </div>
-        `;
-    }).join('');
-
-    const hqUpgradeCards = HQ_TIERS.map(h => {
-        const isCurrent = user.hqTier === h.id;
-        const canAfford = user.compCash >= h.cost;
-        return `
-            <div class="bg-slate-900/60 border ${isCurrent ? 'border-indigo-500 bg-indigo-950/25' : 'border-slate-700'} rounded-xl p-3.5 flex items-center justify-between gap-3">
-                <div class="flex items-center gap-3 min-w-0">
-                    <i class="fas ${h.icon} text-xl text-indigo-400 w-7 text-center shrink-0"></i>
-                    <div class="min-w-0">
-                        <div class="font-bold text-white text-sm truncate">${h.name}</div>
-                        <div class="text-xs text-slate-400">Rent: ${Utils.formatMoney(h.monthlyRent)}/mo &bull; Max Staff: ${h.maxEmployees} &bull; ${h.capacityBonus}x Output</div>
-                    </div>
-                </div>
-                ${isCurrent
-                    ? '<span class="text-[11px] text-indigo-300 font-bold bg-indigo-950 border border-indigo-500/40 px-2.5 py-1 rounded-lg shrink-0">Current</span>'
-                    : `<button data-action="upgradeHQTier" data-args="&apos;${h.id}&apos;"
-                               class="text-xs font-bold px-3 py-2 rounded-lg shrink-0 transition ${canAfford ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-slate-700 text-slate-400 opacity-75'}">
-                           ${Utils.formatCompactMoney(h.cost)}
-                       </button>`
-                }
-            </div>
-        `;
-    }).join('');
+    const opsUpgrades = BUSINESS_UPGRADES.filter(u => ['warehouse', 'rd_lab', 'qa_automation'].includes(u.id));
+    const upgradeCards = opsUpgrades.map(u => renderCorporateUpgradeCard(u, user)).join('');
 
     return `
-        <div class="space-y-5">
+        <div class="space-y-4">
             <!-- Production Volume & Warehouse -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
-                <div class="flex flex-wrap justify-between items-center gap-3 mb-3">
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                <div class="flex flex-wrap justify-between items-center gap-2 mb-2.5">
                     <div>
-                        <h3 class="font-bold text-white text-base flex items-center gap-2">
+                        <h3 class="font-bold text-white text-sm flex items-center gap-2">
                             <i class="fas fa-industry text-indigo-400"></i> Production & Capacity Output
                         </h3>
-                        <div class="text-xs text-slate-400">Max Capacity: ${maxProduction.toLocaleString()} units (${user.employees} staff &bull; ${hq.name})</div>
+                        <div class="text-xs text-slate-400">Max: ${maxProduction.toLocaleString()} units (${user.employees} staff · ${hq.name})</div>
                     </div>
-                    <input type="number" id="num-prod" class="num-input w-28 bg-slate-900 border border-slate-600 rounded-lg p-2 text-white text-sm text-right font-mono"
+                    <input type="number" id="num-prod" class="num-input w-24 bg-slate-900 border border-slate-600 rounded-lg p-1.5 text-white text-sm text-right font-mono"
                            value="${user.productionTarget}" min="0" max="${maxProduction}">
                 </div>
                 <input type="range" id="rng-prod" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
                        min="0" max="${maxProduction}" value="${user.productionTarget}">
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 pt-3 border-t border-slate-700/70 text-xs">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-3 pt-2.5 border-t border-slate-700/70 text-xs">
                     <div>
                         <div class="flex justify-between text-slate-400 mb-1">
                             <span>Factory Utilization</span>
@@ -369,7 +300,7 @@ export function renderTabOperations(user, ind, hq, overhead) {
                     </div>
                     <div>
                         <div class="flex justify-between text-slate-400 mb-1">
-                            <span>Warehouse Inventory ${isWarehouseOwned ? '(Expanded)' : ''}</span>
+                            <span>Warehouse ${isWarehouseOwned ? '(Expanded)' : ''}</span>
                             <span class="font-mono text-amber-300 font-bold">${(user.inventory || 0).toLocaleString()} / ${maxInventory.toLocaleString()}</span>
                         </div>
                         <div class="w-full bg-slate-900 rounded-full h-1.5"><div class="bg-amber-400 h-1.5 rounded-full" style="width:${invPct}%"></div></div>
@@ -378,49 +309,59 @@ export function renderTabOperations(user, ind, hq, overhead) {
             </div>
 
             <!-- Supplier Selection -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
-                <h3 class="font-bold text-white text-base mb-3 flex items-center gap-2">
-                    <i class="fas fa-truck-loading text-indigo-400"></i> Supplier & Logistics Partner
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                <h3 class="font-bold text-white text-sm mb-2.5 flex items-center gap-2">
+                    <i class="fas fa-truck-loading text-indigo-400"></i> Supplier & Logistics
                 </h3>
-                <div class="grid grid-cols-1 md:grid-cols-3 gap-3">${supplierOptions}</div>
+                <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">${supplierOptions}</div>
             </div>
 
-            <!-- Corporate Upgrades -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
-                <h3 class="font-bold text-white text-base mb-3 flex items-center gap-2">
+            <!-- Corporate Upgrades (Operations) -->
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                <h3 class="font-bold text-white text-sm mb-2.5 flex items-center gap-2">
                     <i class="fas fa-microchip text-indigo-400"></i> Corporate Upgrades
                 </h3>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${upgradeCards}</div>
+                <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5">${upgradeCards}</div>
             </div>
 
-            <!-- HQ Relocation & Overhead -->
-            <div class="grid grid-cols-1 lg:grid-cols-3 gap-4">
-                <div class="lg:col-span-2 bg-slate-800 p-5 rounded-xl border border-slate-700">
-                    <h3 class="font-bold text-white text-base mb-3 flex items-center gap-2">
-                        <i class="fas fa-building text-indigo-400"></i> Headquarters Facilities
-                    </h3>
-                    <div class="space-y-2.5">${hqUpgradeCards}</div>
+            <!-- HQ Facility Summary & Upgrade Button + Overhead -->
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col justify-between gap-3">
+                    <div>
+                        <div class="text-[10px] uppercase font-bold text-indigo-400 tracking-wider mb-1">Current Headquarters</div>
+                        <div class="flex items-center gap-2.5">
+                            <i class="fas ${hq.icon} text-xl text-indigo-400"></i>
+                            <div>
+                                <div class="font-bold text-white text-sm">${hq.name}</div>
+                                <div class="text-xs text-slate-400">Max Staff: ${hq.maxEmployees} · ${hq.capacityBonus}x Output · ${Utils.formatMoney(hq.monthlyRent)}/mo</div>
+                            </div>
+                        </div>
+                    </div>
+                    <button type="button" data-action="openHQUpgradeModal" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2 rounded-xl text-xs transition">
+                        <i class="fas fa-building mr-1.5"></i>Upgrade / Relocate HQ
+                    </button>
                 </div>
-                <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
-                    <h3 class="font-bold text-white text-sm mb-3 flex items-center gap-2">
+
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                    <h3 class="font-bold text-white text-sm mb-2.5 flex items-center gap-2">
                         <i class="fas fa-receipt text-indigo-400"></i> Fixed Overhead / Qtr
                     </h3>
-                    <div class="space-y-2.5 text-xs">
-                        <div class="flex justify-between border-b border-slate-700 pb-1.5">
+                    <div class="space-y-1.5 text-xs">
+                        <div class="flex justify-between">
                             <span class="text-slate-400">HQ Lease</span>
                             <span class="font-mono text-red-300">-${Utils.formatMoney(overhead.quarterlyRent)}</span>
                         </div>
-                        <div class="flex justify-between border-b border-slate-700 pb-1.5">
+                        <div class="flex justify-between">
                             <span class="text-slate-400">IT & Admin</span>
                             <span class="font-mono text-red-300">-${Utils.formatMoney(overhead.empAdminOverhead)}</span>
                         </div>
                         ${overhead.debtInterest > 0 ? `
-                            <div class="flex justify-between border-b border-slate-700 pb-1.5">
+                            <div class="flex justify-between">
                                 <span class="text-slate-400">Debt Interest</span>
                                 <span class="font-mono text-red-300">-${Utils.formatMoney(overhead.debtInterest)}</span>
                             </div>
                         ` : ''}
-                        <div class="flex justify-between pt-1 font-bold text-sm">
+                        <div class="flex justify-between pt-2 border-t border-slate-700 font-bold text-sm">
                             <span class="text-white">Total Overhead</span>
                             <span class="font-mono text-red-400">-${Utils.formatMoney(overhead.totalQuarterly)}</span>
                         </div>
@@ -437,6 +378,7 @@ export function renderTabMarketing(user, ind) {
     const minPrice = Math.floor(ind.unitPrice * 0.4);
     const maxPrice = Math.floor(ind.unitPrice * (user.businessUpgrades.includes('rd_lab') ? 4.5 : 3.0));
     const forecast = computeQuarterlyForecast(user);
+    const prUpgrade = BUSINESS_UPGRADES.find(u => u.id === 'marketing_boost');
 
     const channelsHtml = MARKETING_CHANNELS.map(ch => {
         const level = user.marketingLevels?.[ch.id] || 0;
@@ -444,21 +386,21 @@ export function renderTabMarketing(user, ind) {
         const canAfford = user.compCash >= upgradeCost;
 
         return `
-            <div class="bg-slate-800 border border-slate-700 rounded-xl p-4 flex flex-col justify-between gap-3">
+            <div class="bg-slate-800 border border-slate-700 rounded-xl p-3.5 flex flex-col justify-between gap-2.5">
                 <div class="flex items-start gap-3">
-                    <div class="w-10 h-10 rounded-lg bg-indigo-900/50 border border-indigo-500/30 flex items-center justify-center text-indigo-300 text-lg shrink-0">
+                    <div class="w-9 h-9 rounded-lg bg-indigo-900/50 border border-indigo-500/30 flex items-center justify-center text-indigo-300 shrink-0">
                         <i class="fas ${ch.icon}"></i>
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="font-bold text-white text-sm flex items-center justify-between gap-2">
                             <span class="truncate">${ch.name}</span>
-                            <span class="text-[11px] bg-indigo-900 text-indigo-200 px-2 py-0.5 rounded font-mono shrink-0">Lvl ${level}</span>
+                            <span class="text-[10px] bg-indigo-900 text-indigo-200 px-1.5 py-0.5 rounded font-mono shrink-0">Lvl ${level}</span>
                         </div>
                         <div class="text-xs text-slate-400 mt-0.5">${ch.description}</div>
-                        <div class="text-[11px] text-emerald-400 font-semibold mt-1">+${Math.round(ch.demandBoost * 100 * level)}% Active Boost</div>
+                        <div class="text-[11px] text-emerald-400 font-semibold mt-0.5">+${Math.round(ch.demandBoost * 100 * level)}% Boost</div>
                     </div>
                 </div>
-                <button data-action="upgradeMarketingChannel" data-args="&apos;${ch.id}&apos;"
+                <button type="button" data-action="upgradeMarketingChannel" data-args="&apos;${ch.id}&apos;"
                         class="w-full text-xs font-bold px-3 py-2 rounded-lg transition ${canAfford ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-400 opacity-75'}">
                     Boost to Lvl ${level + 1} (${Utils.formatMoney(upgradeCost)})
                 </button>
@@ -467,37 +409,34 @@ export function renderTabMarketing(user, ind) {
     }).join('');
 
     return `
-        <div class="space-y-5">
+        <div class="space-y-4">
             <!-- Unit Pricing & Live Demand Impact -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
-                <div class="flex flex-wrap justify-between items-center gap-3 mb-2">
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                <div class="flex flex-wrap justify-between items-center gap-2 mb-2">
                     <div>
-                        <h3 class="font-bold text-white text-base flex items-center gap-2">
+                        <h3 class="font-bold text-white text-sm flex items-center gap-2">
                             <i class="fas fa-tag text-indigo-400"></i> Unit Selling Price ($)
                         </h3>
-                        <div class="text-xs text-slate-400">Market Benchmark: ${Utils.formatMoney(ind.unitPrice)} (Range: ${Utils.formatMoney(minPrice)} – ${Utils.formatMoney(maxPrice)})</div>
+                        <div class="text-xs text-slate-400">Benchmark: ${Utils.formatMoney(ind.unitPrice)} (${Utils.formatMoney(minPrice)} – ${Utils.formatMoney(maxPrice)})</div>
                     </div>
-                    <input type="number" id="num-price" class="num-input w-28 bg-slate-900 border border-slate-600 rounded-lg p-2 text-white text-sm text-right font-mono"
+                    <input type="number" id="num-price" class="num-input w-24 bg-slate-900 border border-slate-600 rounded-lg p-1.5 text-white text-sm text-right font-mono"
                            value="${user.sellingPrice}" min="${minPrice}" max="${maxPrice}">
                 </div>
                 <input type="range" id="rng-price" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
                        min="${minPrice}" max="${maxPrice}" value="${user.sellingPrice}">
-                <div class="flex flex-wrap items-center justify-between gap-2 mt-3 pt-3 border-t border-slate-700/70 text-xs">
+                <div class="flex flex-wrap items-center justify-between gap-2 mt-2.5 pt-2.5 border-t border-slate-700/70 text-xs">
                     <div class="font-bold" id="price-impact"></div>
                     <div class="text-slate-300 font-mono">
                         Est. Demand: <strong id="mkt-est-demand" class="text-indigo-300">${forecast.estDemand.toLocaleString()}</strong> units
-                        &bull; Available Supply: <strong class="text-white">${((user.inventory || 0) + forecast.effectiveProd).toLocaleString()}</strong>
+                        · Supply: <strong class="text-white">${((user.inventory || 0) + forecast.effectiveProd).toLocaleString()}</strong>
                     </div>
                 </div>
             </div>
 
+            ${prUpgrade ? renderCorporateUpgradeCard(prUpgrade, user) : ''}
+
             <!-- Marketing Channels -->
-            <div>
-                <h3 class="font-bold text-white text-base mb-3 flex items-center gap-2">
-                    <i class="fas fa-bullhorn text-indigo-400"></i> Customer Acquisition Channels
-                </h3>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${channelsHtml}</div>
-            </div>
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${channelsHtml}</div>
         </div>
     `;
 }
@@ -509,76 +448,86 @@ export function renderTabHR(user, ind) {
     const hireCost = ind.baseSalary * 2;
     const severance = Math.floor(ind.baseSalary * (user.businessUpgrades?.includes('hr_perks') ? 0.75 : 1.5));
     const quarterlyPayroll = ((user.employees || 1) * (user.salaryOffer || 0) * 3) + ((user.ceoSalary || 0) * 3);
+    const hrPerks = BUSINESS_UPGRADES.find(u => u.id === 'hr_perks');
 
     const rolesHtml = SPECIALIZED_ROLES.map(r => {
         const count = user.teamRoles?.[r.id] || 0;
         return `
-            <div class="bg-slate-900/60 border border-slate-700 rounded-xl p-3.5 flex justify-between items-center gap-3">
-                <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-9 h-9 rounded-lg bg-indigo-900/50 border border-indigo-500/30 flex items-center justify-center text-indigo-300 shrink-0">
+            <div class="bg-slate-900/60 border border-slate-700 rounded-xl p-3 flex justify-between items-center gap-2.5">
+                <div class="flex items-center gap-2.5 min-w-0">
+                    <div class="w-8 h-8 rounded-lg bg-indigo-900/50 border border-indigo-500/30 flex items-center justify-center text-indigo-300 shrink-0 text-xs">
                         <i class="fas ${r.icon}"></i>
                     </div>
                     <div class="min-w-0">
-                        <div class="font-bold text-white text-sm truncate">${r.name}</div>
-                        <div class="text-xs text-slate-400">${r.benefit}</div>
+                        <div class="font-bold text-white text-xs truncate">${r.name}</div>
+                        <div class="text-[11px] text-slate-400 truncate">${r.benefit}</div>
                     </div>
                 </div>
-                <div class="flex items-center gap-2 shrink-0">
-                    <button data-action="adjustRoleCount" data-args="&apos;${r.id}&apos;, -1" class="w-7 h-7 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold">-</button>
-                    <span class="font-bold text-white font-mono w-7 text-center">${count}</span>
-                    <button data-action="adjustRoleCount" data-args="&apos;${r.id}&apos;, 1" class="w-7 h-7 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold">+</button>
+                <div class="flex items-center gap-1.5 shrink-0">
+                    <button type="button" data-action="adjustRoleCount" data-args="&apos;${r.id}&apos;, -1" class="w-7 h-7 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold text-xs">-</button>
+                    <span class="font-bold text-white font-mono w-6 text-center text-xs">${count}</span>
+                    <button type="button" data-action="adjustRoleCount" data-args="&apos;${r.id}&apos;, 1" class="w-7 h-7 bg-slate-700 hover:bg-slate-600 text-white rounded font-bold text-xs">+</button>
                 </div>
             </div>
         `;
     }).join('');
 
     return `
-        <div class="space-y-5">
+        <div class="space-y-4">
             <!-- Compensation Sliders -->
-            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
                     <div class="flex justify-between items-center mb-2">
-                        <h3 class="font-bold text-white text-sm"><i class="fas fa-users text-indigo-400 mr-2"></i>Employee Salary/Mo</h3>
+                        <h3 class="font-bold text-white text-sm"><i class="fas fa-users text-indigo-400 mr-1.5"></i>Employee Salary/Mo</h3>
                         <input type="number" id="num-salary" class="num-input w-24 bg-slate-900 border border-slate-600 rounded p-1 text-white text-sm text-right font-mono"
                                value="${user.salaryOffer}" min="${Math.floor(ind.baseSalary * 0.5)}" step="100">
                     </div>
                     <input type="range" id="rng-salary" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
                            min="${Math.floor(ind.baseSalary * 0.5)}" max="${ind.baseSalary * 2.5}" step="100" value="${user.salaryOffer}">
-                    <div class="text-xs text-slate-400 mt-2">Market Benchmark: ${Utils.formatMoney(ind.baseSalary)}/mo</div>
+                    <div class="text-xs text-slate-400 mt-1.5">Benchmark: ${Utils.formatMoney(ind.baseSalary)}/mo</div>
                 </div>
 
-                <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
+                <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
                     <div class="flex justify-between items-center mb-2">
-                        <h3 class="font-bold text-white text-sm"><i class="fas fa-user-tie text-indigo-400 mr-2"></i>Your CEO Salary/Mo</h3>
+                        <h3 class="font-bold text-white text-sm"><i class="fas fa-user-tie text-indigo-400 mr-1.5"></i>CEO Salary/Mo</h3>
                         <input type="number" id="num-ceo" class="num-input w-24 bg-slate-900 border border-slate-600 rounded p-1 text-white text-sm text-right font-mono"
                                value="${user.ceoSalary}" min="0" step="500">
                     </div>
                     <input type="range" id="rng-ceo" class="w-full h-2 bg-slate-700 rounded-lg appearance-none cursor-pointer accent-indigo-500"
                            min="0" max="100000" step="500" value="${user.ceoSalary}">
-                    <div class="text-xs text-slate-400 mt-2">Paid directly to your Personal Bank each quarter.</div>
+                    <div class="text-xs text-slate-400 mt-1.5">Paid to personal bank quarterly.</div>
                 </div>
             </div>
 
+            ${hrPerks ? renderCorporateUpgradeCard(hrPerks, user) : ''}
+
             <!-- Team Size & Department Allocation -->
-            <div class="bg-slate-800 p-5 rounded-xl border border-slate-700">
-                <div class="flex flex-wrap justify-between items-center gap-3 mb-4 pb-3 border-b border-slate-700/80">
+            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700">
+                <div class="flex flex-wrap justify-between items-center gap-3 pb-3 border-b border-slate-700/80">
                     <div>
-                        <h3 class="font-bold text-white text-base"><i class="fas fa-user-plus text-indigo-400 mr-2"></i>Headcount & Department Focus</h3>
+                        <h3 class="font-bold text-white text-sm"><i class="fas fa-user-plus text-indigo-400 mr-1.5"></i>Headcount & Payroll</h3>
                         <div class="text-xs text-slate-400">
-                            Active Staff: <strong class="text-white">${user.employees}/${hq.maxEmployees}</strong> &bull;
-                            Total Payroll: <strong id="hr-payroll-total" class="text-amber-300 font-mono">${Utils.formatMoney(quarterlyPayroll)}/qtr</strong>
+                            Staff: <strong class="text-white">${user.employees}/${hq.maxEmployees}</strong> ·
+                            Payroll: <strong id="hr-payroll-total" class="text-amber-300 font-mono">${Utils.formatMoney(quarterlyPayroll)}/qtr</strong>
                         </div>
                     </div>
                     <div class="flex gap-2">
-                        <button data-action="hireEmployee" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3.5 py-2 rounded-lg text-xs transition">
+                        <button type="button" data-action="hireEmployee" class="bg-emerald-600 hover:bg-emerald-500 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition">
                             <i class="fas fa-plus mr-1"></i> Hire (${Utils.formatCompactMoney(hireCost)})
                         </button>
-                        <button data-action="layoffEmployee" class="bg-rose-700 hover:bg-rose-600 text-white font-bold px-3.5 py-2 rounded-lg text-xs transition">
+                        <button type="button" data-action="layoffEmployee" class="bg-rose-700 hover:bg-rose-600 text-white font-bold px-3 py-1.5 rounded-lg text-xs transition">
                             <i class="fas fa-minus mr-1"></i> Layoff (${Utils.formatCompactMoney(severance)})
                         </button>
                     </div>
                 </div>
-                <div class="grid grid-cols-1 md:grid-cols-2 gap-3">${rolesHtml}</div>
+
+                <details class="pt-3">
+                    <summary class="text-xs font-bold text-indigo-300 uppercase tracking-wider cursor-pointer select-none flex items-center justify-between">
+                        <span><i class="fas fa-sliders mr-1.5"></i>Specialized Departments</span>
+                        <span class="text-[11px] font-normal text-slate-400">Tap to allocate</span>
+                    </summary>
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-2.5 pt-3">${rolesHtml}</div>
+                </details>
             </div>
         </div>
     `;

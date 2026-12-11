@@ -595,18 +595,10 @@ export function renderLifeDashboard(maybeGameState) {
 
     //Define Action Variables
     const isVip = hasPurchasedPack('vip_supporter');
-    const vipBannerHtml = isVip ? `
-        <div data-action="renderVipLoungeModal" class="bg-slate-800/80 hover:bg-slate-800 p-2.5 rounded-xl border border-amber-500/30 mb-2.5 flex items-center justify-between cursor-pointer transition shadow-sm shrink-0">
-            <div class="flex items-center gap-2">
-                <span class="bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-[10px] uppercase px-2 py-0.5 rounded-full border border-amber-300 shadow-sm flex items-center gap-1">
-                    <i class="fas fa-crown text-[9px]"></i> VIP
-                </span>
-                <span class="text-xs font-bold text-slate-200">VIP Supporter</span>
-            </div>
-            <span class="text-[11px] font-bold text-amber-400 flex items-center gap-1">
-                Lounge <i class="fas fa-chevron-right text-[9px]"></i>
-            </span>
-        </div>
+    const vipPillHtml = isVip ? `
+        <button type="button" data-action="renderVipLoungeModal" title="Open VIP Lounge" class="absolute top-2 sm:top-2.5 right-3 z-10 inline-flex items-center gap-1 bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-[10px] uppercase px-2 py-0.5 rounded-full border border-amber-300 shadow-sm hover:brightness-105 transition shrink-0">
+            <i class="fas fa-crown text-[9px]"></i> VIP Supporter
+        </button>
     ` : '';
 
     //Define the Final HTML String
@@ -653,11 +645,11 @@ export function renderLifeDashboard(maybeGameState) {
 
     const dashboardHTML = `
         <div class="flex flex-col h-full max-w-lg mx-auto">
-            ${vipBannerHtml}
             ${snapshotStripHtml}
             ${medicalBannerHtml}
-            <div id="life-history-card" class="flex-1 min-h-0 flex flex-col overflow-hidden ${!isBottomNav ? 'mb-2' : ''} bg-slate-800/50 rounded-xl border border-slate-700/50">
-                <h3 id="life-history-header" class="font-bold text-slate-300 px-4 py-2.5 sm:py-3 border-b border-slate-700/50 shrink-0">Life History</h3>
+            <div id="life-history-card" class="relative flex-1 min-h-0 flex flex-col overflow-hidden ${!isBottomNav ? 'mb-2' : ''} bg-slate-800/50 rounded-xl border border-slate-700/50">
+                <h3 id="life-history-header" class="font-bold text-slate-300 px-4 py-2.5 sm:py-3 border-b border-slate-700/50 shrink-0 ${isVip ? 'pr-32' : ''}">Life History</h3>
+                ${vipPillHtml}
                 <div id="life-history-scroll" class="flex-1 overflow-y-auto p-4">
                     <div class="space-y-2">
                         ${logHtml.length > 0 ? logHtml : '<div class="text-slate-600 text-sm italic">Life has just begun...</div>'}

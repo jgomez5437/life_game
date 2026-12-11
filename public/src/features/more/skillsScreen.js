@@ -138,10 +138,10 @@ function renderSkillSummaryCard(user, skill, livingParents) {
 
     return `
         <button type="button" data-action="openSkillDetail" data-args="&apos;${skill.key}&apos;"
-            class="skill-summary-card w-full text-left bg-slate-800/90 hover:bg-slate-800 border ${isCertified ? 'border-indigo-500/60' : 'border-slate-700/80 hover:border-slate-600'} rounded-2xl p-4 transition-all group flex flex-col justify-between gap-3 shadow-sm">
+            class="skill-summary-card w-full text-left bg-slate-800/90 hover:bg-slate-800 border ${isCertified ? 'border-indigo-500/60' : 'border-slate-700/80 hover:border-slate-600'} rounded-2xl p-3 transition-all group flex flex-col justify-between gap-2.5 shadow-sm">
             <div class="flex items-start justify-between gap-2.5">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
-                    <div class="w-11 h-11 rounded-xl ${palette.bg} ${palette.text} border ${palette.border} flex items-center justify-center text-base shrink-0 group-hover:scale-105 transition-transform">
+                    <div class="w-10 h-10 rounded-xl ${palette.bg} ${palette.text} border ${palette.border} flex items-center justify-center text-base shrink-0 group-hover:scale-105 transition-transform">
                         <i class="fas ${skill.icon}"></i>
                     </div>
                     <div class="min-w-0 flex-1">
@@ -152,7 +152,7 @@ function renderSkillSummaryCard(user, skill, livingParents) {
                 ${statusPillHtml}
             </div>
 
-            <div class="space-y-2">
+            <div class="space-y-1.5">
                 <div class="flex items-center gap-2.5">
                     <div class="flex-1 h-1.5 bg-slate-900 rounded-full overflow-hidden border border-slate-700/50">
                         <div class="h-full ${palette.bar} rounded-full transition-all duration-300" style="width: ${xp}%"></div>
@@ -199,7 +199,7 @@ function renderSkillsHubView(user, feedbackMsg, feedbackType) {
 
     const tabs = [
         { id: 'all',         label: `All (${SKILL_TRACKS.length})`,        icon: 'fa-border-all' },
-        { id: 'in_progress', label: `In Progress (${inProgressSkills.length})`, icon: 'fa-chart-line' },
+        { id: 'in_progress', label: `Active (${inProgressSkills.length})`, icon: 'fa-chart-line' },
         { id: 'general',     label: `Career (${generalSkills.length})`,    icon: 'fa-briefcase' },
         { id: 'instruments', label: `Music (${instrumentSkills.length})`,  icon: 'fa-guitar' },
         { id: 'sports',      label: `Sports (${sportsSkills.length})`,     icon: 'fa-running' }
@@ -210,7 +210,7 @@ function renderSkillsHubView(user, feedbackMsg, feedbackType) {
     ).join('');
 
     const cardsHtml = filteredSkills.length > 0
-        ? `<div class="grid grid-cols-1 md:grid-cols-2 gap-3 pb-6">${filteredSkills.map(s => renderSkillSummaryCard(user, s, livingParents)).join('')}</div>`
+        ? `<div class="grid grid-cols-1 gap-2.5 pb-6">${filteredSkills.map(s => renderSkillSummaryCard(user, s, livingParents)).join('')}</div>`
         : `
             <div class="bg-slate-800/80 border border-slate-700/80 rounded-2xl p-8 text-center my-2">
                 <div class="w-12 h-12 rounded-2xl bg-slate-900 border border-slate-700 flex items-center justify-center text-slate-400 text-xl mx-auto mb-3">
@@ -228,7 +228,7 @@ function renderSkillsHubView(user, feedbackMsg, feedbackType) {
         `;
 
     return `
-        <div class="fade-in flex flex-col h-full max-w-lg mx-auto text-left">
+        <div class="fade-in max-w-lg mx-auto text-left pb-6">
             <!-- Top Navigation -->
             <div class="mb-3 flex items-center justify-between gap-2">
                 <button type="button" data-action="renderMoreDashboard"
@@ -241,20 +241,15 @@ function renderSkillsHubView(user, feedbackMsg, feedbackType) {
             </div>
 
             <!-- Hero & Annual Quotas Card -->
-            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-4 sm:p-5 mb-4 shadow-sm">
-                <div class="flex items-start justify-between gap-3">
-                    <div>
-                        <h2 class="text-xl sm:text-2xl font-extrabold text-white tracking-tight">Skills &amp; Workshops</h2>
-                        <p class="text-xs text-slate-400 mt-1 leading-relaxed">
-                            Build mastery through annual practice, private lessons, and certified workshops.
-                        </p>
-                    </div>
-                    <div class="w-10 h-10 rounded-xl bg-indigo-950/60 text-indigo-400 border border-indigo-800/60 flex items-center justify-center text-lg shrink-0">
+            <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-3.5 mb-3 shadow-sm">
+                <div class="flex items-center justify-between gap-3">
+                    <h2 class="text-xl font-extrabold text-white tracking-tight">Skills &amp; Workshops</h2>
+                    <div class="w-9 h-9 rounded-xl bg-indigo-950/60 text-indigo-400 border border-indigo-800/60 flex items-center justify-center text-base shrink-0">
                         <i class="fas fa-book-open"></i>
                     </div>
                 </div>
 
-                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-3.5 pt-3.5 border-t border-slate-700/60">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 mt-3 pt-3 border-t border-slate-700/60">
                     <div class="skills-quota-pill bg-slate-900/70 border border-slate-700/60 rounded-xl px-3 py-2 flex items-center justify-between gap-2">
                         <div class="min-w-0">
                             <div class="text-[10px] uppercase tracking-wider text-slate-400 font-bold">Career &amp; Sports</div>
@@ -277,7 +272,7 @@ function renderSkillsHubView(user, feedbackMsg, feedbackType) {
             ${renderFeedbackBanner(feedbackMsg, feedbackType)}
 
             <!-- Category Tabs -->
-            <div id="skills-tab-nav" class="flex gap-1.5 overflow-x-auto pb-2 mb-3 scrollbar-none touch-pan-x overscroll-contain select-none shrink-0">
+            <div id="skills-tab-nav" class="flex gap-1.5 overflow-x-auto pb-2 mb-3 scrollbar-none touch-pan-x overscroll-contain select-none">
                 ${tabs.map(t => {
                     const isActive = _activeCategory === t.id;
                     return `
@@ -294,7 +289,7 @@ function renderSkillsHubView(user, feedbackMsg, feedbackType) {
             </div>
 
             <!-- Skills Grid -->
-            <div class="flex-1 overflow-y-auto pr-0.5">
+            <div>
                 ${cardsHtml}
             </div>
         </div>
@@ -524,7 +519,7 @@ function renderSkillDetailView(user, skill, feedbackMsg, feedbackType) {
     }).join('');
 
     return `
-        <div class="fade-in flex flex-col h-full max-w-lg mx-auto text-left">
+        <div class="fade-in max-w-lg mx-auto text-left pb-6">
             <!-- Top Navigation -->
             <div class="mb-3 flex items-center justify-between gap-2">
                 <button type="button" data-action="backToSkillsHub"
@@ -536,18 +531,18 @@ function renderSkillDetailView(user, skill, feedbackMsg, feedbackType) {
                 </span>
             </div>
 
-            <div class="flex-1 overflow-y-auto pr-0.5 space-y-4 pb-6">
+            <div class="space-y-3.5">
                 ${renderFeedbackBanner(feedbackMsg, feedbackType)}
 
                 <!-- Skill Overview Hero Card -->
-                <div class="bg-slate-800/90 border ${isCertified ? 'border-indigo-500/60' : 'border-slate-700/80'} rounded-2xl p-4 sm:p-5 space-y-4 shadow-sm">
+                <div class="bg-slate-800/90 border ${isCertified ? 'border-indigo-500/60' : 'border-slate-700/80'} rounded-2xl p-3.5 space-y-3 shadow-sm">
                     <div class="flex items-start justify-between gap-3">
-                        <div class="flex items-center gap-3.5 min-w-0">
-                            <div class="w-12 h-12 rounded-2xl ${palette.bg} ${palette.text} border ${palette.border} flex items-center justify-center text-xl shrink-0">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-11 h-11 rounded-xl ${palette.bg} ${palette.text} border ${palette.border} flex items-center justify-center text-lg shrink-0">
                                 <i class="fas ${skill.icon}"></i>
                             </div>
                             <div class="min-w-0">
-                                <h2 class="text-lg sm:text-xl font-extrabold text-white leading-tight">${Utils.escapeHtml(skill.name)}</h2>
+                                <h2 class="text-lg font-extrabold text-white leading-tight">${Utils.escapeHtml(skill.name)}</h2>
                                 <div class="flex items-center gap-2 flex-wrap mt-1">
                                     <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full border ${rank.cls}">${rank.label}</span>
                                     ${isInstrument && st.parentApproved && isUnder18 ? `<span class="text-[10px] font-bold px-2 py-0.5 rounded-full bg-emerald-950/60 text-emerald-300 border border-emerald-700/60"><i class="fas fa-check mr-1"></i>Parent Approved</span>` : ''}
@@ -558,7 +553,7 @@ function renderSkillDetailView(user, skill, feedbackMsg, feedbackType) {
                     </div>
 
                     <div>
-                        <div class="flex items-center justify-between text-xs mb-1.5">
+                        <div class="flex items-center justify-between text-xs mb-1">
                             <span class="font-semibold text-slate-400">Mastery Progress</span>
                             <span class="font-bold font-mono ${xp >= 80 ? 'text-emerald-400' : 'text-white'}">${xp} / 100 XP</span>
                         </div>
@@ -577,7 +572,7 @@ function renderSkillDetailView(user, skill, feedbackMsg, feedbackType) {
                 </div>
 
                 <!-- Training & Practice Card -->
-                <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+                <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-3.5 space-y-3 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
                         <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                             <i class="fas fa-dumbbell text-emerald-400"></i> Training &amp; Practice
@@ -588,7 +583,7 @@ function renderSkillDetailView(user, skill, feedbackMsg, feedbackType) {
                 </div>
 
                 <!-- Workshop / Conservatory Ladder Card -->
-                <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-4 sm:p-5 space-y-3 shadow-sm">
+                <div class="bg-slate-800/90 border border-slate-700/80 rounded-2xl p-3.5 space-y-3 shadow-sm">
                     <div class="flex items-center justify-between gap-2">
                         <h3 class="text-xs font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
                             <i class="fas fa-graduation-cap text-indigo-400"></i> ${isInstrument ? 'Conservatory Recitals &amp; Jury' : 'Workshops &amp; Certification'}

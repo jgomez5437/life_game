@@ -233,9 +233,9 @@ export const renderLuxeMatchModal = () => {
                 <!-- Preference selector -->
                 <div class="mt-3 inline-flex bg-slate-800 p-1 rounded-xl border border-slate-700 text-xs items-center gap-1">
                     <span class="text-slate-400 font-medium px-2">Interested In:</span>
-                    <button data-action="setAttractionPreference" data-args="&apos;women&apos;" class="px-2.5 py-1 rounded-lg font-bold transition ${currentPref === 'women' ? 'bg-pink-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Women</button>
-                    <button data-action="setAttractionPreference" data-args="&apos;men&apos;" class="px-2.5 py-1 rounded-lg font-bold transition ${currentPref === 'men' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Men</button>
-                    <button data-action="setAttractionPreference" data-args="&apos;everyone&apos;" class="px-2.5 py-1 rounded-lg font-bold transition ${currentPref === 'everyone' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Everyone</button>
+                    <button data-action="setAttractionPreference" data-args="&apos;women&apos;, &apos;luxe&apos;" class="px-2.5 py-1 rounded-lg font-bold transition ${currentPref === 'women' ? 'bg-pink-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Women</button>
+                    <button data-action="setAttractionPreference" data-args="&apos;men&apos;, &apos;luxe&apos;" class="px-2.5 py-1 rounded-lg font-bold transition ${currentPref === 'men' ? 'bg-blue-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Men</button>
+                    <button data-action="setAttractionPreference" data-args="&apos;everyone&apos;, &apos;luxe&apos;" class="px-2.5 py-1 rounded-lg font-bold transition ${currentPref === 'everyone' ? 'bg-purple-600 text-white shadow' : 'text-slate-400 hover:text-white'}">Everyone</button>
                 </div>
             </div>
 
@@ -257,14 +257,19 @@ export const renderLuxeMatchModal = () => {
                 </div>
 
                 <!-- Pricing & Action -->
-                <div class="luxe-fee-card bg-slate-900/80 p-4 rounded-xl border border-amber-500/30 text-center mt-2">
-                    <div class="text-xs text-slate-400 font-bold uppercase tracking-wider mb-1">Concierge Match Fee</div>
-                    <div class="text-2xl font-bold text-amber-400">${Utils.formatMoney(100000)}</div>
-                    ${!canAfford ? '<div class="text-xs text-red-400 font-bold mt-1">Insufficient Funds (You need $100,000)</div>' : ''}
+                <div class="luxe-fee-card bg-slate-900/80 p-3.5 rounded-xl border border-amber-500/30 flex items-center justify-between gap-3 mt-2">
+                    <div class="text-left">
+                        <div class="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Concierge Match Fee</div>
+                        <div class="text-xs text-slate-400 mt-0.5">Guaranteed match (${selectedLuxeAgePreset})</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-xl font-bold text-amber-400">${Utils.formatMoney(100000)}</div>
+                        ${!canAfford ? '<div class="text-[11px] text-red-400 font-bold">Insufficient Funds</div>' : ''}
+                    </div>
                 </div>
 
                 <button data-action="confirmLuxeMatch" ${!canAfford ? 'disabled' : ''} class="luxe-action-btn w-full btn-primary bg-gradient-to-r from-amber-500 to-yellow-400 text-slate-950 font-black py-3.5 px-4 rounded-xl text-sm flex items-center justify-center gap-2 shadow-lg transition ${btnDisabled}">
-                    <i class="fas fa-crown text-base"></i> Find Luxury Match (-${Utils.formatMoney(100000)})
+                    <i class="fas fa-crown text-base"></i> Find Luxury Match
                 </button>
             </div>
         </div>
@@ -314,9 +319,13 @@ export const confirmLuxeMatch = () => {
     renderRelationships();
 };
 
-export const setAttractionPreference = (pref) => {
+export const setAttractionPreference = (pref, context = 'hub') => {
     const user = state.gameState.user;
     user.attractionPreference = pref;
+    if (context === 'luxe') {
+        renderLuxeMatchModal();
+        return;
+    }
     openMeetPeopleModal();
 };
 

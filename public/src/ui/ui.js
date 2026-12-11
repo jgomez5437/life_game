@@ -320,31 +320,36 @@ export const UI = {
         let defaultLabel = '';
         let defaultEmoji = '';
 
+        const useDesktopTarget = typeof document !== 'undefined'
+            && document.body
+            && document.body.classList.contains(DESKTOP_BODY_CLASS)
+            && _isDesktopViewport();
+
         if (typeof target === 'string') {
             switch (target.toLowerCase()) {
                 case 'health':
-                    container = _elements.healthContainer;
+                    container = (useDesktopTarget && document.getElementById('desktop-stat-health')) || _elements.healthContainer;
                     defaultLabel = 'Health';
                     defaultEmoji = '❤️';
                     break;
                 case 'happiness':
-                    container = _elements.happinessContainer;
+                    container = (useDesktopTarget && document.getElementById('desktop-stat-happiness')) || _elements.happinessContainer;
                     defaultLabel = 'Happiness';
                     defaultEmoji = '😊';
                     break;
                 case 'smarts':
-                    container = _elements.smartsContainer;
+                    container = (useDesktopTarget && document.getElementById('desktop-stat-smarts')) || _elements.smartsContainer;
                     defaultLabel = 'Smarts';
                     defaultEmoji = '🧠';
                     break;
                 case 'looks':
-                    container = _elements.looksContainer;
+                    container = (useDesktopTarget && document.getElementById('desktop-stat-looks')) || _elements.looksContainer;
                     defaultLabel = 'Looks';
                     defaultEmoji = '✨';
                     break;
                 case 'money':
                 case 'bank':
-                    container = _elements.bankWrapper || _elements.bank;
+                    container = (useDesktopTarget && document.getElementById('desktop-profile-bank-wrap')) || _elements.bankWrapper || _elements.bank;
                     defaultLabel = '';
                     defaultEmoji = '💵';
                     isMoney = true;
@@ -546,6 +551,10 @@ export const UI = {
             } else {
                 _elements.bank.classList.add('text-green-400');
             }
+        }
+        if (stats.money !== undefined) {
+            const casinoBankroll = document.getElementById('casino-hub-bankroll');
+            if (casinoBankroll) casinoBankroll.textContent = Utils.formatMoney(stats.money);
         }
 
         if (_elements.bankSublabel) {
@@ -969,19 +978,28 @@ export const UI = {
      * Used for transitions within the same flow (e.g., spin animation -> result).
      * @param {string} title
      * @param {string} htmlContent
+     * @param {Object} [extraOptions={}]
      */
-    replaceModalContent: (title, htmlContent) => {
+    replaceModalContent: (title, htmlContent, extraOptions = {}) => {
+        let resolvedShowCloseBtn = extraOptions?.showCloseBtn;
         if (_currentModalConfig) {
             if (_currentModalConfig.type === 'custom' && _currentModalConfig.options) {
                 _currentModalConfig.options.title = title;
                 _currentModalConfig.options.content = htmlContent;
                 _currentModalConfig.options.confirmText = null;
                 _currentModalConfig.options.cancelText = null;
+                if (resolvedShowCloseBtn !== undefined) {
+                    _currentModalConfig.options.showCloseBtn = resolvedShowCloseBtn;
+                } else {
+                    resolvedShowCloseBtn = _currentModalConfig.options.showCloseBtn;
+                }
             } else {
                 _currentModalConfig.title = title;
                 _currentModalConfig.message = htmlContent;
             }
         }
+        if (resolvedShowCloseBtn === undefined) resolvedShowCloseBtn = true;
+
         if (_elements.modalTitle) {
             _elements.modalTitle.innerText = title;
             _elements.modalTitle.textContent = title;
@@ -1000,10 +1018,16 @@ export const UI = {
             _elements.modalActions.classList.add('hidden');
         }
         if (_elements.modalCloseBtn) {
-            _elements.modalCloseBtn.classList.remove('hidden');
-            _elements.modalCloseBtn.onclick = () => {
-                UI.hideModal();
-            };
+            if (resolvedShowCloseBtn) {
+                _elements.modalCloseBtn.classList.remove('hidden');
+                _elements.modalCloseBtn.onclick = () => {
+                    const closeCb = _currentModalConfig?.options?.onClose;
+                    UI.hideModal();
+                    if (closeCb) closeCb();
+                };
+            } else {
+                _elements.modalCloseBtn.classList.add('hidden');
+            }
         }
     },
 

@@ -247,25 +247,25 @@ describe('Modal Header Exit Button & Interactive Navigation Suite', () => {
         renderGraveyardModal();
         expect(titleEl.textContent).toBe("Family Graveyard & Lineage");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Close Graveyard');
+        expect(contentEl.innerHTML).not.toContain('Close Graveyard');
 
         // 2. Achievements Modal
         openAchievementsModal();
         expect(titleEl.textContent).toBe("Achievements & Trophies");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Close Achievements');
+        expect(contentEl.innerHTML).not.toContain('Close Achievements');
 
         // 3. VIP Lounge Modal
         renderVipLoungeModal();
         expect(titleEl.textContent).toBe("VIP Lounge");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Close VIP Lounge');
+        expect(contentEl.innerHTML).not.toContain('Close VIP Lounge');
 
         // 4. Instant Diploma Hub Modal
         renderInstantDiplomaHub();
         expect(titleEl.textContent).toBe("Instant Diploma Hub");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Close Hub');
+        expect(contentEl.innerHTML).not.toContain('Close Hub');
 
         // 5. Save Slot Manager Modal
         renderSaveSlotManagerModal();
@@ -283,25 +283,25 @@ describe('Modal Header Exit Button & Interactive Navigation Suite', () => {
         renderGodModeModal();
         expect(titleEl.textContent).toBe("God Mode Stat Editor");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Close');
+        expect(contentEl.innerHTML).toContain('Save Changes');
 
         // 8. God Mode Control Center Modal
         openGodModeHubModal();
         expect(titleEl.textContent).toBe("God Mode Control Center");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Close Hub');
+        expect(contentEl.innerHTML).not.toContain('Close Hub');
 
         // 9. Diet Selection Modal
         openDietSelectionModal();
         expect(titleEl.textContent).toBe("Choose Diet Plan");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Cancel / Keep Current Diet');
+        expect(contentEl.innerHTML).not.toContain('Cancel / Keep Current Diet');
 
         // 10. Travel Modal
         openTravelModal();
         expect(titleEl.textContent).toBe("Travel & Vacations");
         expect(closeBtn.classList.contains('hidden')).toBe(false);
-        expect(contentEl.innerHTML).toContain('Cancel Vacation');
+        expect(contentEl.innerHTML).not.toContain('Cancel Vacation');
 
         // 11. Proposal Ring Selection Modal
         openRingSelectionModal('npc_1');

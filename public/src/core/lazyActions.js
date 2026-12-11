@@ -10,6 +10,7 @@ export const sellBusiness = lazy('businessDashboard', 'sellBusiness');
 export const purchaseUpgrade = lazy('businessDashboard', 'purchaseUpgrade');
 export const setBusinessTab = lazy('businessDashboard', 'setBusinessTab');
 export const selectSupplierDashboard = lazy('businessDashboard', 'selectSupplierDashboard');
+export const openHQUpgradeModal = lazy('businessDashboard', 'openHQUpgradeModal');
 export const upgradeHQTier = lazy('businessDashboard', 'upgradeHQTier');
 export const upgradeMarketingChannel = lazy('businessDashboard', 'upgradeMarketingChannel');
 export const adjustRoleCount = lazy('businessDashboard', 'adjustRoleCount');
@@ -24,6 +25,8 @@ export const initBusiness = lazy('createBusiness', 'initBusiness');
 
 // Career & Jobs
 export const renderCareerMarket = lazy('careerJobs', 'renderCareerMarket');
+export const setCareerMarketFilter = lazy('careerJobs', 'setCareerMarketFilter');
+export const openLockedCareerModal = lazy('careerJobs', 'openLockedCareerModal');
 export const applyForJob = lazy('careerJobs', 'applyForJob');
 export const applyForCareerTrack = lazy('careerJobs', 'applyForCareerTrack');
 export const joinSpecialCareer = lazy('careerJobs', 'joinSpecialCareer');
@@ -89,11 +92,14 @@ export const showFullEulogy = lazy('mainScreen', 'showFullEulogy');
 // Player Overview
 export const openPlayerOverviewModal = lazy('playerOverview', 'openPlayerOverviewModal');
 export const openCashflowModal = lazy('playerOverview', 'openCashflowModal');
+export const switchCashflowTab = lazy('playerOverview', 'switchCashflowTab');
 
 // Assets
 export const renderAssets = lazy('assets', 'renderAssets');
+export const setAssetFilter = lazy('assets', 'setAssetFilter');
 export const renderVehicleManager = lazy('assets', 'renderVehicleManager');
 export const repairVehicle = lazy('assets', 'repairVehicle');
+export const confirmSellVehicle = lazy('assets', 'confirmSellVehicle');
 export const sellVehicle = lazy('assets', 'sellVehicle');
 export const renderPropertyManager = lazy('assets', 'renderPropertyManager');
 export const payOffMortgage = lazy('assets', 'payOffMortgage');
@@ -102,11 +108,13 @@ export const submitPropertyListing = lazy('assets', 'submitPropertyListing');
 export const acceptBuyerOffer = lazy('assets', 'acceptBuyerOffer');
 export const rejectBuyerOffer = lazy('assets', 'rejectBuyerOffer');
 export const doPropertyMaintenance = lazy('assets', 'doPropertyMaintenance');
+export const openPropertyRenovationModal = lazy('assets', 'openPropertyRenovationModal');
 export const doPropertyRenovation = lazy('assets', 'doPropertyRenovation');
 export const openBulkPropertyMaintenanceModal = lazy('assets', 'openBulkPropertyMaintenanceModal');
 export const confirmBulkPropertyMaintenance = lazy('assets', 'confirmBulkPropertyMaintenance');
 export const openTenantScreening = lazy('assets', 'openTenantScreening');
 export const acceptTenantLease = lazy('assets', 'acceptTenantLease');
+export const confirmEvictTenant = lazy('assets', 'confirmEvictTenant');
 export const evictTenantAction = lazy('assets', 'evictTenantAction');
 export const demandTenantRentPayment = lazy('assets', 'demandTenantRentPayment');
 export const forgiveTenantRent = lazy('assets', 'forgiveTenantRent');
@@ -127,6 +135,7 @@ export const dismissManagerReportAction = lazy('assets', 'dismissManagerReportAc
 export const renderJewelryManager = lazy('assets', 'renderJewelryManager');
 export const toggleWearJewelry = lazy('assets', 'toggleWearJewelry');
 export const toggleInsureJewelry = lazy('assets', 'toggleInsureJewelry');
+export const confirmSellJewelry = lazy('assets', 'confirmSellJewelry');
 export const sellJewelry = lazy('assets', 'sellJewelry');
 export const openGiftJewelryModal = lazy('assets', 'openGiftJewelryModal');
 export const confirmGiftJewelry = lazy('assets', 'confirmGiftJewelry');
@@ -146,9 +155,11 @@ export const buyVehicleLoan = lazy('goShopping', 'buyVehicleLoan');
 export const openTradeInModal = lazy('goShopping', 'openTradeInModal');
 export const executeTradeInPurchase = lazy('goShopping', 'executeTradeInPurchase');
 export const renderRealEstateDealer = lazy('goShopping', 'renderRealEstateDealer');
+export const openRealEstateDetailsModal = lazy('goShopping', 'openRealEstateDetailsModal');
 export const buyPropertyCash = lazy('goShopping', 'buyPropertyCash');
 export const buyPropertyMortgage = lazy('goShopping', 'buyPropertyMortgage');
 export const renderJewelryDealer = lazy('goShopping', 'renderJewelryDealer');
+export const openJewelryDetailsModal = lazy('goShopping', 'openJewelryDetailsModal');
 export const buyJewelry = lazy('goShopping', 'buyJewelry');
 
 // Investments
@@ -168,8 +179,10 @@ export const setInvestmentInputPreset = lazy('investments', 'setInvestmentInputP
 
 // Relationships
 export const renderRelationships = lazy('relationships', 'renderRelationships');
+export const setRelationshipFilter = lazy('relationships', 'setRelationshipFilter');
 export const renderPersonInteraction = lazy('relationships', 'renderPersonInteraction');
 export const openRelationshipConfirm = lazy('relationships', 'openRelationshipConfirm');
+export const performRelationshipAction = lazy('relationships', 'performRelationshipAction');
 export const spendTimeWithAll = lazy('relationships', 'spendTimeWithAll');
 export const goOutMeetSomeone = lazy('relationships', 'goOutMeetSomeone');
 export const openMeetPeopleModal = lazy('relationships', 'openMeetPeopleModal');
@@ -261,10 +274,13 @@ export const showCourtArraignmentModal = lazy('crime', 'showCourtArraignmentModa
 export const selectLegalCounsel = lazy('crime', 'selectLegalCounsel');
 export const finishCourtSentencing = lazy('crime', 'finishCourtSentencing');
 export const returnFromCrimeOrArrest = lazy('crime', 'returnFromCrimeOrArrest');
+export const setCrimeCategoryFilter = lazy('crime', 'setCrimeCategoryFilter');
 
 
 // Casino
 export const renderCasinoHub = lazy('casino', 'renderCasinoHub');
+export const setCasinoHubTab = lazy('casino', 'setCasinoHubTab');
+export const setCasinoInputPreset = lazy('casino', 'setCasinoInputPreset');
 export const openBlackjackBetting = lazy('casino', 'openBlackjackBetting');
 export const startBlackjackGame = lazy('casino', 'startBlackjackGame');
 export const blackjackHit = lazy('casino', 'blackjackHit');
@@ -312,6 +328,7 @@ export const renderGodModeModal = lazy('store', 'renderGodModeModal');
 export const maxGodModeStats = lazy('store', 'maxGodModeStats');
 export const applyGodModeStats = lazy('store', 'applyGodModeStats');
 export const openGodModeHubModal = lazy('store', 'openGodModeHubModal');
+export const openSocialAvatarPicker = lazy('store', 'openSocialAvatarPicker');
 
 export const renderGodModeAvatarModal = lazy('godModeAvatar', 'renderGodModeAvatarModal');
 export const updateGodModeAvatarTrait = lazy('godModeAvatar', 'updateGodModeAvatarTrait');

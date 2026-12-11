@@ -59,7 +59,7 @@ describe('Settings Screen & Sign Out Functionality', () => {
         state.auth0Client = null;
     });
 
-    test('openSettingsModal displays Guest Local Mode, Login button, Achievements card, version 1.7.2, and no bottom close button', () => {
+    test('openSettingsModal displays Guest Local Mode, Login button, Save Slots, version 1.7.2, without duplicate Achievements/Time Machine cards or bottom close button', () => {
         state.userAuthId = null;
         state.userEmail = null;
         
@@ -70,8 +70,9 @@ describe('Settings Screen & Sign Out Functionality', () => {
         expect(content.innerHTML).toContain('Guest Local Mode');
         expect(content.innerHTML).toContain('data-action="login"');
         expect(content.innerHTML).toContain('Log In &amp; Save to Cloud');
-        expect(content.innerHTML).toContain('Achievements');
-        expect(content.innerHTML).toContain('data-action="openAchievementsModal"');
+        expect(content.innerHTML).toContain('data-action="openSaveSlotManager"');
+        expect(content.innerHTML).not.toContain('data-action="openAchievementsModal"');
+        expect(content.innerHTML).not.toContain('data-action="openTimeMachineModal"');
         expect(content.innerHTML).toContain('Bottom Navigation Bar');
         expect(content.innerHTML).toContain('data-action="toggleSettingBottomNav"');
         expect(content.innerHTML).toContain('Version 1.7.2');
@@ -383,6 +384,35 @@ describe('Settings Screen & Sign Out Functionality', () => {
         } finally {
             global.fetch = originalFetch;
         }
+    });
+
+    test('toggling compact, theme, or bottom nav does not hijack non-dashboard screen or show nav in prison', () => {
+        const rightPanel = document.createElement('div');
+        rightPanel.id = 'desktop-right-panel';
+        rightPanel.innerHTML = '<button data-action="ageUp">Age +</button>';
+        document.body.appendChild(rightPanel);
+
+        const bottomNav = document.createElement('nav');
+        bottomNav.id = 'bottom-nav';
+        bottomNav.className = 'hidden';
+        document.body.appendChild(bottomNav);
+
+        const gameContainer = document.getElementById('game-container');
+        gameContainer.innerHTML = '<div id="more-options-screen">More Screen Content</div>';
+
+        openSettingsModal();
+        toggleSettingCompact();
+        expect(document.getElementById('more-options-screen')).not.toBeNull();
+
+        toggleSettingTheme();
+        expect(document.getElementById('more-options-screen')).not.toBeNull();
+
+        state.gameState.user.inPrison = true;
+        toggleSettingBottomNav();
+        expect(bottomNav.classList.contains('hidden')).toBe(true);
+        toggleSettingBottomNav();
+        expect(bottomNav.classList.contains('hidden')).toBe(true);
+        expect(document.getElementById('more-options-screen')).not.toBeNull();
     });
 });
 

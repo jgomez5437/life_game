@@ -201,10 +201,10 @@ describe('Light Mode Theme & UI Contrast Verification', () => {
                 expect(btn.classList.contains('text-white')).toBe(true);
             });
             expect(container.innerHTML).toContain('Book Trip');
-            expect(container.innerHTML).toContain('Casino Floor');
+            expect(container.innerHTML).toContain('Entertainment &amp; Wagering');
             expect(container.innerHTML).toContain('Time Machine');
             expect(container.innerHTML).toContain('God Mode');
-            expect(container.innerHTML).toContain('Open Store');
+            expect(container.innerHTML).toContain('Store');
             expect(container.innerHTML).not.toContain('text-slate-950 font-extrabold shadow');
         });
 

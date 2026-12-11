@@ -687,17 +687,23 @@ body.light-mode .bg-blue-900\/50,
 body.light-mode .bg-blue-900\/60,
 body.light-mode .bg-blue-900\/80,
 body.light-mode .bg-blue-950\/40,
-body.light-mode .bg-blue-950\/60 {
+body.light-mode .bg-blue-950\/60,
+body.light-mode .bg-blue-950\/80 {
     background-color: #eff6ff !important; /* Blue 50 */
     border-color: #bfdbfe !important; /* Blue 200 */
 }
 
 /* Emerald / Green Wells */
 body.light-mode .bg-emerald-950,
+body.light-mode .bg-emerald-950\/15,
 body.light-mode .bg-emerald-950\/30,
 body.light-mode .bg-emerald-950\/40,
+body.light-mode .bg-emerald-950\/50,
 body.light-mode .bg-emerald-950\/60,
+body.light-mode .bg-emerald-950\/70,
 body.light-mode .bg-emerald-950\/80,
+body.light-mode .bg-emerald-900\/40,
+body.light-mode .bg-emerald-900\/50,
 body.light-mode .bg-emerald-900\/60,
 body.light-mode .bg-green-900\/30,
 body.light-mode .bg-green-900\/50,
@@ -716,9 +722,11 @@ body.light-mode .bg-amber-950\/60,
 body.light-mode .bg-amber-950\/80,
 body.light-mode .bg-amber-900\/30,
 body.light-mode .bg-amber-900\/40,
+body.light-mode .bg-amber-900\/50,
 body.light-mode .bg-amber-900\/60,
 body.light-mode .bg-amber-800\/50,
 body.light-mode .bg-amber-800\/80,
+body.light-mode .bg-orange-900\/50,
 body.light-mode .bg-yellow-900\/30,
 body.light-mode .bg-yellow-900\/40 {
     background-color: #fffbeb !important; /* Amber 50 */
@@ -746,6 +754,12 @@ body.light-mode .bg-red-800\/50,
 body.light-mode .bg-red-800\/60,
 body.light-mode .bg-red-800\/70,
 body.light-mode .bg-red-800\/80,
+body.light-mode .bg-rose-950,
+body.light-mode .bg-rose-950\/40,
+body.light-mode .bg-rose-950\/50,
+body.light-mode .bg-rose-950\/60,
+body.light-mode .bg-rose-950\/70,
+body.light-mode .bg-rose-950\/80,
 body.light-mode .bg-rose-900\/80 {
     background-color: #fef2f2 !important; /* Red 50 */
     border-color: #fecaca !important; /* Red 200 */
@@ -754,6 +768,7 @@ body.light-mode .bg-rose-900\/80 {
 /* Purple Wells */
 body.light-mode .bg-purple-950,
 body.light-mode .bg-purple-950\/40,
+body.light-mode .bg-purple-950\/50,
 body.light-mode .bg-purple-950\/60,
 body.light-mode .bg-purple-900\/30,
 body.light-mode .bg-purple-900\/40,
@@ -767,15 +782,19 @@ body.light-mode .bg-purple-800\/80 {
 
 /* Indigo Wells */
 body.light-mode .bg-indigo-950,
+body.light-mode .bg-indigo-950\/25,
 body.light-mode .bg-indigo-950\/40,
+body.light-mode .bg-indigo-950\/50,
 body.light-mode .bg-indigo-950\/60,
 body.light-mode .bg-indigo-950\/70,
 body.light-mode .bg-indigo-950\/80,
 body.light-mode .bg-indigo-900,
 body.light-mode .bg-indigo-900\/30,
+body.light-mode .bg-indigo-900\/35,
 body.light-mode .bg-indigo-900\/40,
 body.light-mode .bg-indigo-900\/50,
-body.light-mode .bg-indigo-900\/60 {
+body.light-mode .bg-indigo-900\/60,
+body.light-mode .bg-indigo-900\/70 {
     background-color: #eef2ff !important; /* Indigo 50 */
     border-color: #c7d2fe !important; /* Indigo 200 */
 }
@@ -783,6 +802,7 @@ body.light-mode .bg-indigo-900\/60 {
 /* Cyan / Teal Wells */
 body.light-mode .bg-cyan-950,
 body.light-mode .bg-cyan-950\/40,
+body.light-mode .bg-cyan-950\/50,
 body.light-mode .bg-cyan-950\/60,
 body.light-mode .bg-cyan-900\/40,
 body.light-mode .bg-cyan-900\/60,
@@ -980,6 +1000,7 @@ body.light-mode .toggle-switch.bg-slate-700\/80 {
    Border Overrides
    -------------------------------------------------------------------------- */
 body.light-mode .border-slate-800,
+body.light-mode .border-slate-800\/80,
 body.light-mode .border-slate-800\/60,
 body.light-mode .border-slate-700,
 body.light-mode .border-slate-700\/80,
@@ -1239,6 +1260,8 @@ body.light-mode .text-red-600 {
 }
 
 body.light-mode .text-rose-100,
+body.light-mode .text-rose-200,
+body.light-mode .text-rose-300,
 body.light-mode .text-rose-400 {
     color: #be123c !important; /* Rose 700 */
 }
@@ -1804,6 +1827,21 @@ body:not(.light-mode):not(.onyx-gold-mode) .skills-tab-btn:not(.bg-indigo-600) {
         z-index: 5;
     }
 
+    body.desktop-panels-active header {
+        min-height: 3.1rem;
+        padding-top: 0.45rem;
+        padding-bottom: 0.45rem;
+    }
+
+    body.desktop-panels-active #header-desktop-bar {
+        display: flex !important;
+    }
+
+    body.desktop-panels-active #header-main-row,
+    body.desktop-panels-active #header-stats-ribbon {
+        display: none !important;
+    }
+
     body.desktop-panels-active .desktop-panel-left {
         width: 320px;
         max-width: 320px;
@@ -1836,6 +1874,14 @@ body:not(.light-mode):not(.onyx-gold-mode) .skills-tab-btn:not(.bg-indigo-600) {
     }
 }
 
+.desktop-stat-row {
+    position: relative;
+}
+
+#desktop-profile-bank-wrap .floating-stat-delta {
+    top: 4px;
+}
+
 @media (min-width: 1536px) {
     body.desktop-panels-active .desktop-panel-left {
         width: 360px;
@@ -1856,7 +1902,29 @@ body:not(.light-mode):not(.onyx-gold-mode) .skills-tab-btn:not(.bg-indigo-600) {
     }
 }
 
-/* Light Mode Overrides for Desktop Panels */
+/* Light Mode Overrides for Desktop Panels & Header Bar */
+body.light-mode.desktop-panels-active #header-desktop-bar button.text-white {
+    color: #0f172a !important;
+}
+body.light-mode.desktop-panels-active #header-desktop-store-btn {
+    background-color: #fef3c7 !important;
+    border-color: #fde68a !important;
+    color: #b45309 !important;
+}
+body.light-mode.desktop-panels-active #header-desktop-store-btn:hover {
+    background-color: #fde68a !important;
+    color: #92400e !important;
+}
+body.light-mode.desktop-panels-active #header-desktop-settings-btn {
+    background-color: #f8fafc !important;
+    border-color: #cbd5e1 !important;
+    color: #475569 !important;
+}
+body.light-mode.desktop-panels-active #header-desktop-settings-btn:hover {
+    background-color: #e2e8f0 !important;
+    color: #0f172a !important;
+}
+
 body.light-mode.desktop-panels-active .desktop-panel {
     background-color: #f8fafc !important;
     border-color: #e2e8f0 !important;
@@ -1925,7 +1993,13 @@ body.light-mode.desktop-panels-active .desktop-panel .desktop-rec-btn:hover {
     color: #ffffff !important;
 }
 
-/* Onyx Gold Mode Overrides for Desktop Panels */
+/* Onyx Gold Mode Overrides for Desktop Panels & Header Bar */
+body.onyx-gold-mode.desktop-panels-active #header-desktop-settings-btn {
+    background: linear-gradient(135deg, #1d2030 0%, #11131e 100%) !important;
+    border: 1px solid rgba(251, 191, 36, 0.6) !important;
+    color: #fbbf24 !important;
+}
+
 body.onyx-gold-mode.desktop-panels-active .desktop-panel {
     background: linear-gradient(180deg, #11131e 0%, #090a10 100%) !important;
     border-color: rgba(251, 191, 36, 0.35) !important;

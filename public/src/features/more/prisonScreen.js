@@ -13,18 +13,19 @@ import {
     renderYardContent,
     renderJobsCanteenContent,
     renderLegalContent,
-    renderVisitingContent,
-    renderEscapeContent
+    renderVisitingContent
 } from './prisonTabsRenderer.js';
 export * from './prisonContrabandCombatModals.js';
 const get = id => document.getElementById(id);
 
-let activePrisonTab = 'cell_block'; // Default tab: 'cell_block', 'yard', 'jobs_canteen', 'legal', 'visiting', 'escape'
+let activePrisonTab = 'cell_block'; // 'cell_block' | 'yard' | 'jobs_canteen' | 'legal'
+let _lastPrisonFeedback = null;
 
 export function renderPrisonDashboard() {
     const user = state.gameState.user;
 
     if (!user || !user.inPrison) {
+        _lastPrisonFeedback = null;
         renderLifeDashboard();
         return;
     }
@@ -50,6 +51,19 @@ export function renderPrisonDashboard() {
         contraband: []
     };
 
+    const feedback = _lastPrisonFeedback;
+    _lastPrisonFeedback = null;
+    const feedbackBannerHtml = feedback?.msg ? `
+        <div class="mb-3 px-3.5 py-2.5 rounded-xl border text-xs font-semibold flex items-center gap-2.5 fade-in ${
+            feedback.type === 'bad'
+                ? 'bg-red-950/50 border-red-700/60 text-red-300'
+                : 'bg-emerald-950/50 border-emerald-700/60 text-emerald-300'
+        }">
+            <i class="fas ${feedback.type === 'bad' ? 'fa-exclamation-circle' : 'fa-check-circle'} text-sm shrink-0"></i>
+            <span class="leading-snug">${Utils.escapeHtml(feedback.msg)}</span>
+        </div>
+    ` : '';
+
     UI.updateHeader(user);
     UI.hideBottomNav();
 
@@ -73,22 +87,16 @@ export function renderPrisonDashboard() {
     const tabNavHtml = `
         <div id="prison-tab-nav" class="flex items-center gap-1.5 overflow-x-auto pb-2 mb-3 no-scrollbar text-xs font-bold touch-pan-x overscroll-contain select-none">
             <button data-action="setPrisonTab" data-args="cell_block" class="px-3 py-2 rounded-xl transition shrink-0 flex items-center gap-1.5 ${activePrisonTab === 'cell_block' ? 'bg-slate-700 text-white border border-amber-500/60 shadow-md ring-1 ring-amber-500/30 font-extrabold' : 'bg-slate-800/80 text-slate-400 hover:text-white border border-slate-700/50'}">
-                <i class="fas fa-bed text-amber-400"></i> Cell Block
+                <i class="fas fa-bed text-amber-400"></i> Cellblock
             </button>
             <button data-action="setPrisonTab" data-args="yard" class="px-3 py-2 rounded-xl transition shrink-0 flex items-center gap-1.5 ${activePrisonTab === 'yard' ? 'bg-slate-700 text-white border border-emerald-500/60 shadow-md ring-1 ring-emerald-500/30 font-extrabold' : 'bg-slate-800/80 text-slate-400 hover:text-white border border-slate-700/50'}">
-                <i class="fas fa-dumbbell text-emerald-400"></i> Yard & Gym
+                <i class="fas fa-dumbbell text-emerald-400"></i> Yard
             </button>
             <button data-action="setPrisonTab" data-args="jobs_canteen" class="px-3 py-2 rounded-xl transition shrink-0 flex items-center gap-1.5 ${activePrisonTab === 'jobs_canteen' ? 'bg-slate-700 text-white border border-indigo-500/60 shadow-md ring-1 ring-indigo-500/30 font-extrabold' : 'bg-slate-800/80 text-slate-400 hover:text-white border border-slate-700/50'}">
-                <i class="fas fa-utensils text-indigo-400"></i> Jobs & Canteen
+                <i class="fas fa-utensils text-indigo-400"></i> Hustle
             </button>
             <button data-action="setPrisonTab" data-args="legal" class="px-3 py-2 rounded-xl transition shrink-0 flex items-center gap-1.5 ${activePrisonTab === 'legal' ? 'bg-slate-700 text-white border border-cyan-500/60 shadow-md ring-1 ring-cyan-500/30 font-extrabold' : 'bg-slate-800/80 text-slate-400 hover:text-white border border-slate-700/50'}">
-                <i class="fas fa-balance-scale text-cyan-400"></i> Law & Appeals
-            </button>
-            <button data-action="setPrisonTab" data-args="visiting" class="px-3 py-2 rounded-xl transition shrink-0 flex items-center gap-1.5 ${activePrisonTab === 'visiting' ? 'bg-slate-700 text-white border border-pink-500/60 shadow-md ring-1 ring-pink-500/30 font-extrabold' : 'bg-slate-800/80 text-slate-400 hover:text-white border border-slate-700/50'}">
-                <i class="fas fa-user-friends text-pink-400"></i> Visiting Room
-            </button>
-            <button data-action="setPrisonTab" data-args="escape" class="px-3 py-2 rounded-xl transition shrink-0 flex items-center gap-1.5 ${activePrisonTab === 'escape' ? 'bg-slate-700 text-white border border-red-500/60 shadow-md ring-1 ring-red-500/30 font-extrabold' : 'bg-slate-800/80 text-slate-400 hover:text-white border border-slate-700/50'}">
-                <i class="fas fa-person-walking-arrow-right text-red-400"></i> Parole & Escape
+                <i class="fas fa-balance-scale text-cyan-400"></i> Freedom
             </button>
         </div>
     `;
@@ -96,7 +104,7 @@ export function renderPrisonDashboard() {
     const prevScrollLeft = document.getElementById('prison-tab-nav')?.scrollLeft;
 
     get('game-container').innerHTML = `
-        <div class="flex flex-col h-full max-w-lg mx-auto">
+        <div class="max-w-lg mx-auto pb-6">
             <!-- Facility Header -->
             <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 mb-3 shadow-lg">
                 <div class="flex items-center justify-between mb-2">
@@ -143,10 +151,11 @@ export function renderPrisonDashboard() {
             </div>
 
             ${solitaryNotice}
-            ${tabNavHtml}
+            ${stats.solitaryTurns > 0 ? '' : tabNavHtml}
+            ${feedbackBannerHtml}
 
             <!-- Active Tab Content -->
-            <div class="flex-1 overflow-y-auto pb-4">
+            <div class="pb-4">
                 ${renderActivePrisonTab(user, stats)}
             </div>
         </div>
@@ -156,20 +165,22 @@ export function renderPrisonDashboard() {
 }
 
 export function setPrisonTab(tabKey) {
-    activePrisonTab = tabKey;
+    if (tabKey === 'visiting') activePrisonTab = 'cell_block';
+    else if (tabKey === 'escape') activePrisonTab = 'legal';
+    else activePrisonTab = tabKey || 'cell_block';
     renderPrisonDashboard();
     UI.scrollTabIntoView('prison-tab-nav', `[data-action="setPrisonTab"][data-args="${activePrisonTab}"]`, { behavior: 'smooth', align: 'center' });
 }
 
 function renderActivePrisonTab(user, stats) {
     if (stats.solitaryTurns > 0) return renderSolitaryContent(user, stats);
-    if (activePrisonTab === 'cell_block') return renderCellBlockContent(user, stats);
+    if (activePrisonTab === 'cell_block' || activePrisonTab === 'visiting') {
+        return `<div class="space-y-4">${renderCellBlockContent(user, stats)}${renderVisitingContent(user, stats)}</div>`;
+    }
     if (activePrisonTab === 'yard') return renderYardContent(user, stats);
     if (activePrisonTab === 'jobs_canteen') return renderJobsCanteenContent(user, stats);
-    if (activePrisonTab === 'legal') return renderLegalContent(user, stats);
-    if (activePrisonTab === 'visiting') return renderVisitingContent(user, stats);
-    if (activePrisonTab === 'escape') return renderEscapeContent(user, stats);
-    return renderCellBlockContent(user, stats);
+    if (activePrisonTab === 'legal' || activePrisonTab === 'escape') return renderLegalContent(user, stats);
+    return `<div class="space-y-4">${renderCellBlockContent(user, stats)}${renderVisitingContent(user, stats)}</div>`;
 }
 
 
@@ -206,17 +217,10 @@ export function handleYardWorkout(workoutType) {
     const result = GameLogic.workoutPrisonYard(user, workoutType);
 
     const title = workoutType === 'bench_press' ? 'Yard Bench Press' : 'Track Laps';
-    const icon = workoutType === 'bench_press' ? '🏋️‍♂️' : '🏃‍♂️';
 
     if (result.success) {
         addLog(result.msg, 'good');
-        UI.showModal(title, `
-            <div class="text-center space-y-3">
-                <div class="text-4xl">${icon}</div>
-                <h4 class="font-bold text-emerald-400 text-sm">Workout Complete</h4>
-                <p class="text-xs text-slate-300">${result.msg}</p>
-            </div>
-        `);
+        _lastPrisonFeedback = { msg: result.msg, type: 'good' };
     } else {
         addLog(result.msg, 'bad');
         UI.showModal(title, result.msg);
@@ -267,13 +271,7 @@ export function handleSelectPrisonJob(jobId) {
 
     if (result.success) {
         addLog(result.msg, 'good');
-        UI.showModal("Prison Job Assignment", `
-            <div class="text-center space-y-3">
-                <div class="text-4xl">🧹</div>
-                <h4 class="font-bold text-emerald-400 text-sm">Assigned to ${jobId}</h4>
-                <p class="text-xs text-slate-300">${result.msg}</p>
-            </div>
-        `);
+        _lastPrisonFeedback = { msg: result.msg, type: 'good' };
     } else {
         addLog(result.msg, 'bad');
         UI.showModal("Job Assignment Error", result.msg);
@@ -288,13 +286,7 @@ export function handleBuyCanteen(itemId) {
 
     if (result.success) {
         addLog(result.msg, 'good');
-        UI.showModal("Canteen Purchase", `
-            <div class="text-center space-y-3">
-                <div class="text-4xl">🛍️</div>
-                <h4 class="font-bold text-emerald-400 text-sm">Item Acquired</h4>
-                <p class="text-xs text-slate-300">${result.msg}</p>
-            </div>
-        `);
+        _lastPrisonFeedback = { msg: result.msg, type: 'good' };
     } else {
         addLog(result.msg, 'bad');
         UI.showModal("Canteen Purchase Error", result.msg);
@@ -309,13 +301,7 @@ export function handleStudyLaw() {
 
     if (result.success) {
         addLog(result.msg, 'good');
-        UI.showModal("Prison Law Library", `
-            <div class="text-center space-y-3">
-                <div class="text-4xl">📚</div>
-                <h4 class="font-bold text-indigo-400 text-sm">Law Precedent Studied</h4>
-                <p class="text-xs text-slate-300">${result.msg}</p>
-            </div>
-        `);
+        _lastPrisonFeedback = { msg: result.msg, type: 'good' };
     } else {
         addLog(result.msg, 'bad');
         UI.showModal("Library Error", result.msg);
@@ -381,7 +367,7 @@ export function handleSendPrisonLetter(relId) {
 
     if (result.success) {
         addLog(result.msg, 'good');
-        UI.showModal("Letter Sent", result.msg);
+        _lastPrisonFeedback = { msg: result.msg, type: 'good' };
     } else {
         addLog(result.msg, 'bad');
         UI.showModal("Letter Error", result.msg);

@@ -484,12 +484,12 @@ describe('Time Machine & Multi-Save Slots Engine', () => {
     });
 
     describe('More Dashboard & God Mode Control Center', () => {
-        test('renderMoreDashboard includes God Perks & Temporal Power section at bottom with God Mode and Time Machine', async () => {
+        test('renderMoreDashboard includes Store & Extras section at bottom with God Mode and Time Machine', async () => {
             const { renderMoreDashboard } = await import('../../public/src/features/more/moreScreen.js');
             renderMoreDashboard();
 
             const container = document.getElementById('game-container');
-            expect(container.innerHTML).toContain('God Perks &amp; Temporal Power');
+            expect(container.innerHTML).toContain('Store &amp; Extras');
             expect(container.innerHTML).toContain('openGodModeHubModal');
             expect(container.innerHTML).toContain('openTimeMachineModal');
             expect(container.innerHTML).not.toContain('renderInstantDiplomaHub');
@@ -504,8 +504,10 @@ describe('Time Machine & Multi-Save Slots Engine', () => {
             const title = document.getElementById('modal-title');
             const content = document.getElementById('modal-content');
             expect(title.innerText).toBe('God Mode Control Center');
-            expect(content.innerHTML).toContain('Core Stat Editor');
-            expect(content.innerHTML).toContain('Avatar Appearance Studio');
+            expect(content.innerHTML).toContain('God Mode Studio');
+            expect(content.innerHTML).toContain('Save Changes');
+            expect(content.innerHTML).toContain('Edit Avatar');
+            expect(content.innerHTML).toContain('Social Circle');
         });
     });
 

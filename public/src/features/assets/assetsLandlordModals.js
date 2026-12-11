@@ -19,25 +19,25 @@ export const openTenantScreening = (propertyId) => {
     property._screeningApplicants = applicants;
 
     const applicantsHtml = applicants.map(app => `
-        <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex items-center gap-4">
-            <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-slate-600 bg-slate-900 shrink-0 shadow-md">
+        <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center gap-3">
+            <div class="w-12 h-12 rounded-full overflow-hidden border-2 border-slate-600 bg-slate-900 shrink-0">
                 ${renderAvatar(app)}
             </div>
-            <div class="flex-1 space-y-1">
-                <div class="flex justify-between items-start">
-                    <div>
-                        <h4 class="font-bold text-white text-base">${Utils.escapeHtml(app.name)}</h4>
+            <div class="flex-1 min-w-0 space-y-1">
+                <div class="flex justify-between items-start gap-2">
+                    <div class="min-w-0">
+                        <h4 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(app.name)}</h4>
                         <span class="text-xs text-blue-400 font-semibold">${Utils.escapeHtml(app.type)}</span>
                     </div>
-                    <div class="text-right">
-                        <div class="text-green-400 font-bold text-base">${Utils.formatMoney(app.monthlyRent)}/mo</div>
-                        <div class="text-[11px] text-slate-400">${app.leaseYears}-Year Lease</div>
+                    <div class="text-right shrink-0">
+                        <div class="text-green-400 font-bold text-sm">${Utils.formatMoney(app.monthlyRent)}/mo</div>
+                        <div class="text-[11px] text-slate-400">${app.leaseYears}-Yr Lease</div>
                     </div>
                 </div>
-                <p class="text-xs text-slate-300">${Utils.escapeHtml(app.desc)}</p>
+                <p class="text-xs text-slate-300 leading-snug">${Utils.escapeHtml(app.desc)}</p>
                 <div class="flex items-center justify-between pt-2 border-t border-slate-700">
-                    <span class="text-xs ${app.quality === 'excellent' ? 'text-green-400' : app.quality === 'good' ? 'text-blue-400' : 'text-amber-400'} font-bold uppercase">Credit: ${app.quality}</span>
-                    <button data-action="acceptTenantLease" data-args="${property.id}, '${app.id}'" class="bg-green-600 hover:bg-green-500 text-white px-3.5 py-1.5 rounded-lg font-bold text-xs transition">
+                    <span class="text-[11px] ${app.quality === 'excellent' ? 'text-green-400' : app.quality === 'good' ? 'text-blue-400' : 'text-amber-400'} font-bold uppercase">Credit: ${app.quality}</span>
+                    <button type="button" data-action="acceptTenantLease" data-args="${property.id}, '${app.id}'" class="bg-green-600 hover:bg-green-500 text-white px-3 py-1.5 rounded-lg font-bold text-xs transition">
                         Sign Lease
                     </button>
                 </div>
@@ -45,16 +45,18 @@ export const openTenantScreening = (propertyId) => {
         </div>
     `).join('');
 
-    const modalHtml = `
-        <div class="space-y-4">
-            <p class="text-slate-300 text-sm">Screen and select a tenant for <span class="font-bold text-white">${Utils.escapeHtml(property.name)}</span>:</p>
-            <div class="space-y-3 max-h-[350px] overflow-y-auto pr-1">
-                ${applicantsHtml}
+    UI.showCustomModal({
+        title: `Screen Applicants - ${Utils.escapeHtml(property.name)}`,
+        content: `
+            <div class="space-y-3 text-left">
+                <p class="text-slate-300 text-xs">Choose a tenant for <strong class="text-white">${Utils.escapeHtml(property.name)}</strong>:</p>
+                <div class="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
+                    ${applicantsHtml}
+                </div>
             </div>
-        </div>
-    `;
-
-    UI.showModal(`Screen Applicants - ${Utils.escapeHtml(property.name)}`, modalHtml);
+        `,
+        showCloseBtn: true
+    });
 };
 
 export const acceptTenantLease = (propertyId, applicantId) => {
@@ -65,7 +67,7 @@ export const acceptTenantLease = (propertyId, applicantId) => {
         addLog(`Signed a ${result.tenant.leaseYears}-year lease with ${result.tenant.name} for ${result.propertyName} (${Utils.formatMoney(result.tenant.monthlyRent)}/month).`, 'good');
         checkPeriodicAchievements(user);
         saveGame();
-        UI.hideModal();
+        UI.closeAllModals();
         UI.updateHeader(user);
         renderPropertyManager(propertyId);
         UI.showModal("Lease Signed!", `You rented ${Utils.escapeHtml(result.propertyName)} to ${Utils.escapeHtml(result.tenant.name)} for ${Utils.formatMoney(result.tenant.monthlyRent)}/month!`);
@@ -89,6 +91,20 @@ export const evictTenantAction = (propertyId) => {
     }
 };
 
+export const confirmEvictTenant = (propertyId) => {
+    const user = state.gameState?.user;
+    const property = (user?.assets || []).find(a => a.id === propertyId);
+    if (!property || !property.tenant) return;
+
+    UI.showConfirm(
+        'Evict Tenant?',
+        `Evict <strong>${Utils.escapeHtml(property.tenant.name)}</strong> from ${Utils.escapeHtml(property.name)}? Rental income will stop immediately.`,
+        'Evict Tenant',
+        () => evictTenantAction(propertyId),
+        'Cancel'
+    );
+};
+
 export const processNextTenantDefaultEvent = () => {
     if (!state.gameState || !state.gameState.user) return;
     const queue = state.gameState.pendingTenantEvents;
@@ -100,7 +116,6 @@ export const processNextTenantDefaultEvent = () => {
     const event = queue[0];
     const user = state.gameState.user;
 
-    // Check for property manager annual report FIRST before per-property checks
     if (event.eventType === 'manager_report') {
         const report = user?.propertyManager?.lastReport;
         if (!report) {
@@ -114,14 +129,12 @@ export const processNextTenantDefaultEvent = () => {
 
     const property = (user && user.assets || []).find(a => a.id === event.propertyId);
 
-    // Stale event validation: if property is gone, not rented, or has no tenant, purge and skip
     if (!property || !property.isRented || !property.tenant || (event.tenantId && property.tenant.id !== event.tenantId)) {
         queue.shift();
         processNextTenantDefaultEvent();
         return;
     }
 
-    // Managed property validation: the property manager handles renewals, overdue rent, and damage
     if (GameLogic.isPropertyManaged(user, property)) {
         queue.shift();
         processNextTenantDefaultEvent();
@@ -129,39 +142,42 @@ export const processNextTenantDefaultEvent = () => {
     }
 
     const tenantAvatarObj = event.tenant || { name: event.tenantName, age: 35 };
+    const remainingNonReport = queue.filter(e => e.eventType !== 'manager_report').length;
+    const counterBadge = remainingNonReport > 1
+        ? `<div class="text-right mb-1"><span class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">Event 1 of ${remainingNonReport}</span></div>`
+        : '';
 
     if (event.eventType === 'lease_expiration') {
         const modalHtml = `
-            <div class="space-y-4">
-                <div class="bg-blue-900/30 p-4 rounded-xl border border-blue-700/50 text-center shadow-lg">
-                    <div class="w-16 h-16 rounded-full overflow-hidden border-2 border-blue-400 bg-slate-800 mx-auto mb-2 shadow-md">
+            <div class="space-y-3.5">
+                ${counterBadge}
+                <div class="bg-blue-900/30 p-4 rounded-xl border border-blue-700/50 text-center">
+                    <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-blue-400 bg-slate-800 mx-auto mb-2">
                         ${renderAvatar(tenantAvatarObj)}
                     </div>
-                    <h3 class="text-white font-bold text-lg">${Utils.escapeHtml(event.tenantName)} Wants to Renew!</h3>
-                    <p class="text-slate-300 text-sm mt-1">
-                        Your tenant in <span class="font-bold text-white">${Utils.escapeHtml(event.propertyName)}</span> reached the end of their lease and would like to renew for <span class="text-blue-400 font-bold">${event.requestedYears} year${event.requestedYears === 1 ? '' : 's'}</span>.
+                    <h3 class="text-white font-bold text-base">${Utils.escapeHtml(event.tenantName)} Wants to Renew!</h3>
+                    <p class="text-slate-300 text-xs mt-1">
+                        Lease ended for <strong class="text-white">${Utils.escapeHtml(event.propertyName)}</strong> (${event.requestedYears}-yr renewal).
                     </p>
-                    <div class="mt-3 text-blue-300 font-bold text-base bg-blue-950/60 py-2 rounded-lg border border-blue-800/60">
+                    <div class="mt-2.5 text-blue-300 font-bold text-sm bg-blue-950/60 py-1.5 rounded-lg border border-blue-800/60">
                         Current Rent: ${Utils.formatMoney(event.currentRent)}/mo
                     </div>
                 </div>
 
-                <p class="text-xs text-slate-400 text-center">Choose how to handle this renewal:</p>
-
                 <div class="space-y-2">
-                    <button data-action="renewLeaseSameRate" data-args="${event.propertyId}, '${event.tenantId}', ${event.requestedYears}, ${event.currentRent}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-between px-4 transition">
-                        <span class="flex items-center gap-2"><i class="fas fa-file-contract"></i> Renew at Same Rate (${Utils.formatMoney(event.currentRent)}/mo)</span>
-                        <span class="text-[11px] text-blue-200">${event.requestedYears}-Yr Term</span>
+                    <button type="button" data-action="renewLeaseSameRate" data-args="${event.propertyId}, '${event.tenantId}', ${event.requestedYears}, ${event.currentRent}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                        <span><i class="fas fa-file-contract mr-1.5"></i>Same Rate (${Utils.formatMoney(event.currentRent)}/mo)</span>
+                        <span class="text-[11px] text-blue-200">${event.requestedYears}-Yr</span>
                     </button>
 
-                    <button data-action="renewLeaseWithIncrease" data-args="${event.propertyId}, '${event.tenantId}', ${event.requestedYears}, ${event.increasedRent}" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-between px-4 transition">
-                        <span class="flex items-center gap-2"><i class="fas fa-chart-line"></i> Offer Renewal with 5% Increase (${Utils.formatMoney(event.increasedRent)}/mo)</span>
-                        <span class="text-[11px] text-green-200">+5% Rent</span>
+                    <button type="button" data-action="renewLeaseWithIncrease" data-args="${event.propertyId}, '${event.tenantId}', ${event.requestedYears}, ${event.increasedRent}" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                        <span><i class="fas fa-chart-line mr-1.5"></i>+5% Increase (${Utils.formatMoney(event.increasedRent)}/mo)</span>
+                        <span class="text-[11px] text-green-200">Offer</span>
                     </button>
 
-                    <button data-action="declineLeaseRenewal" data-args="${event.propertyId}" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-3 rounded-xl text-xs flex items-center justify-between px-4 transition">
-                        <span class="flex items-center gap-2"><i class="fas fa-times-circle text-red-400"></i> Don't Renew</span>
-                        <span class="text-[11px] text-slate-400">Vacate Property</span>
+                    <button type="button" data-action="declineLeaseRenewal" data-args="${event.propertyId}" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                        <span><i class="fas fa-times-circle text-red-400 mr-1.5"></i>Don't Renew</span>
+                        <span class="text-[11px] text-slate-400">Vacate</span>
                     </button>
                 </div>
             </div>
@@ -177,36 +193,33 @@ export const processNextTenantDefaultEvent = () => {
 
     if (event.eventType === 'damage') {
         const modalHtml = `
-            <div class="space-y-4">
-                <div class="bg-amber-900/30 p-4 rounded-xl border border-amber-700/50 text-center shadow-lg">
-                    <div class="w-16 h-16 rounded-full overflow-hidden border-2 border-amber-400 bg-slate-800 mx-auto mb-2 shadow-md">
+            <div class="space-y-3.5">
+                ${counterBadge}
+                <div class="bg-amber-900/30 p-4 rounded-xl border border-amber-700/50 text-center">
+                    <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-amber-400 bg-slate-800 mx-auto mb-2">
                         ${renderAvatar(tenantAvatarObj)}
                     </div>
-                    <h3 class="text-white font-bold text-lg">${Utils.escapeHtml(event.tenantName)} Caused Damage!</h3>
-                    <p class="text-slate-300 text-sm mt-1">
-                        Your tenant in <span class="font-bold text-white">${Utils.escapeHtml(event.propertyName)}</span> caused property damage (-10% condition).
-                    </p>
-                    <div class="mt-3 text-amber-300 font-bold text-base bg-amber-950/60 py-2 rounded-lg border border-amber-800/60">
-                        Estimated Repair Cost: ${Utils.formatMoney(event.repairCost)}
+                    <h3 class="text-white font-bold text-base">${Utils.escapeHtml(event.tenantName)} Caused Damage</h3>
+                    <p class="text-slate-300 text-xs mt-1">Damaged <strong class="text-white">${Utils.escapeHtml(event.propertyName)}</strong> (-10% condition).</p>
+                    <div class="mt-2.5 text-amber-300 font-bold text-sm bg-amber-950/60 py-1.5 rounded-lg border border-amber-800/60">
+                        Est. Repair Cost: ${Utils.formatMoney(event.repairCost)}
                     </div>
                 </div>
 
-                <p class="text-xs text-slate-400 text-center">Choose how to handle this tenant:</p>
-
                 <div class="space-y-2">
-                    <button data-action="demandTenantRepairPayment" data-args="${event.propertyId}, '${event.tenantId}', ${event.repairCost}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-between px-4 transition">
-                        <span class="flex items-center gap-2"><i class="fas fa-wrench"></i> Ask ${Utils.escapeHtml(event.tenantName)} to Pay for Repairs</span>
+                    <button type="button" data-action="demandTenantRepairPayment" data-args="${event.propertyId}, '${event.tenantId}', ${event.repairCost}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                        <span><i class="fas fa-wrench mr-1.5"></i>Ask to Pay Repairs</span>
                         <span class="text-[11px] text-blue-200">Attempt Recovery</span>
                     </button>
 
-                    <button data-action="forgiveTenantDamage" data-args="${event.propertyId}, '${event.tenantId}'" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-3 rounded-xl text-xs flex items-center justify-between px-4 transition">
-                        <span class="flex items-center gap-2"><i class="fas fa-heart text-amber-400"></i> Forgive Them & Let It Go</span>
-                        <span class="text-[11px] text-slate-400">Absorb Damage</span>
+                    <button type="button" data-action="forgiveTenantDamage" data-args="${event.propertyId}, '${event.tenantId}'" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                        <span><i class="fas fa-heart text-amber-400 mr-1.5"></i>Forgive & Absorb Damage</span>
+                        <span class="text-[11px] text-slate-400">-10% Cond</span>
                     </button>
 
-                    <button data-action="evictTenantFromEvent" data-args="${event.propertyId}" class="w-full bg-red-900/50 hover:bg-red-800/70 border border-red-700 text-red-200 font-bold py-3 rounded-xl text-xs flex items-center justify-between px-4 transition">
-                        <span class="flex items-center gap-2"><i class="fas fa-user-slash"></i> Evict Tenant</span>
-                        <span class="text-[11px] text-red-300">Vacate Property</span>
+                    <button type="button" data-action="evictTenantFromEvent" data-args="${event.propertyId}" class="w-full bg-red-900/50 hover:bg-red-800/70 border border-red-700 text-red-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                        <span><i class="fas fa-user-slash mr-1.5"></i>Evict Tenant</span>
+                        <span class="text-[11px] text-red-300">Vacate</span>
                     </button>
                 </div>
             </div>
@@ -221,36 +234,33 @@ export const processNextTenantDefaultEvent = () => {
     }
 
     const modalHtml = `
-        <div class="space-y-4">
-            <div class="bg-red-900/30 p-4 rounded-xl border border-red-700/50 text-center shadow-lg">
-                <div class="w-16 h-16 rounded-full overflow-hidden border-2 border-red-400 bg-slate-800 mx-auto mb-2 shadow-md">
+        <div class="space-y-3.5">
+            ${counterBadge}
+            <div class="bg-red-900/30 p-4 rounded-xl border border-red-700/50 text-center">
+                <div class="w-14 h-14 rounded-full overflow-hidden border-2 border-red-400 bg-slate-800 mx-auto mb-2">
                     ${renderAvatar(tenantAvatarObj)}
                 </div>
-                <h3 class="text-white font-bold text-lg">${Utils.escapeHtml(event.tenantName)} is Overdue!</h3>
-                <p class="text-slate-300 text-sm mt-1">
-                    Your tenant in <span class="font-bold text-white">${Utils.escapeHtml(event.propertyName)}</span> has fallen <span class="text-red-400 font-bold">2 months behind</span> on rent.
-                </p>
-                <div class="mt-3 text-red-300 font-bold text-base bg-red-950/60 py-2 rounded-lg border border-red-800/60">
-                    Overdue Amount: ${Utils.formatMoney(event.missedAmount)}
+                <h3 class="text-white font-bold text-base">${Utils.escapeHtml(event.tenantName)} is Overdue</h3>
+                <p class="text-slate-300 text-xs mt-1"><strong class="text-white">${Utils.escapeHtml(event.propertyName)}</strong> is <span class="text-red-400 font-bold">2 months behind</span> on rent.</p>
+                <div class="mt-2.5 text-red-300 font-bold text-sm bg-red-950/60 py-1.5 rounded-lg border border-red-800/60">
+                    Overdue: ${Utils.formatMoney(event.missedAmount)}
                 </div>
             </div>
 
-            <p class="text-xs text-slate-400 text-center">Choose how to handle this tenant:</p>
-
             <div class="space-y-2">
-                <button data-action="demandTenantRentPayment" data-args="${event.propertyId}, '${event.tenantId}', ${event.missedAmount}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-xs flex items-center justify-between px-4 transition">
-                    <span class="flex items-center gap-2"><i class="fas fa-hand-holding-usd"></i> Ask ${Utils.escapeHtml(event.tenantName)} to Pay</span>
+                <button type="button" data-action="demandTenantRentPayment" data-args="${event.propertyId}, '${event.tenantId}', ${event.missedAmount}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <span><i class="fas fa-hand-holding-usd mr-1.5"></i>Ask to Pay Overdue Rent</span>
                     <span class="text-[11px] text-blue-200">Attempt Recovery</span>
                 </button>
 
-                <button data-action="forgiveTenantRent" data-args="${event.propertyId}, '${event.tenantId}'" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-3 rounded-xl text-xs flex items-center justify-between px-4 transition">
-                    <span class="flex items-center gap-2"><i class="fas fa-heart text-amber-400"></i> Forgive Them & Let It Go</span>
+                <button type="button" data-action="forgiveTenantRent" data-args="${event.propertyId}, '${event.tenantId}'" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <span><i class="fas fa-heart text-amber-400 mr-1.5"></i>Forgive Debt</span>
                     <span class="text-[11px] text-slate-400">Waive ${Utils.formatMoney(event.missedAmount)}</span>
                 </button>
 
-                <button data-action="evictTenantFromEvent" data-args="${event.propertyId}" class="w-full bg-red-900/50 hover:bg-red-800/70 border border-red-700 text-red-200 font-bold py-3 rounded-xl text-xs flex items-center justify-between px-4 transition">
-                    <span class="flex items-center gap-2"><i class="fas fa-user-slash"></i> Evict Tenant</span>
-                    <span class="text-[11px] text-red-300">Vacate Property</span>
+                <button type="button" data-action="evictTenantFromEvent" data-args="${event.propertyId}" class="w-full bg-red-900/50 hover:bg-red-800/70 border border-red-700 text-red-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <span><i class="fas fa-user-slash mr-1.5"></i>Evict Tenant</span>
+                    <span class="text-[11px] text-red-300">Vacate</span>
                 </button>
             </div>
         </div>
@@ -314,7 +324,6 @@ export const demandTenantRentPayment = (propertyId, tenantId, missedAmount) => {
 };
 
 export const forgiveTenantRent = (propertyId, tenantId) => {
-    const user = state.gameState.user;
     const queue = state.gameState.pendingTenantEvents || [];
     const event = queue.shift();
 
@@ -372,7 +381,7 @@ export const renewLeaseWithIncrease = (propertyId, tenantId, requestedYears, inc
 
     const roll = Math.random();
     UI.closeAllModals();
-    if (roll < 0.80) { // 80% chance tenant accepts 5% increase
+    if (roll < 0.80) {
         if (property && property.tenant) {
             property.tenant.leaseYears = requestedYears;
             property.tenant.monthlyRent = increasedRent;
@@ -380,7 +389,7 @@ export const renewLeaseWithIncrease = (propertyId, tenantId, requestedYears, inc
         }
         addLog(`Tenant ${event ? event.tenantName : 'tenant'} accepted the 5% rent increase (${Utils.formatMoney(increasedRent)}/mo) for a ${requestedYears}-year lease on ${event ? event.propertyName : 'property'}!`, 'good');
         UI.updateHeader(user);
-        UI.showModal("Increase Accepted!", `Tenant ${event ? event.tenantName : ''} accepted the 5% rent increase to ${Utils.formatMoney(increasedRent)}/month.`, () => processNextTenantDefaultEvent());
+        UI.showModal("Increase Accepted!", `Tenant ${event ? Utils.escapeHtml(event.tenantName) : ''} accepted the 5% rent increase to ${Utils.formatMoney(increasedRent)}/month.`, () => processNextTenantDefaultEvent());
     } else {
         GameLogic.evictTenant(user, propertyId);
         if (state.gameState && Array.isArray(state.gameState.pendingTenantEvents)) {
@@ -388,7 +397,7 @@ export const renewLeaseWithIncrease = (propertyId, tenantId, requestedYears, inc
         }
         addLog(`Tenant ${event ? event.tenantName : 'tenant'} rejected the 5% rent increase and moved out of ${event ? event.propertyName : 'property'}.`, 'neutral');
         UI.updateHeader(user);
-        UI.showModal("Increase Rejected", `Tenant ${event ? event.tenantName : ''} rejected the 5% rent increase and moved out. The property is now vacant.`, () => processNextTenantDefaultEvent());
+        UI.showModal("Increase Rejected", `Tenant ${event ? Utils.escapeHtml(event.tenantName) : ''} rejected the 5% rent increase and moved out. The property is now vacant.`, () => processNextTenantDefaultEvent());
     }
 };
 
@@ -407,26 +416,27 @@ export const declineLeaseRenewal = (propertyId) => {
     processNextTenantDefaultEvent();
 };
 
-
 export function getAnnualManagerReportHtml(report, isAgeUpFlow = true) {
     const user = state.gameState?.user;
     const pm = user?.propertyManager;
     if (!pm || !report) return '';
 
-    const propsHtml = (report.properties || []).map(p => `
+    const propsList = report.properties || [];
+    const propsHtml = propsList.map(p => `
         <div class="bg-slate-900/90 p-2.5 rounded-lg border border-slate-700/80 flex justify-between items-center text-xs">
-            <div>
-                <div class="font-bold text-white">${Utils.escapeHtml(p.propertyName)}</div>
-                <div class="text-[11px] text-slate-400">Tenant: <span class="text-slate-200">${Utils.escapeHtml(p.tenantName)}</span> • ${Utils.escapeHtml(p.note)}</div>
+            <div class="min-w-0 pr-2">
+                <div class="font-bold text-white truncate">${Utils.escapeHtml(p.propertyName)}</div>
+                <div class="text-[11px] text-slate-400 truncate">Tenant: <span class="text-slate-200">${Utils.escapeHtml(p.tenantName)}</span> · ${Utils.escapeHtml(p.note)}</div>
             </div>
-            <div class="text-right">
+            <div class="text-right shrink-0">
                 <div class="text-green-400 font-bold">${Utils.formatMoney(p.gross)}</div>
                 <div class="text-[10px] text-slate-400">Net: ${Utils.formatMoney(p.net)}</div>
             </div>
         </div>
     `).join('') || '<div class="text-xs text-slate-400 italic text-center py-2">No active rentals collected this year.</div>';
 
-    const activityHtml = (report.activity || []).map(a => {
+    const activityList = report.activity || [];
+    const activityHtml = activityList.map(a => {
         const iconClass = String(a.icon || 'fa-info-circle').replace(/[^a-zA-Z0-9_\-\s]/g, '');
         return `
         <div class="text-xs text-slate-300 flex items-start gap-2 bg-slate-900/50 p-2 rounded-lg border border-slate-800">
@@ -451,12 +461,12 @@ export function getAnnualManagerReportHtml(report, isAgeUpFlow = true) {
             const canAfford = (user?.money || 0) >= r.cost;
             actionContent = `
                 <div class="flex items-center gap-2">
-                    <button data-action="approveManagerRepairAction" data-args="'${safeRepairId}'"
+                    <button type="button" data-action="approveManagerRepairAction" data-args="'${safeRepairId}'"
                         ${canAfford ? '' : 'disabled'}
                         class="${canAfford ? 'bg-green-600 hover:bg-green-500 text-white' : 'bg-slate-700 opacity-50 cursor-not-allowed text-slate-400'} px-2.5 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1">
                         <i class="fas fa-wrench"></i> Approve (${Utils.formatMoney(r.cost)})
                     </button>
-                    <button data-action="declineManagerRepairAction" data-args="'${safeRepairId}'"
+                    <button type="button" data-action="declineManagerRepairAction" data-args="'${safeRepairId}'"
                         class="bg-slate-700 hover:bg-slate-600 text-slate-200 px-2.5 py-1.5 rounded-lg text-xs font-bold transition">
                         Decline
                     </button>
@@ -466,21 +476,19 @@ export function getAnnualManagerReportHtml(report, isAgeUpFlow = true) {
 
         return `
             <div class="bg-slate-900 p-3 rounded-xl border border-slate-700/80 space-y-2">
-                <div class="flex justify-between items-start">
-                    <div>
+                <div class="flex justify-between items-start gap-2">
+                    <div class="min-w-0">
                         <div class="font-bold text-white text-xs flex items-center gap-1.5">
                             <i class="fas ${safeIcon} text-amber-400"></i>
                             ${Utils.escapeHtml(r.type)}
                         </div>
-                        <div class="text-[11px] text-slate-400">${Utils.escapeHtml(r.propertyName)} • Tenant: ${Utils.escapeHtml(r.tenantName)}</div>
+                        <div class="text-[11px] text-slate-400 truncate">${Utils.escapeHtml(r.propertyName)} · ${Utils.escapeHtml(r.tenantName)}</div>
                     </div>
-                    <div class="text-right">
-                        <span class="text-amber-300 font-bold text-xs">${Utils.formatMoney(r.cost)}</span>
-                    </div>
+                    <span class="text-amber-300 font-bold text-xs shrink-0">${Utils.formatMoney(r.cost)}</span>
                 </div>
                 <p class="text-[11px] text-slate-300">${Utils.escapeHtml(r.desc)}</p>
-                <div class="flex justify-between items-center pt-1 border-t border-slate-800 text-[10px] text-slate-400">
-                    <span>Impact: <span class="text-green-400">+${r.conditionGain}% condition</span> if approved / <span class="text-red-400">-${r.conditionLoss}%</span> if declined</span>
+                <div class="flex justify-between items-center pt-1 border-t border-slate-800 text-[10px] text-slate-400 gap-2 flex-wrap">
+                    <span>+${r.conditionGain}% if approved / -${r.conditionLoss}% if declined</span>
                     <div>${actionContent}</div>
                 </div>
             </div>
@@ -488,25 +496,26 @@ export function getAnnualManagerReportHtml(report, isAgeUpFlow = true) {
     }).join('');
 
     const approveAllBtn = pendingRepairs.length > 1 ? `
-        <button data-action="approveAllManagerRepairsAction" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5 mb-2">
+        <button type="button" data-action="approveAllManagerRepairsAction" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white text-xs font-bold py-2 rounded-xl transition flex items-center justify-center gap-1.5 mb-2">
             <i class="fas fa-check-double"></i> Approve All Pending Repairs (${pendingRepairs.length})
         </button>
     ` : '';
 
     return `
-        <div class="space-y-4">
+        <div class="space-y-3.5 text-left">
             <!-- MANAGER HEADER -->
-            <div class="bg-indigo-950/60 p-4 rounded-xl border border-indigo-700/60 text-center shadow-lg">
-                <div class="w-16 h-16 rounded-full overflow-hidden border-2 border-indigo-400 bg-slate-800 mx-auto mb-2 shadow-md">
+            <div class="bg-indigo-950/60 p-3.5 rounded-xl border border-indigo-700/60 flex items-center gap-3">
+                <div class="w-12 h-12 rounded-full overflow-hidden border-2 border-indigo-400 bg-slate-800 shrink-0">
                     ${renderAvatar(pm)}
                 </div>
-                <h3 class="text-white font-bold text-lg">${Utils.escapeHtml(pm.name)}</h3>
-                <p class="text-indigo-300 text-xs font-semibold">Annual Rental Portfolio Report • Age ${report.age}</p>
-                <p class="text-slate-300 text-xs mt-2 italic">"Here is your annual financial breakdown and property updates for this year."</p>
+                <div class="min-w-0">
+                    <h3 class="text-white font-bold text-base truncate">${Utils.escapeHtml(pm.name)}</h3>
+                    <p class="text-indigo-300 text-xs font-semibold">Annual Rental Portfolio Report · Age ${report.age}</p>
+                </div>
             </div>
 
             <!-- FINANCIAL SUMMARY -->
-            <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 grid grid-cols-3 gap-2 text-center">
+            <div class="bg-slate-800 p-3 rounded-xl border border-slate-700 grid grid-cols-3 gap-2 text-center">
                 <div class="bg-slate-900/80 p-2 rounded-lg border border-slate-700/50">
                     <div class="text-[9px] uppercase font-bold text-slate-400">Gross Rent</div>
                     <div class="text-green-400 font-bold text-xs mt-0.5">${Utils.formatMoney(report.gross)}</div>
@@ -521,50 +530,46 @@ export function getAnnualManagerReportHtml(report, isAgeUpFlow = true) {
                 </div>
             </div>
 
-            <!-- PER PROPERTY RENT -->
-            <div class="bg-slate-800 p-3 rounded-xl border border-slate-700 space-y-2">
-                <div class="text-slate-400 font-bold uppercase text-[10px] flex items-center gap-1.5">
-                    <i class="fas fa-building text-indigo-400"></i> Collected Rent by Property
-                </div>
-                <div class="space-y-1.5 max-h-40 overflow-y-auto pr-1">
-                    ${propsHtml}
-                </div>
-            </div>
-
-            <!-- ACTIVITY (RENEWALS / REPLACEMENTS) -->
-            ${activityHtml ? `
-                <div class="bg-slate-800 p-3 rounded-xl border border-slate-700 space-y-2">
-                    <div class="text-slate-400 font-bold uppercase text-[10px] flex items-center gap-1.5">
-                        <i class="fas fa-clipboard-check text-indigo-400"></i> Portfolio Activity
-                    </div>
-                    <div class="space-y-1.5 max-h-36 overflow-y-auto pr-1">
-                        ${activityHtml}
-                    </div>
-                </div>
-            ` : ''}
-
-            <!-- REPAIRS -->
+            <!-- REPAIRS (Shown prominently above accordions when present) -->
             ${repairs.length > 0 ? `
                 <div class="bg-slate-800 p-3 rounded-xl border border-slate-700 space-y-2">
                     <div class="flex justify-between items-center">
-                        <div class="text-slate-400 font-bold uppercase text-[10px] flex items-center gap-1.5">
+                        <div class="text-slate-300 font-bold uppercase text-[10px] flex items-center gap-1.5">
                             <i class="fas fa-tools text-amber-400"></i> Repair Requests (${repairs.length})
                         </div>
                         ${pendingRepairs.length > 0 ? '<span class="text-[10px] text-amber-400 font-bold">Action Needed</span>' : '<span class="text-[10px] text-green-400 font-bold">All Resolved</span>'}
                     </div>
                     ${approveAllBtn}
-                    <div class="space-y-2">
-                        ${repairsHtml}
-                    </div>
+                    <div class="space-y-2">${repairsHtml}</div>
                 </div>
             ` : ''}
 
-            <!-- DISMISS BUTTON -->
-            <div class="pt-2">
-                <button data-action="${isAgeUpFlow ? 'dismissManagerReportAction' : 'hideModal'}" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-xs transition shadow-lg shadow-indigo-900/40">
-                    <i class="fas fa-check mr-1.5"></i> ${isAgeUpFlow ? 'Done & Continue' : 'Close Report'}
-                </button>
-            </div>
+            <!-- PER PROPERTY RENT ACCORDION -->
+            <details class="bg-slate-800 rounded-xl border border-slate-700">
+                <summary class="px-3.5 py-2.5 text-slate-300 font-bold uppercase text-[10px] flex items-center justify-between cursor-pointer select-none">
+                    <span class="flex items-center gap-1.5"><i class="fas fa-building text-indigo-400"></i> Collected Rent by Property (${propsList.length})</span>
+                    <span class="text-emerald-300">+${Utils.formatMoney(report.net)}</span>
+                </summary>
+                <div class="px-3 pb-3 space-y-1.5 max-h-40 overflow-y-auto">${propsHtml}</div>
+            </details>
+
+            <!-- ACTIVITY ACCORDION -->
+            ${activityHtml ? `
+                <details class="bg-slate-800 rounded-xl border border-slate-700">
+                    <summary class="px-3.5 py-2.5 text-slate-300 font-bold uppercase text-[10px] flex items-center justify-between cursor-pointer select-none">
+                        <span class="flex items-center gap-1.5"><i class="fas fa-clipboard-check text-indigo-400"></i> Portfolio Activity (${activityList.length})</span>
+                    </summary>
+                    <div class="px-3 pb-3 space-y-1.5 max-h-36 overflow-y-auto">${activityHtml}</div>
+                </details>
+            ` : ''}
+
+            ${isAgeUpFlow ? `
+                <div class="pt-1">
+                    <button type="button" data-action="dismissManagerReportAction" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-3 rounded-xl text-xs transition shadow-lg shadow-indigo-900/40">
+                        <i class="fas fa-check mr-1.5"></i> Done & Continue
+                    </button>
+                </div>
+            ` : ''}
         </div>
     `;
 }
@@ -574,7 +579,7 @@ function updateManagerReportModal(report) {
     const user = state.gameState?.user;
     const pm = user?.propertyManager;
     const title = pm ? `Annual Report from ${Utils.escapeHtml(pm.name)}` : "Annual Rental Report";
-    UI.replaceModalContent(title, getAnnualManagerReportHtml(report, isAgeUpFlow));
+    UI.replaceModalContent(title, getAnnualManagerReportHtml(report, isAgeUpFlow), { showCloseBtn: !isAgeUpFlow });
 }
 
 export const renderAnnualManagerReportModal = (report, isAgeUpFlow = true) => {
@@ -658,7 +663,3 @@ export const dismissManagerReportAction = () => {
     UI.closeAllModals();
     processNextTenantDefaultEvent();
 };
-
-
-
-

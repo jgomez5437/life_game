@@ -53,10 +53,6 @@ export const openWeddingPlanner = (personId) => {
             <i class="fas fa-ring text-6xl text-pink-400 mb-6"></i>
             <h1 class="text-3xl font-bold text-white mb-2">Plan Your Wedding</h1>
             <p class="text-slate-300 text-sm mb-6">Choose how to marry ${Utils.escapeHtml(person.name)}.</p>
-            <div class="w-full mb-6 text-right">
-                <span class="text-slate-400 text-xs font-bold uppercase tracking-widest">Bank Balance</span><br>
-                <span class="text-green-400 font-bold text-xl">${Utils.formatMoney(user.money)}</span>
-            </div>
             <div class="w-full">
                 ${html}
                 <button data-action="renderPersonInteraction" data-args="&apos;${Utils.escapeHtml(personId)}&apos;" class="w-full mt-4 text-slate-400 hover:text-white text-sm">Go Back</button>

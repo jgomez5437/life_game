@@ -4,13 +4,31 @@ import { saveGame } from '../../core/main.js';
 import { addLog } from '../player/mainScreen.js';
 import { Utils } from '../../ui/utils.js';
 import { UI } from '../../ui/ui.js';
-export * from './vehicleDealerModals.js';
+import {
+    getMarketplaceTabsHtml,
+    renderVehicleDealer,
+    openVehicleDetailsModal,
+    buyVehicleCash,
+    buyVehicleLoan,
+    openTradeInModal,
+    executeTradeInPurchase,
+    buyVehicle
+} from './vehicleDealerModals.js';
+
+export {
+    getMarketplaceTabsHtml,
+    renderVehicleDealer,
+    openVehicleDetailsModal,
+    buyVehicleCash,
+    buyVehicleLoan,
+    openTradeInModal,
+    executeTradeInPurchase,
+    buyVehicle
+};
 
 const get = id => document.getElementById(id);
 
-// screens/shoppingScreen.js
-
-// Main shopping hub
+// Unified Marketplace entrypoint: jumps straight into active category tab
 export const renderShoppingHub = () => {
     const user = state.gameState.user;
 
@@ -19,64 +37,11 @@ export const renderShoppingHub = () => {
         return;
     }
 
-    UI.updateBottomNav('assets');
-    get('game-container').innerHTML = `
-        <div class="fade-in flex flex-col h-full max-w-lg mx-auto">
-            <div class="mb-4">
-                <button data-action="renderLifeDashboard" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to Life
-                </button>
-            </div>
-            
-            <div class="text-center mb-8">
-                <h2 class="text-3xl font-bold text-white mb-2">Marketplace</h2>
-                <p class="text-slate-400">What would you like to buy?</p>
-            </div>
-
-            <div class="grid grid-cols-1 gap-4">
-                
-                <button data-action="renderVehicleDealer" class="bg-slate-800 p-6 rounded-xl border border-slate-700 flex items-center justify-between hover:bg-slate-750 hover:border-blue-500 transition group">
-                    <div class="flex items-center gap-4">
-                        <div class="w-12 h-12 rounded-full bg-blue-900/30 flex items-center justify-center text-blue-400 text-xl group-hover:scale-110 transition">
-                            <i class="fas fa-car"></i>
-                        </div>
-                        <div class="text-left">
-                            <h3 class="font-bold text-white text-lg">Car Dealership</h3>
-                            <div class="text-xs text-slate-500">Buy transportation</div>
-                        </div>
-                    </div>
-                    <i class="fas fa-chevron-right text-slate-600 group-hover:text-white"></i>
-                </button>
-
-                <button data-action="renderRealEstateDealer" class="bg-slate-800 p-6 rounded-xl border border-slate-700 flex items-center justify-between hover:bg-slate-750 hover:border-green-500 transition group">
-                    <div class="flex items-center gap-4">
-                        <div class="w-12 h-12 rounded-full bg-green-900/30 flex items-center justify-center text-green-400 text-xl group-hover:scale-110 transition">
-                            <i class="fas fa-home"></i>
-                        </div>
-                        <div class="text-left">
-                            <h3 class="font-bold text-white text-lg">Real Estate</h3>
-                            <div class="text-xs text-slate-500">Buy houses & condos</div>
-                        </div>
-                    </div>
-                    <i class="fas fa-chevron-right text-slate-600 group-hover:text-white"></i>
-                </button>
-
-                <button data-action="renderJewelryDealer" class="bg-slate-800 p-6 rounded-xl border border-slate-700 flex items-center justify-between hover:bg-slate-750 hover:border-yellow-500 transition group">
-                    <div class="flex items-center gap-4">
-                        <div class="w-12 h-12 rounded-full bg-yellow-900/30 flex items-center justify-center text-yellow-400 text-xl group-hover:scale-110 transition">
-                            <i class="fas fa-gem"></i>
-                        </div>
-                        <div class="text-left">
-                            <h3 class="font-bold text-white text-lg">Jewelry & Luxury Goods</h3>
-                            <div class="text-xs text-slate-500">Watches, rings, fine jewelry</div>
-                        </div>
-                    </div>
-                    <i class="fas fa-chevron-right text-slate-600 group-hover:text-white"></i>
-                </button>
-
-            </div>
-        </div>
-    `;
+    if ((user.age || 0) >= 16) {
+        renderVehicleDealer();
+    } else {
+        renderJewelryDealer();
+    }
 };
 
 // Real Estate Screen
@@ -91,61 +56,56 @@ export const renderRealEstateDealer = () => {
     const properties = GameLogic.PROPERTIES_FOR_SALE || [];
 
     const propertyListHtml = properties.map(prop => {
-        const canCash = user.money >= prop.price;
         const monthlyMortgage = GameLogic.calculateMonthlyMortgage(prop.price);
-        const canMortgage = GameLogic.canAffordMortgage(user, prop.price);
+        const qualification = GameLogic.canAffordMortgage(user, monthlyMortgage);
+        const canCash = user.money >= prop.price;
+        const canMortgage = !!qualification?.allowed;
         const style = GameLogic.getPropertyIcon(prop.type);
 
         return `
-            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 flex flex-col gap-3 mb-3">
-                <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-3 min-w-0 flex-1">
-                        <div class="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
-                            <i class="fas ${style.icon} ${style.color} text-xl"></i>
-                        </div>
-                        <div class="min-w-0 flex-1">
-                            <h3 class="font-bold text-white text-base truncate">${prop.name}</h3>
-                            <p class="text-xs text-slate-400 mt-0.5">${prop.desc}</p>
+            <button type="button" data-action="openRealEstateDetailsModal" data-args="${prop.id}"
+                class="w-full text-left bg-slate-800 hover:bg-slate-750 hover:border-slate-500 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-3 mb-2.5 transition group">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
+                        <i class="fas ${style.icon} ${style.color} text-lg"></i>
+                    </div>
+                    <div class="min-w-0 flex-1">
+                        <h3 class="font-bold text-white text-sm truncate group-hover:text-green-300 transition">${Utils.escapeHtml(prop.name)}</h3>
+                        <div class="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
+                            <span class="capitalize">${Utils.escapeHtml(prop.type)}</span>
+                            <span>·</span>
+                            <span class="${canCash || canMortgage ? 'text-emerald-400' : 'text-slate-500'} font-semibold">
+                                ${canCash ? 'Cash or Loan' : (canMortgage ? 'Mortgage Eligible' : 'Locked')}
+                            </span>
                         </div>
                     </div>
-                    <div class="text-right shrink-0 ml-2">
-                        <div class="text-green-400 font-bold text-base">${Utils.formatMoney(prop.price)}</div>
-                        <div class="text-[11px] text-slate-400 font-semibold">${Utils.formatMoney(monthlyMortgage)}/mo est.</div>
+                </div>
+                <div class="flex items-center gap-2.5 shrink-0">
+                    <div class="text-right">
+                        <div class="text-green-400 font-bold text-sm">${Utils.formatMoney(prop.price)}</div>
+                        <div class="text-[11px] text-slate-400">${Utils.formatMoney(monthlyMortgage)}/mo est.</div>
                     </div>
+                    <i class="fas fa-chevron-right text-slate-500 group-hover:text-white text-xs"></i>
                 </div>
-
-                <div class="flex items-center justify-end flex-wrap gap-2 pt-2 border-t border-slate-700/60 text-xs">
-                    <button data-action="buyPropertyCash" data-args="${prop.id}" 
-                        ${canCash ? '' : 'disabled'}
-                        class="${canCash ? 'bg-green-600 hover:bg-green-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} px-3 py-1.5 rounded-lg font-bold text-xs transition">
-                        Pay Cash
-                    </button>
-                    
-                    <button data-action="buyPropertyMortgage" data-args="${prop.id}" 
-                        ${canMortgage ? '' : 'disabled'}
-                        class="${canMortgage ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} px-3 py-1.5 rounded-lg font-bold text-xs transition">
-                        Apply for Mortgage
-                    </button>
-                </div>
-            </div>
+            </button>
         `;
     }).join('');
 
     UI.updateBottomNav('assets');
     get('game-container').innerHTML = `
         <div class="fade-in flex flex-col h-full max-w-lg mx-auto w-full min-w-0">
-            <div class="mb-4">
-                <button data-action="renderShoppingHub" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to Market
+            <div class="mb-3 flex items-center justify-between">
+                <button type="button" data-action="renderAssets" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+                    <i class="fas fa-arrow-left"></i> Back to Assets
                 </button>
+                <span class="text-xs font-bold text-green-400">Cash: ${Utils.formatMoney(user.money)}</span>
             </div>
 
-            <div class="text-center mb-6">
-                <div class="w-14 h-14 rounded-full bg-green-900/50 flex items-center justify-center text-green-400 mx-auto mb-2 text-2xl">
-                    <i class="fas fa-home"></i>
-                </div>
-                <h2 class="text-2xl font-bold text-white">Century 21 Real Estate</h2>
-                <p class="text-slate-400 text-xs">Buy outright or apply for a 30-year fixed mortgage</p>
+            ${getMarketplaceTabsHtml('realestate', user)}
+
+            <div class="mb-3 px-1">
+                <h2 class="text-xl font-bold text-white">Century 21 Real Estate</h2>
+                <p class="text-slate-400 text-xs mt-0.5">Tap a property to buy outright or apply for a 30-yr mortgage</p>
             </div>
 
             <div class="flex-1 overflow-y-auto overflow-x-hidden pb-6">
@@ -153,6 +113,76 @@ export const renderRealEstateDealer = () => {
             </div>
         </div>
     `;
+};
+
+export const openRealEstateDetailsModal = (propertyId) => {
+    const user = state.gameState.user;
+    if ((user.age || 0) < 18) {
+        UI.showModal("Too Young", "You must be at least 18 years old to buy real estate.");
+        return;
+    }
+
+    const prop = (GameLogic.PROPERTIES_FOR_SALE || []).find(p => String(p.id) === String(propertyId));
+    if (!prop) return;
+
+    const style = GameLogic.getPropertyIcon(prop.type);
+    const canCash = user.money >= prop.price;
+    const monthlyMortgage = GameLogic.calculateMonthlyMortgage(prop.price);
+    const qualification = GameLogic.canAffordMortgage(user, monthlyMortgage);
+    const canMortgage = !!qualification?.allowed;
+
+    const modalHtml = `
+        <div class="space-y-4 text-left">
+            <div class="flex items-start gap-3">
+                <div class="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
+                    <i class="fas ${style.icon} ${style.color} text-xl"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <h4 class="font-bold text-white text-base leading-tight">${Utils.escapeHtml(prop.name)}</h4>
+                    <p class="text-xs text-slate-400 leading-relaxed mt-1">${Utils.escapeHtml(prop.desc)}</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-2 gap-2.5 bg-slate-900/70 p-3 rounded-xl border border-slate-700/70 text-xs">
+                <div>
+                    <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">Cash Price</span>
+                    <span class="text-green-400 font-bold text-sm">${Utils.formatMoney(prop.price)}</span>
+                </div>
+                <div>
+                    <span class="text-[10px] uppercase tracking-wider text-slate-400 font-bold block">30-Yr Fixed Est.</span>
+                    <span class="text-blue-400 font-bold text-sm">${Utils.formatMoney(monthlyMortgage)}/mo</span>
+                </div>
+            </div>
+
+            ${!canMortgage && qualification?.reason ? `
+                <div class="bg-amber-950/40 border border-amber-700/50 rounded-xl p-2.5 text-xs text-amber-200">
+                    <i class="fas fa-info-circle text-amber-400 mr-1"></i>${Utils.escapeHtml(qualification.reason)}
+                </div>
+            ` : ''}
+
+            <div class="space-y-2 pt-1">
+                <button type="button" data-action="buyPropertyCash" data-args="${prop.id}"
+                    ${canCash ? '' : 'disabled'}
+                    class="w-full py-2.5 px-4 rounded-xl font-bold text-sm transition flex items-center justify-between ${canCash ? 'bg-green-600 hover:bg-green-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'}">
+                    <span><i class="fas fa-money-bill-wave mr-2"></i>Pay Cash</span>
+                    <span>${Utils.formatMoney(prop.price)}</span>
+                </button>
+
+                <button type="button" data-action="buyPropertyMortgage" data-args="${prop.id}"
+                    ${canMortgage ? '' : 'disabled'}
+                    class="w-full py-2.5 px-4 rounded-xl font-bold text-sm transition flex items-center justify-between ${canMortgage ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'}">
+                    <span><i class="fas fa-landmark mr-2"></i>Apply for Mortgage</span>
+                    <span>${Utils.formatMoney(monthlyMortgage)}/mo</span>
+                </button>
+            </div>
+        </div>
+    `;
+
+    UI.showCustomModal({
+        title: prop.name,
+        content: modalHtml,
+        showCloseBtn: true
+    });
 };
 
 export const buyPropertyCash = (propertyId) => {
@@ -185,6 +215,7 @@ export const buyPropertyCash = (propertyId) => {
     GameLogic.adjustStat(user, 'happiness', 20);
     addLog(`Purchased ${prop.name} for ${Utils.formatMoney(prop.price)} in cash. (+20 Happiness)`, 'good');
     saveGame();
+    UI.closeAllModals();
     UI.updateHeader(user);
     renderRealEstateDealer();
     UI.showModal("Property Purchased", `Congratulations! You bought ${prop.name} for ${Utils.formatMoney(prop.price)} in cash.`);
@@ -227,6 +258,7 @@ export const buyPropertyMortgage = (propertyId) => {
     GameLogic.adjustStat(user, 'happiness', 20);
     addLog(`Acquired ${prop.name} with a mortgage (${Utils.formatMoney(monthlyMortgage)}/month). (+20 Happiness)`, 'good');
     saveGame();
+    UI.closeAllModals();
     UI.updateHeader(user);
     renderRealEstateDealer();
     UI.showModal("Mortgage Approved!", `You acquired ${prop.name}! Your monthly mortgage payment is ${Utils.formatMoney(monthlyMortgage)}.`);
@@ -248,13 +280,13 @@ export const renderJewelryDealer = (selectedCategory = 'all') => {
         { id: 'all', label: 'All Items', icon: 'fa-gem' },
         { id: 'ring', label: 'Rings', icon: 'fa-ring' },
         { id: 'watch', label: 'Watches', icon: 'fa-clock' },
-        { id: 'necklace', label: 'Necklaces & Accessories', icon: 'fa-box-open' }
+        { id: 'necklace', label: 'Accessories', icon: 'fa-box-open' }
     ];
 
     const categoryTabsHtml = categories.map(cat => {
         const active = cat.id === selectedCategory ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-400 hover:text-white border border-slate-700';
         return `
-            <button data-action="renderJewelryDealer" data-args="&apos;${cat.id}&apos;" class="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition whitespace-nowrap ${active}">
+            <button type="button" data-action="renderJewelryDealer" data-args="&apos;${cat.id}&apos;" class="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition whitespace-nowrap ${active}">
                 <i class="fas ${cat.icon}"></i> ${cat.label}
             </button>
         `;
@@ -269,10 +301,6 @@ export const renderJewelryDealer = (selectedCategory = 'all') => {
     const itemListHtml = filteredItems.map(item => {
         const canAfford = user.money >= item.price;
         const style = GameLogic.getJewelryIcon(item.type);
-        const buyBtnText = canAfford ? 'Buy' : "Can't Afford";
-        const buyBtnClass = canAfford
-            ? 'bg-amber-500 hover:bg-amber-400 text-slate-950 font-bold cursor-pointer'
-            : 'bg-slate-700 text-slate-500 cursor-not-allowed';
 
         let tierBadge = 'bg-slate-700 text-slate-300';
         if (item.tier === 'fine') tierBadge = 'bg-blue-900/60 text-blue-300 border border-blue-700';
@@ -280,26 +308,24 @@ export const renderJewelryDealer = (selectedCategory = 'all') => {
         else if (item.tier === 'heirloom') tierBadge = 'bg-amber-900/60 text-amber-300 border border-amber-500';
 
         return `
-            <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 mb-3 flex items-center justify-between gap-2 group hover:border-amber-500/50 transition">
-                <div class="flex items-center gap-4 min-w-0 flex-1">
-                    <div class="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center border border-slate-700 shrink-0">
-                        <i class="fas ${style.icon} ${style.color} text-xl"></i>
+            <button type="button" data-action="openJewelryDetailsModal" data-args="&apos;${item.id}&apos;" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 mb-2.5 flex items-center justify-between gap-2 group hover:border-amber-500/50 transition">
+                <div class="flex items-center gap-3 min-w-0 flex-1">
+                    <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-700 shrink-0">
+                        <i class="fas ${style.icon} ${style.color} text-lg"></i>
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2 flex-wrap">
-                            <h4 class="font-bold text-white text-sm truncate">${item.name}</h4>
-                            <span class="text-[9px] uppercase px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${tierBadge}">${item.tier}</span>
+                            <h4 class="font-bold text-white text-sm truncate group-hover:text-amber-300 transition">${Utils.escapeHtml(item.name)}</h4>
+                            <span class="text-[9px] uppercase px-1.5 py-0.5 rounded font-bold whitespace-nowrap ${tierBadge}">${Utils.escapeHtml(item.tier)}</span>
                         </div>
-                        <p class="text-xs text-slate-400 mt-0.5">${item.desc}</p>
+                        <div class="text-xs text-slate-400 mt-0.5 capitalize">${Utils.escapeHtml(item.type)} · ${canAfford ? 'Available' : 'Over budget'}</div>
                     </div>
                 </div>
-                <div class="text-right flex flex-col items-end gap-1 pl-2 shrink-0">
-                    <div class="text-green-400 font-bold text-sm">${Utils.formatMoney(item.price)}</div>
-                    <button data-action="buyJewelry" data-args="&apos;${item.id}&apos;" ${canAfford ? '' : 'disabled'} class="px-3 py-1 rounded text-xs transition whitespace-nowrap ${buyBtnClass}">
-                        ${buyBtnText}
-                    </button>
+                <div class="flex items-center gap-2 shrink-0 pl-2">
+                    <div class="${canAfford ? 'text-green-400' : 'text-slate-400'} font-bold text-sm">${Utils.formatMoney(item.price)}</div>
+                    <i class="fas fa-chevron-right text-slate-500 group-hover:text-white text-xs"></i>
                 </div>
-            </div>
+            </button>
         `;
     }).join('');
 
@@ -307,22 +333,21 @@ export const renderJewelryDealer = (selectedCategory = 'all') => {
     const prevScrollLeft = document.getElementById('jewelry-tab-nav')?.scrollLeft;
     get('game-container').innerHTML = `
         <div class="fade-in flex flex-col h-full max-w-lg mx-auto w-full min-w-0">
-            <div class="mb-4">
-                <button data-action="renderShoppingHub" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to Marketplace
+            <div class="mb-3 flex items-center justify-between">
+                <button type="button" data-action="renderAssets" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+                    <i class="fas fa-arrow-left"></i> Back to Assets
                 </button>
+                <span class="text-xs font-bold text-green-400">Cash: ${Utils.formatMoney(user.money)}</span>
             </div>
 
-            <div class="text-center mb-6">
-                <div class="w-16 h-16 rounded-full bg-amber-500/10 border border-amber-500/30 flex items-center justify-center mx-auto mb-2 text-amber-400 text-2xl shadow-lg">
-                    <i class="fas fa-gem"></i>
-                </div>
-                <h2 class="text-2xl font-bold text-white">Jewelry & Luxury Boutique</h2>
-                <p class="text-slate-400 text-xs mt-1">Fine jewelry, luxury watches, and proposal rings</p>
-                <div class="mt-2 font-bold text-sm text-green-400">Cash: ${Utils.formatMoney(user.money)}</div>
+            ${getMarketplaceTabsHtml('jewelry', user)}
+
+            <div class="mb-3 px-1">
+                <h2 class="text-xl font-bold text-white">Jewelry & Luxury Boutique</h2>
+                <p class="text-slate-400 text-xs mt-0.5">Fine jewelry, luxury watches, and proposal rings</p>
             </div>
 
-            <div id="jewelry-tab-nav" class="flex gap-1.5 mb-4 overflow-x-auto pb-1 touch-pan-x overscroll-contain select-none">
+            <div id="jewelry-tab-nav" class="flex gap-1.5 mb-3 overflow-x-auto pb-1 touch-pan-x overscroll-contain select-none">
                 ${categoryTabsHtml}
             </div>
 
@@ -333,6 +358,62 @@ export const renderJewelryDealer = (selectedCategory = 'all') => {
     `;
 
     UI.preserveTabScroll('jewelry-tab-nav', `[data-action="renderJewelryDealer"][data-args*="${selectedCategory}"]`, prevScrollLeft);
+};
+
+export const openJewelryDetailsModal = (itemId) => {
+    const user = state.gameState.user;
+    if ((user.age || 0) <= 12) {
+        UI.showModal("Too Young", "You must be at least 13 years old to buy fine jewelry.");
+        return;
+    }
+
+    const item = (GameLogic.JEWELRY_FOR_SALE || []).find(i => String(i.id) === String(itemId));
+    if (!item) return;
+
+    const style = GameLogic.getJewelryIcon(item.type);
+    const canAfford = user.money >= item.price;
+
+    const modalHtml = `
+        <div class="space-y-4 text-left">
+            <div class="flex items-start gap-3">
+                <div class="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center border border-slate-700 shrink-0">
+                    <i class="fas ${style.icon} ${style.color} text-xl"></i>
+                </div>
+                <div class="min-w-0 flex-1">
+                    <h4 class="font-bold text-white text-base leading-tight">${Utils.escapeHtml(item.name)}</h4>
+                    <p class="text-xs text-slate-400 leading-relaxed mt-1">${Utils.escapeHtml(item.desc)}</p>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-3 gap-2 bg-slate-900/70 p-3 rounded-xl border border-slate-700/70 text-xs text-center">
+                <div>
+                    <span class="text-[10px] uppercase text-slate-400 font-bold block">Price</span>
+                    <span class="text-green-400 font-bold">${Utils.formatMoney(item.price)}</span>
+                </div>
+                <div>
+                    <span class="text-[10px] uppercase text-slate-400 font-bold block">Tier</span>
+                    <span class="text-amber-300 font-bold capitalize">${Utils.escapeHtml(item.tier)}</span>
+                </div>
+                <div>
+                    <span class="text-[10px] uppercase text-slate-400 font-bold block">Appreciation</span>
+                    <span class="text-emerald-400 font-bold">+${((item.appreciationRate || 0) * 100).toFixed(1)}%/yr</span>
+                </div>
+            </div>
+
+            <button type="button" data-action="buyJewelry" data-args="&apos;${item.id}&apos;"
+                ${canAfford ? '' : 'disabled'}
+                class="w-full py-2.5 px-4 rounded-xl font-bold text-sm transition flex items-center justify-between ${canAfford ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-slate-700 text-slate-500 cursor-not-allowed'}">
+                <span><i class="fas fa-gem mr-2"></i>${canAfford ? 'Buy Item' : 'Insufficient Funds'}</span>
+                <span>${Utils.formatMoney(item.price)}</span>
+            </button>
+        </div>
+    `;
+
+    UI.showCustomModal({
+        title: item.name,
+        content: modalHtml,
+        showCloseBtn: true
+    });
 };
 
 export const buyJewelry = (itemId) => {
@@ -367,6 +448,7 @@ export const buyJewelry = (itemId) => {
     GameLogic.adjustStat(user, 'happiness', 5);
     addLog(`Purchased ${item.name} for ${Utils.formatMoney(item.price)}. (+5 Happiness)`, 'good');
     saveGame();
+    UI.closeAllModals();
     UI.updateHeader(user);
     renderJewelryDealer();
     UI.showModal("Purchase Successful", `You bought a ${item.name}! Check your Assets to wear, gift, or manage it.`);

@@ -292,6 +292,8 @@ export function renderLegalContent(user, stats) {
                     </button>
                 </div>
             </div>
+
+            ${renderEscapeContent(user, stats)}
         </div>
     `;
 }
@@ -316,12 +318,12 @@ export function renderVisitingContent(user, stats) {
 
             <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-3 shadow">
                 <div class="text-xs font-bold text-pink-400 uppercase tracking-wider flex items-center justify-between">
-                    <span><i class="fas fa-user-group mr-1.5"></i> Outside Visiting Room & Mail</span>
+                    <span><i class="fas fa-user-group mr-1.5"></i> Outside Visiting Room &amp; Mail</span>
                     <span class="text-[11px] text-slate-400">Cash: ${Utils.formatMoney(stats.canteenCash || 0)}</span>
                 </div>
-                <p class="text-xs text-slate-300">Incarceration strains social ties. Write handwritten letters or request visits to preserve relationships with spouse, family, and friends.</p>
+                <p class="text-xs text-slate-300">Write handwritten letters or request visits to preserve ties with spouse, family, and friends.</p>
                 
-                <div class="space-y-2.5 pt-1 max-h-72 overflow-y-auto">
+                <div class="space-y-2.5 pt-1">
                     ${relationships.length > 0 ? relationships.map(rel => {
                         const isSpouseOrPartner = rel.category === 'spouse' || rel.category === 'partner';
                         return `
@@ -395,19 +397,19 @@ export function renderEscapeContent(user, stats) {
                 <div class="grid grid-cols-2 gap-2 text-xs pt-1">
                     <button data-action="handlePrisonEscapeAction" data-args="tunnel" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-200 font-bold p-2.5 rounded-xl text-left transition">
                         <div class="font-bold flex items-center gap-1.5"><i class="fas fa-bore-hole text-amber-400"></i> Dig Cell Tunnel</div>
-                        <div class="text-[10px] text-slate-400 font-normal">Uses Smarts & Strength</div>
+                        <div class="text-[10px] text-slate-400 font-normal">Uses Smarts &amp; Strength</div>
                     </button>
                     <button data-action="handlePrisonEscapeAction" data-args="bribe_guard" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-200 font-bold p-2.5 rounded-xl text-left transition">
                         <div class="font-bold flex items-center gap-1.5"><i class="fas fa-hand-holding-dollar text-green-400"></i> Bribe Guard</div>
-                        <div class="text-[10px] text-slate-400 font-normal">Uses Guard Favor & Cash</div>
+                        <div class="text-[10px] text-slate-400 font-normal">Uses Guard Favor &amp; Cash</div>
                     </button>
                     <button data-action="handlePrisonEscapeAction" data-args="laundry_cart" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-200 font-bold p-2.5 rounded-xl text-left transition">
                         <div class="font-bold flex items-center gap-1.5"><i class="fas fa-shirt text-indigo-400"></i> Hide in Laundry Cart</div>
-                        <div class="text-[10px] text-slate-400 font-normal">Uses Agility & Looks</div>
+                        <div class="text-[10px] text-slate-400 font-normal">Uses Agility &amp; Looks</div>
                     </button>
                     <button data-action="handlePrisonEscapeAction" data-args="fence_cut" class="bg-red-950/80 hover:bg-red-900 border border-red-800 text-red-200 font-bold p-2.5 rounded-xl text-left transition">
                         <div class="font-bold flex items-center gap-1.5"><i class="fas fa-scissors text-red-400"></i> Wire Fence Cut</div>
-                        <div class="text-[10px] text-slate-400 font-normal">Uses Health & Stamina</div>
+                        <div class="text-[10px] text-slate-400 font-normal">Uses Health &amp; Stamina</div>
                     </button>
                 </div>
             </div>

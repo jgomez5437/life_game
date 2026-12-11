@@ -84,7 +84,7 @@ function safeBreakdown(user) {
 function statBar(label, icon, color, value) {
     const v = clamp(value);
     return `
-        <div class="desktop-stat-row">
+        <div id="desktop-stat-${label.toLowerCase()}" class="desktop-stat-row relative">
             <div class="flex items-center justify-between text-[11px] mb-1">
                 <span class="flex items-center gap-1.5 text-slate-300 font-semibold"><i class="fas ${icon} ${color.text} w-3 text-center"></i>${label}</span>
                 <span class="font-mono font-bold ${color.text}">${v}%</span>
@@ -162,7 +162,7 @@ export function renderProfilePanel(user) {
             </button>
 
             <div class="bg-slate-800/80 border border-slate-700/70 rounded-xl p-3 space-y-2.5">
-                <button type="button" data-action="openCashflowModal" class="w-full flex items-end justify-between group" title="Financial &amp; Net Worth Breakdown">
+                <button id="desktop-profile-bank-wrap" type="button" data-action="openCashflowModal" class="relative w-full flex items-end justify-between group" title="Financial &amp; Net Worth Breakdown">
                     <div class="text-left">
                         <div class="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Bank Balance</div>
                         <div id="desktop-profile-bank" class="text-2xl font-extrabold font-mono ${money < 0 ? 'text-red-400' : 'text-green-400'} leading-tight">${esc(Utils.formatMoney(money))}</div>
@@ -177,14 +177,6 @@ export function renderProfilePanel(user) {
                     <div class="bg-slate-900/60 rounded-lg px-2.5 py-1.5 border border-slate-700/50">
                         <div class="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Cashflow</div>
                         <div id="desktop-profile-cashflow" class="text-xs font-bold font-mono ${netColor} truncate">${esc(netText)}</div>
-                    </div>
-                    <div class="bg-slate-900/60 rounded-lg px-2.5 py-1.5 border border-slate-700/50">
-                        <div class="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Income</div>
-                        <div class="text-xs font-bold font-mono text-emerald-400 truncate">${esc(Utils.formatMoney(income))}/mo</div>
-                    </div>
-                    <div class="bg-slate-900/60 rounded-lg px-2.5 py-1.5 border border-slate-700/50">
-                        <div class="text-[9px] uppercase tracking-wider text-slate-400 font-bold">Expenses</div>
-                        <div class="text-xs font-bold font-mono text-rose-400 truncate">${esc(Utils.formatMoney(outflow))}/mo</div>
                     </div>
                 </div>
             </div>
@@ -208,10 +200,9 @@ export function renderProfilePanel(user) {
 
             ${vipHtml}
 
-            <div class="grid grid-cols-2 gap-2 pt-1">
-                <button type="button" data-action="openPlayerOverviewModal" class="btn-nav rounded-lg py-2 text-[11px] font-bold text-slate-200 flex items-center justify-center gap-1.5"><i class="fas fa-id-card text-blue-400"></i> Overview</button>
-                <button type="button" data-action="openSettingsModal" class="btn-nav rounded-lg py-2 text-[11px] font-bold text-slate-200 flex items-center justify-center gap-1.5"><i class="fas fa-cog text-slate-400"></i> Settings</button>
-            </div>
+            <button type="button" data-action="openPlayerOverviewModal" class="btn-nav w-full rounded-lg py-2 text-[11px] font-bold text-slate-200 flex items-center justify-center gap-1.5">
+                <i class="fas fa-id-card text-blue-400"></i> Life Overview
+            </button>
         </div>`;
 }
 
@@ -263,7 +254,7 @@ export function renderActionPanel(user, activeTab = 'home') {
     }).join('');
 
     const isHome = activeTab === 'home';
-    const recs = buildRecommendations(user).slice(0, 8);
+    const recs = buildRecommendations(user).slice(0, 4);
     const recsHtml = recs.length
         ? recs.map(recommendationCard).join('')
         : '<div class="text-xs text-slate-500 italic px-1">Nothing urgent right now. Live your life!</div>';

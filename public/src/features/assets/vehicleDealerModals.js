@@ -5,9 +5,35 @@ import { addLog } from '../player/mainScreen.js';
 import { Utils } from '../../ui/utils.js';
 import { UI } from '../../ui/ui.js';
 
-const get = id => document.getElementById(id);
-
 let currentVehicleShowroom = 'used';
+
+export function getMarketplaceTabsHtml(activeMarket, user) {
+    const age = user?.age || 0;
+    const tabs = [
+        { id: 'vehicles', label: 'Vehicles', icon: 'fa-car', action: 'renderVehicleDealer', minAge: 16 },
+        { id: 'realestate', label: 'Real Estate', icon: 'fa-home', action: 'renderRealEstateDealer', minAge: 18 },
+        { id: 'jewelry', label: 'Jewelry', icon: 'fa-gem', action: 'renderJewelryDealer', minAge: 13 }
+    ];
+
+    return `
+        <div class="grid grid-cols-3 gap-1 p-1 bg-slate-900 border border-slate-700/80 rounded-xl mb-3 shrink-0">
+            ${tabs.map(t => {
+                const locked = age < t.minAge;
+                const active = activeMarket === t.id;
+                return `
+                    <button type="button" data-action="${t.action}" class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
+                        active
+                            ? 'bg-blue-600 text-white shadow-sm'
+                            : (locked ? 'text-slate-500 hover:text-slate-300' : 'text-slate-400 hover:text-white')
+                    }">
+                        <i class="fas ${locked ? 'fa-lock' : t.icon} text-[11px]"></i>
+                        <span>${t.label}</span>
+                    </button>
+                `;
+            }).join('')}
+        </div>
+    `;
+}
 
 export const renderVehicleDealer = (showroomCategory) => {
     const user = state.gameState.user;
@@ -62,31 +88,31 @@ export const renderVehicleDealer = (showroomCategory) => {
     }).join('');
 
     UI.updateBottomNav('assets');
-    get('game-container').innerHTML = `
+    document.getElementById('game-container').innerHTML = `
         <div class="fade-in flex flex-col h-full max-w-lg mx-auto w-full min-w-0">
-            <div class="mb-3">
-                <button data-action="renderShoppingHub" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to Market
+            <div class="mb-3 flex items-center justify-between">
+                <button type="button" data-action="renderAssets" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+                    <i class="fas fa-arrow-left"></i> Back to Assets
                 </button>
+                <span class="text-xs font-bold text-green-400">Cash: ${Utils.formatMoney(user.money)}</span>
             </div>
 
-            <div class="text-center mb-4">
-                <div class="w-12 h-12 rounded-full bg-blue-900/50 flex items-center justify-center text-blue-400 mx-auto mb-2 text-xl">
-                    <i class="fas fa-car"></i>
-                </div>
-                <h2 class="text-2xl font-bold text-white">${Utils.escapeHtml(user.city)} Auto Dealership</h2>
+            ${getMarketplaceTabsHtml('vehicles', user)}
+
+            <div class="mb-3 px-1">
+                <h2 class="text-xl font-bold text-white">${Utils.escapeHtml(user.city)} Auto Dealership</h2>
                 <p class="text-slate-400 text-xs mt-0.5">Tap a vehicle to buy outright, finance, or trade in</p>
             </div>
 
             <!-- Showroom Tabs -->
             <div class="flex bg-slate-900 p-1 rounded-xl mb-3 border border-slate-700 text-[11px] sm:text-xs gap-1 shrink-0">
-                <button data-action="renderVehicleDealer" data-args="'used'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition whitespace-nowrap ${currentVehicleShowroom === 'used' ? 'bg-slate-800 text-amber-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
+                <button type="button" data-action="renderVehicleDealer" data-args="'used'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition whitespace-nowrap ${currentVehicleShowroom === 'used' ? 'bg-slate-800 text-amber-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
                     <i class="fas fa-wrench mr-1"></i>Used Lot
                 </button>
-                <button data-action="renderVehicleDealer" data-args="'mall'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition whitespace-nowrap ${currentVehicleShowroom === 'mall' ? 'bg-slate-800 text-blue-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
+                <button type="button" data-action="renderVehicleDealer" data-args="'mall'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition whitespace-nowrap ${currentVehicleShowroom === 'mall' ? 'bg-slate-800 text-blue-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
                     <i class="fas fa-car mr-1"></i>Auto Mall
                 </button>
-                <button data-action="renderVehicleDealer" data-args="'exotic'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition whitespace-nowrap ${currentVehicleShowroom === 'exotic' ? 'bg-slate-800 text-purple-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
+                <button type="button" data-action="renderVehicleDealer" data-args="'exotic'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition whitespace-nowrap ${currentVehicleShowroom === 'exotic' ? 'bg-slate-800 text-purple-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
                     <i class="fas fa-fire mr-1"></i>Exotics
                 </button>
             </div>
@@ -305,11 +331,9 @@ export const openTradeInModal = (carId) => {
         const trade = GameLogic.calculateTradeInValue(v);
         const style = GameLogic.getVehicleIcon(v.type);
 
-        // Cash calculations with trade-in
         const cashDue = Math.max(0, car.price - trade.netEquity);
         const canAffordCash = user.money >= cashDue;
 
-        // Finance calculations with trade-in
         const remainingDown = Math.max(0, baseLoanInfo.downPayment - trade.netEquity);
         const canAffordDown = user.money >= remainingDown;
 
@@ -321,74 +345,54 @@ export const openTradeInModal = (carId) => {
         const monthlyEst = adjustedPrincipal > 0 ? adjustedLoan.monthlyPayment : 0;
 
         return `
-            <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex flex-col gap-2.5">
+            <div class="bg-slate-800 p-3 rounded-xl border border-slate-700 flex flex-col gap-2">
                 <div class="flex items-center justify-between gap-2">
-                    <div class="flex items-center gap-3 min-w-0 flex-1">
-                        <div class="w-10 h-10 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
-                            <i class="fas ${style.icon} ${style.color}"></i>
+                    <div class="flex items-center gap-2.5 min-w-0 flex-1">
+                        <div class="w-9 h-9 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
+                            <i class="fas ${style.icon} ${style.color} text-sm"></i>
                         </div>
                         <div class="min-w-0 flex-1">
-                            <div class="flex items-center gap-2 flex-wrap">
-                                <h4 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(v.name)}</h4>
-                                ${v.isPrimary ? `<span class="bg-blue-900/80 text-blue-300 text-[10px] font-bold px-1.5 py-0.5 rounded border border-blue-700 whitespace-nowrap">Primary</span>` : ''}
-                            </div>
-                            <div class="text-xs text-slate-400 mt-0.5">
-                                Cond: <strong class="text-white">${v.condition}%</strong> • Value: <strong class="text-slate-300">${Utils.formatMoney(v.value)}</strong>
-                            </div>
+                            <h4 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(v.name)}</h4>
+                            <div class="text-[11px] text-slate-400">Cond: ${v.condition}% · Value: ${Utils.formatMoney(v.value)}</div>
                         </div>
                     </div>
                     <div class="text-right shrink-0">
-                        <div class="text-amber-400 font-bold text-xs">+${Utils.formatMoney(trade.tradeInValue)} Trade</div>
-                        ${trade.loanPayoff > 0 ? `<div class="text-[10px] text-red-400 font-semibold">-${Utils.formatMoney(trade.loanPayoff)} Payoff</div>` : ''}
-                        <div class="text-xs text-green-400 font-bold mt-0.5">Credit: ${Utils.formatMoney(trade.netEquity)}</div>
+                        <div class="text-xs text-green-400 font-bold">+${Utils.formatMoney(trade.netEquity)} Credit</div>
+                        ${trade.loanPayoff > 0 ? `<div class="text-[10px] text-red-400">-${Utils.formatMoney(trade.loanPayoff)} payoff</div>` : ''}
                     </div>
                 </div>
 
-                <div class="flex items-center justify-between flex-wrap gap-2 pt-2 border-t border-slate-700/60 text-xs">
-                    <div class="text-slate-300 text-xs">
-                        Cash: <strong class="text-green-400 font-bold">${Utils.formatMoney(cashDue)}</strong>
-                        <span class="text-slate-500 mx-1">|</span>
-                        Finance: <strong class="text-blue-400 font-bold">${Utils.formatMoney(remainingDown)} down</strong> (${Utils.formatMoney(monthlyEst)}/mo)
-                    </div>
-
-                    <div class="flex items-center gap-2 ml-auto">
-                        <button data-action="executeTradeInPurchase" data-args="${car.id}, ${v.id}, 'cash'"
-                            ${canAffordCash ? '' : 'disabled'}
-                            class="${canAffordCash ? 'bg-green-600 hover:bg-green-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} px-2.5 py-1.5 rounded-lg font-bold text-xs transition whitespace-nowrap">
-                            Pay Cash
-                        </button>
-                        <button data-action="executeTradeInPurchase" data-args="${car.id}, ${v.id}, 'loan'"
-                            ${canAffordDown ? '' : 'disabled'}
-                            class="${canAffordDown ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} px-2.5 py-1.5 rounded-lg font-bold text-xs transition whitespace-nowrap">
-                            Finance
-                        </button>
-                    </div>
+                <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-700/60 text-xs">
+                    <button type="button" data-action="executeTradeInPurchase" data-args="${car.id}, ${v.id}, 'cash'"
+                        ${canAffordCash ? '' : 'disabled'}
+                        class="${canAffordCash ? 'bg-green-600 hover:bg-green-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-1.5 px-2 rounded-lg font-bold text-[11px] transition">
+                        Cash (${Utils.formatMoney(cashDue)})
+                    </button>
+                    <button type="button" data-action="executeTradeInPurchase" data-args="${car.id}, ${v.id}, 'loan'"
+                        ${canAffordDown ? '' : 'disabled'}
+                        class="${canAffordDown ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-1.5 px-2 rounded-lg font-bold text-[11px] transition">
+                        Finance (${Utils.formatMoney(remainingDown)} · ${Utils.formatMoney(monthlyEst)}/mo)
+                    </button>
                 </div>
             </div>
         `;
     }).join('');
 
     const modalContent = `
-        <div class="space-y-4">
-            <div class="bg-slate-900 p-3 rounded-lg border border-slate-700 text-xs text-slate-300 flex items-center justify-between gap-2">
-                <div class="min-w-0">
-                    <span class="text-slate-400 uppercase text-[10px] font-bold block">Target Vehicle</span>
-                    <strong class="text-white text-sm truncate block">${Utils.escapeHtml(targetDisplayName)}</strong>
-                </div>
-                <div class="text-right shrink-0">
-                    <span class="text-slate-400 uppercase text-[10px] font-bold block">Purchase Price</span>
-                    <strong class="text-green-400 text-sm">${Utils.formatMoney(car.price)}</strong>
-                </div>
+        <div class="space-y-3.5 text-left">
+            <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 text-xs flex items-center justify-between gap-2">
+                <strong class="text-white text-sm truncate">${Utils.escapeHtml(targetDisplayName)}</strong>
+                <strong class="text-green-400 text-sm shrink-0">${Utils.formatMoney(car.price)}</strong>
             </div>
 
-            <p class="text-xs text-slate-400">Select which vehicle to trade in. The dealership appraises your vehicle at 80% market value and settles any active loans:</p>
+            <p class="text-xs text-slate-400">Vehicles are appraised at 80% value and any active auto loan is settled at closing.</p>
 
-            <div class="max-h-72 overflow-y-auto overflow-x-hidden space-y-2.5 pr-1">
+            <div class="max-h-72 overflow-y-auto overflow-x-hidden space-y-2 pr-1">
                 ${vehicleRowsHtml}
             </div>
 
-            <div class="text-right pt-2">
-                <button data-action="hideModal" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs rounded-lg transition">Back</button>
+            <div class="text-right pt-1">
+                <button type="button" data-action="hideModal" class="px-4 py-2 bg-slate-700 hover:bg-slate-600 text-white font-bold text-xs rounded-lg transition">Back</button>
             </div>
         </div>
     `;
@@ -430,8 +434,6 @@ export const executeTradeInPurchase = (carId, tradeInAssetId, method) => {
         }
 
         user.money -= cashDue;
-
-        // Remove traded-in asset
         user.assets.splice(tradeIndex, 1);
 
         const newAsset = {
@@ -462,7 +464,6 @@ export const executeTradeInPurchase = (carId, tradeInAssetId, method) => {
         renderVehicleDealer();
         UI.showModal("Trade-In Successful!", `You traded in your ${Utils.escapeHtml(tradeAsset.name)} for ${Utils.formatMoney(trade.netEquity)} credit and paid ${Utils.formatMoney(cashDue)} cash for your new ${Utils.escapeHtml(cleanName)}!`);
     } else {
-        // Loan / Financing
         const baseLoanInfo = GameLogic.calculateAutoLoan(car.price, 0.15, 4);
         const remainingDown = Math.max(0, baseLoanInfo.downPayment - trade.netEquity);
 
@@ -473,14 +474,12 @@ export const executeTradeInPurchase = (carId, tradeInAssetId, method) => {
 
         user.money -= remainingDown;
 
-        // Excess equity reduces principal
         const excessEquity = Math.max(0, trade.netEquity - baseLoanInfo.downPayment);
         const adjustedPrincipal = Math.max(0, baseLoanInfo.principal - excessEquity);
         const adjustedLoan = adjustedPrincipal > 0
             ? GameLogic.calculateAutoLoan(adjustedPrincipal + remainingDown, remainingDown > 0 ? (remainingDown / (adjustedPrincipal + remainingDown)) : 0, 4)
             : { monthlyPayment: 0, annualRate: baseLoanInfo.annualRate };
 
-        // Remove traded-in asset
         user.assets.splice(tradeIndex, 1);
 
         const newAsset = {
