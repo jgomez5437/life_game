@@ -82,7 +82,7 @@ export function initPrisonState(user, verdictResult) {
     user.prisonSecurity = security.level;
     user.facilityName = security.facilityName;
     user.prisonStats = {
-        respect: 25,
+        respect: user.careerTrack === 'mafia_syndicate' ? 45 : 25,
         guardRelation: 50,
         gang: 'None',
         canteenCash: Math.max(0, Math.min(250, Math.floor(Math.max(0, user.money || 0) * 0.1))),
@@ -94,6 +94,17 @@ export function initPrisonState(user, verdictResult) {
     };
     user.cellmate = generateCellmate(security.level);
     user.yardInmates = generateYardInmates(security.level);
+
+    if (user.careerTrack === 'mafia_syndicate') {
+        user.retainedMafiaCareer = {
+            careerTrack: 'mafia_syndicate',
+            careerLevel: user.careerLevel || 0,
+            jobTitle: user.jobTitle || 'Associate',
+            jobSalary: user.jobSalary || user.salary || 0,
+            yearsInRole: user.yearsInRole || 0,
+            yearsInCareer: user.yearsInCareer || 0
+        };
+    }
 
     if (Array.isArray(user.relationships)) {
         user.relationships.forEach(rel => {
@@ -135,6 +146,23 @@ export function initPrisonState(user, verdictResult) {
     user.universityEnrolled = false;
     user.gradSchoolEnrolled = false;
     user.isStudent = false;
+}
+
+export function restoreRetainedMafiaCareer(user) {
+    if (!user || !user.retainedMafiaCareer || typeof user.retainedMafiaCareer !== 'object') {
+        return { restored: false, jobTitle: null };
+    }
+    const retained = user.retainedMafiaCareer;
+    user.careerTrack = retained.careerTrack || 'mafia_syndicate';
+    user.careerLevel = Number.isFinite(Number(retained.careerLevel)) ? Number(retained.careerLevel) : 0;
+    user.jobTitle = retained.jobTitle || 'Associate';
+    user.jobSalary = Number.isFinite(Number(retained.jobSalary)) ? Number(retained.jobSalary) : 0;
+    user.salary = user.jobSalary;
+    user.yearsInRole = Number.isFinite(Number(retained.yearsInRole)) ? Number(retained.yearsInRole) : 0;
+    user.yearsInCareer = Number.isFinite(Number(retained.yearsInCareer)) ? Number(retained.yearsInCareer) : 0;
+    user.mafiaCrimesThisYear = 0;
+    user.retainedMafiaCareer = null;
+    return { restored: true, jobTitle: user.jobTitle };
 }
 
 export function processPrisonAgeUp(user) {
@@ -274,11 +302,18 @@ export function processPrisonAgeUp(user) {
         user.inPrison = false;
         user.money = (user.money || 0) + 250; // Gate money
         user.prisonSentenceRemaining = 0;
+        const restored = restoreRetainedMafiaCareer(user);
+        let releaseMsg = "You served your full prison sentence and were released back into society with $250 in gate money!";
+        if (restored.restored) {
+            const syndicateNote = `The Syndicate welcomed you back as a ${restored.jobTitle} upon your release.`;
+            events.push(syndicateNote);
+            releaseMsg += ` ${syndicateNote}`;
+        }
         return {
             released: true,
             events,
             newCellmate: null,
-            message: "You served your full prison sentence and were released back into society with $250 in gate money!"
+            message: releaseMsg
         };
     }
 

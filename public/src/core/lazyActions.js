@@ -329,6 +329,16 @@ export const maxGodModeStats = lazy('store', 'maxGodModeStats');
 export const applyGodModeStats = lazy('store', 'applyGodModeStats');
 export const openGodModeHubModal = lazy('store', 'openGodModeHubModal');
 export const openSocialAvatarPicker = lazy('store', 'openSocialAvatarPicker');
+export const switchGodModeTab = lazy('store', 'switchGodModeTab');
+export const godModeAddCash = lazy('store', 'godModeAddCash');
+export const godModeSetCustomCash = lazy('store', 'godModeSetCustomCash');
+export const godModeAgeJump = lazy('store', 'godModeAgeJump');
+export const godModeSetCustomAge = lazy('store', 'godModeSetCustomAge');
+export const godModeCureAndClear = lazy('store', 'godModeCureAndClear');
+export const godModeMaxRelationships = lazy('store', 'godModeMaxRelationships');
+export const godModeMaxSkills = lazy('store', 'godModeMaxSkills');
+export const godModeFilterEvents = lazy('store', 'godModeFilterEvents');
+export const godModeTriggerEvent = lazy('store', 'godModeTriggerEvent');
 
 export const renderGodModeAvatarModal = lazy('godModeAvatar', 'renderGodModeAvatarModal');
 export const updateGodModeAvatarTrait = lazy('godModeAvatar', 'updateGodModeAvatarTrait');
@@ -377,6 +387,7 @@ export const executeInmateAttack = lazy('prison', 'executeInmateAttack');
 // Time Machine & Save Slots
 export const renderTimeMachineModal = lazy('timeMachine', 'renderTimeMachineModal');
 export const rewindToAge = lazy('timeMachine', 'rewindToAge');
+export const reincarnateFromAncestor = lazy('timeMachine', 'reincarnateFromAncestor');
 export const renderSaveSlotManagerModal = lazy('saveSlotManager', 'renderSaveSlotManagerModal');
 export const loadSlot = lazy('saveSlotManager', 'loadSlot');
 export const branchCurrentSave = lazy('saveSlotManager', 'branchCurrentSave');

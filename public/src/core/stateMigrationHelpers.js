@@ -114,3 +114,103 @@ export function attemptStoreCompaction(store) {
     });
     return compacted;
 }
+
+const MAX_STATE_DEPTH = 32;
+
+/**
+ * Recursively deep clones an object safely.
+ */
+export function deepClone(obj, visited = new WeakMap(), depth = 0) {
+    if (obj === null || typeof obj !== 'object') {
+        return obj;
+    }
+    if (depth > MAX_STATE_DEPTH) {
+        return undefined;
+    }
+    if (depth === 0 && typeof structuredClone === 'function') {
+        try {
+            return structuredClone(obj);
+        } catch (e) {}
+    }
+    if (visited.has(obj)) {
+        return visited.get(obj);
+    }
+    if (obj instanceof Date) {
+        return new Date(obj.getTime());
+    }
+    if (Array.isArray(obj)) {
+        const arrCopy = [];
+        visited.set(obj, arrCopy);
+        for (let i = 0; i < obj.length; i++) {
+            arrCopy[i] = deepClone(obj[i], visited, depth + 1);
+        }
+        return arrCopy;
+    }
+    const objCopy = Object.create(Object.getPrototypeOf(obj));
+    visited.set(obj, objCopy);
+    for (const key of Object.keys(obj)) {
+        if (['__proto__', 'constructor', 'prototype'].includes(key)) continue;
+        objCopy[key] = deepClone(obj[key], visited, depth + 1);
+    }
+    return objCopy;
+}
+
+/**
+ * Sanitizes game state recursively, capping depth & numbers and stripping dangerous keys.
+ */
+export function sanitizeGameState(obj, visited = new WeakSet(), depth = 0) {
+    if (obj === null || obj === undefined) return obj;
+    if (typeof obj === 'number') {
+        if (Number.isNaN(obj)) return 0;
+        if (obj === Infinity || obj > Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
+        if (obj === -Infinity || obj < -Number.MAX_SAFE_INTEGER) return -Number.MAX_SAFE_INTEGER;
+        return obj;
+    }
+    if (typeof obj !== 'object') return obj;
+    if (depth > MAX_STATE_DEPTH) return null;
+    if (visited.has(obj)) return obj;
+    visited.add(obj);
+    if (Array.isArray(obj)) {
+        return obj.map(item => sanitizeGameState(item, visited, depth + 1));
+    }
+    const sanitized = {};
+    for (const key of Object.keys(obj)) {
+        if (['__proto__', 'constructor', 'prototype', 'purchasedPacks', 'godMode', 'isVIP', 'vipLevel'].includes(key)) continue;
+        const val = obj[key];
+        if (val !== undefined) {
+            sanitized[key] = sanitizeGameState(val, visited, depth + 1);
+        }
+    }
+    return sanitized;
+}
+
+export function sanitizePoliticalCareer(rawPol, toNum, toStr, toBool) {
+    if (!rawPol || typeof rawPol !== 'object' || Array.isArray(rawPol)) return null;
+    const rawPols = (rawPol.activePolicies && typeof rawPol.activePolicies === 'object') ? rawPol.activePolicies : {};
+    return {
+        officeKey: rawPol.officeKey ? toStr(rawPol.officeKey, null) : null,
+        officeTitle: rawPol.officeTitle ? toStr(rawPol.officeTitle, null) : null,
+        tier: toNum(rawPol.tier, 0, 0, 10),
+        officesHeld: Array.isArray(rawPol.officesHeld) ? rawPol.officesHeld.map(o => toStr(o)).filter(Boolean).slice(0, 20) : [],
+        party: toStr(rawPol.party, 'Independent'),
+        termYear: toNum(rawPol.termYear, 0, 0, 10),
+        termLength: toNum(rawPol.termLength, 2, 1, 10),
+        termsServed: toNum(rawPol.termsServed, 0, 0, 50),
+        consecutiveTerms: toNum(rawPol.consecutiveTerms, 0, 0, 50),
+        approvalRating: toNum(rawPol.approvalRating, 55, 0, 100),
+        campaignWarChest: toNum(rawPol.campaignWarChest, 0, 0),
+        scandalHeat: toNum(rawPol.scandalHeat, 0, 0, 100),
+        billsPassed: Array.isArray(rawPol.billsPassed) ? rawPol.billsPassed.map(b => toStr(b)).filter(Boolean).slice(0, 100) : [],
+        actionsThisYear: toNum(rawPol.actionsThisYear, 0, 0, 20),
+        activePolicies: {
+            taxModifier: Math.max(-0.30, Math.min(0.35, Number(rawPols.taxModifier) || 0)),
+            healthSubsidy: Math.max(0, Math.min(0.75, Number(rawPols.healthSubsidy) || 0)),
+            businessBoom: Math.max(-0.20, Math.min(0.30, Number(rawPols.businessBoom) || 0))
+        },
+        retiredHeadOfState: toBool(rawPol.retiredHeadOfState, false),
+        speakingToursThisYear: toNum(rawPol.speakingToursThisYear, 0, 0, 10),
+        impeached: toBool(rawPol.impeached, false),
+        highestTierReached: toNum(rawPol.highestTierReached, 0, 0, 10),
+        highestOfficeTitle: rawPol.highestOfficeTitle ? toStr(rawPol.highestOfficeTitle, null) : null
+    };
+}

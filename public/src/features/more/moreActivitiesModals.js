@@ -31,6 +31,12 @@ export function openGymModal() {
     const { boost, cost } = GameLogic.calculateOneTimeGymVisit();
     const isMember = Boolean(user.gymMembership);
     const workoutCostLabel = isMember ? 'Free (Member)' : Utils.formatMoney(cost);
+    const maxGymVisits = 4;
+    const visitsUsed = user.gymVisitsThisYear || 0;
+    const visitsLeft = Math.max(0, maxGymVisits - visitsUsed);
+    const dietKey = user.diet || (user.hasBetterDiet ? 'balanced' : 'junk');
+    const dietPlan = GameLogic.getDietPlan ? GameLogic.getDietPlan(dietKey) : { gymBonus: 1 };
+    const effectiveBoost = (dietPlan?.gymBonus || 1) > 1 ? Math.max(boost + 1, Math.round(boost * dietPlan.gymBonus)) : boost;
 
     const html = `
         <div class="space-y-3 text-left">
@@ -43,10 +49,13 @@ export function openGymModal() {
                 <div class="text-xs text-slate-400 mt-0.5">
                     ${isMember ? '$50/mo ($600/yr) • Unlimited free workouts &amp; +1 annual Health' : 'Pay $20 per visit or join for $50/mo'}
                 </div>
+                <div class="text-[11px] text-cyan-300 font-semibold mt-1">
+                    Annual sessions remaining: ${visitsLeft} / ${maxGymVisits}${(dietPlan?.gymBonus || 1) > 1 ? ' · Keto +Gym Bonus Active' : ''}
+                </div>
             </div>
 
-            <button type="button" data-action="visitGymOneTime" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-between">
-                <span class="flex items-center gap-2"><i class="fas fa-dumbbell"></i> Workout Today (+${boost} Health, +Looks, +3 Happiness)</span>
+            <button type="button" data-action="visitGymOneTime" ${visitsLeft <= 0 ? 'disabled' : ''} class="w-full ${visitsLeft <= 0 ? 'bg-slate-700 opacity-60 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-500'} text-white font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-between">
+                <span class="flex items-center gap-2"><i class="fas fa-dumbbell"></i> ${visitsLeft <= 0 ? 'Annual Limit Reached (4/4)' : `Workout Today (+${effectiveBoost} Health, +Looks, +3 Happiness)`}</span>
                 <span class="font-extrabold">${workoutCostLabel}</span>
             </button>
 
@@ -75,17 +84,27 @@ export function visitGymOneTime() {
         UI.showModal("Too Young", "You must be at least 12 to go to the gym.");
         return;
     }
+    if ((user.gymVisitsThisYear || 0) >= 4) {
+        UI.showModal("Annual Limit Reached", "You've already completed all 4 gym sessions this year. Rest up and come back next year!");
+        return;
+    }
     const { boost, cost } = GameLogic.calculateOneTimeGymVisit();
     const actualCost = user.gymMembership ? 0 : cost;
 
     if (actualCost <= 0 || (user.money || 0) >= actualCost) {
         if (actualCost > 0) user.money -= actualCost;
-        const healthGain = boost;
-        const looksGain = Math.floor(Math.random() * 4) + 2;
+        const dietKey = user.diet || (user.hasBetterDiet ? 'balanced' : 'junk');
+        const dietPlan = GameLogic.getDietPlan ? GameLogic.getDietPlan(dietKey) : { gymBonus: 1 };
+        const gymMult = dietPlan?.gymBonus || 1;
+        const healthGain = gymMult > 1 ? Math.max(boost + 1, Math.round(boost * gymMult)) : boost;
+        const baseLooks = Math.floor(Math.random() * 4) + 2;
+        const looksGain = gymMult > 1 ? Math.round(baseLooks * gymMult) : baseLooks;
+        user.gymVisitsThisYear = (user.gymVisitsThisYear || 0) + 1;
         GameLogic.adjustStat(user, 'health', healthGain);
         GameLogic.adjustStat(user, 'looks', looksGain);
         GameLogic.adjustStat(user, 'happiness', 3);
-        const msg = `Worked out at the gym! Restored +${healthGain}% Health, +3% Happiness, and gained +${looksGain} Looks.`;
+        const bonusNote = gymMult > 1 ? ' (Keto Fitness Bonus!)' : '';
+        const msg = `Worked out at the gym${bonusNote}! Restored +${healthGain}% Health, +3% Happiness, and gained +${looksGain} Looks.`;
         addLog(msg, 'good');
         UI.updateHeader(user);
         if (typeof window.saveGame === 'function') window.saveGame();

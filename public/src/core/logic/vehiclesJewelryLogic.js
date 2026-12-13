@@ -1,4 +1,7 @@
-import { addLog } from '../state.js';
+import { addLog, state } from '../state.js';
+import { isAlive } from './playerStatsLogic.js';
+import { calculateUserMonthlyIncome } from './cashflowTaxLogic.js';
+import { calculatePropertyMonthlyOutflow } from './landlordTenantLogic.js';
 
 export const VEHICLE_TYPES = {
     sedan: { icon: "fa-car", color: "text-blue-400" },
@@ -69,6 +72,16 @@ export const VEHICLES_FOR_SALE = [
     { id: 44, name: "Koenigsegg Jesko", type: "hypercar", showroom: "exotic", price: 3200000, condition: 100, statusBonus: 18, reliability: 5, valuationType: "exotic", desc: "1,600 HP Swedish hypercar reaching speeds in excess of 300 MPH." }
 ];
 
+export function getVehicleCatalog(gameStateArg = state.gameState) {
+    if (gameStateArg && typeof gameStateArg === 'object') {
+        if (!Array.isArray(gameStateArg.vehicleMarket) || gameStateArg.vehicleMarket.length !== VEHICLES_FOR_SALE.length) {
+            gameStateArg.vehicleMarket = VEHICLES_FOR_SALE.map(car => ({ ...car }));
+        }
+        return gameStateArg.vehicleMarket;
+    }
+    return VEHICLES_FOR_SALE.map(car => ({ ...car }));
+}
+
 export function getVehicleIcon(type) {
     const key = type ? type.toLowerCase() : 'default';
     return VEHICLE_TYPES[key] || VEHICLE_TYPES.default;
@@ -111,6 +124,31 @@ export function calculateTotalAutoLoanMonthlyOutflow(assets) {
     }, 0);
 }
 
+export function canAffordAutoLoan(user, newMonthlyPayment, options = {}) {
+    if (!isAlive(user)) {
+        return { allowed: false, ratio: 1, monthlyIncome: 0, reason: 'Cannot finance a vehicle while dead or at 0 HP.' };
+    }
+    const monthlyIncome = calculateUserMonthlyIncome(user);
+    if (monthlyIncome <= 0) {
+        return { allowed: false, ratio: 1, monthlyIncome: 0, reason: 'You need monthly income from a job or business to qualify for an auto loan.' };
+    }
+    const excludeAssetId = options?.excludeAssetId;
+    const assets = Array.isArray(user.assets) ? user.assets.filter(a => a && a.id !== excludeAssetId) : [];
+    const currentDebtService = calculateTotalAutoLoanMonthlyOutflow(assets) + calculatePropertyMonthlyOutflow(assets);
+    const totalDebtService = currentDebtService + Math.max(0, Number(newMonthlyPayment) || 0);
+    const ratio = totalDebtService / monthlyIncome;
+
+    if (ratio >= 0.40) {
+        return {
+            allowed: false,
+            ratio,
+            monthlyIncome,
+            reason: `Total debt payments would consume ${(ratio * 100).toFixed(1)}% of your monthly income (Max DTI: 40%).`
+        };
+    }
+    return { allowed: true, ratio, monthlyIncome, reason: 'Qualified for auto financing.' };
+}
+
 export function calculateTradeInValue(vehicle) {
     if (!vehicle || typeof vehicle.value !== 'number' || isNaN(vehicle.value)) {
         return { tradeInValue: 0, loanPayoff: 0, netEquity: 0 };
@@ -145,21 +183,23 @@ export function simulateVehicleMarket(options = {}) {
         marketForce = (rng() * 0.07) - 0.035;
     }
 
-    VEHICLES_FOR_SALE.forEach(car => {
-        const individualVariance = (rng() * 0.04) - 0.02;
-        const totalChangePercent = 1 + marketForce + individualVariance;
-        
-        let newPrice = Math.floor(car.price * totalChangePercent);
-        
-        if (newPrice > 10000) {
-            newPrice = Math.round(newPrice / 100) * 100;
-        } else {
-            newPrice = Math.round(newPrice / 10) * 10;
-        }
-        newPrice = Math.max(500, newPrice); 
-        car.price = newPrice;
-        car.lastChange = totalChangePercent > 1 ? 'up' : 'down';
-    });
+    const targetGameState = options.gameState !== undefined ? options.gameState : state.gameState;
+    if (targetGameState && typeof targetGameState === 'object') {
+        const marketCatalog = getVehicleCatalog(targetGameState);
+        marketCatalog.forEach(car => {
+            const individualVariance = (rng() * 0.04) - 0.02;
+            const totalChangePercent = 1 + marketForce + individualVariance;
+
+            let newPrice = Math.floor(car.price * totalChangePercent);
+            if (newPrice > 10000) {
+                newPrice = Math.round(newPrice / 100) * 100;
+            } else {
+                newPrice = Math.round(newPrice / 10) * 10;
+            }
+            car.price = Math.max(500, newPrice);
+            car.lastChange = totalChangePercent > 1 ? 'up' : 'down';
+        });
+    }
     return marketForce;
 }
 

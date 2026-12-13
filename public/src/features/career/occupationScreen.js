@@ -23,9 +23,6 @@ function formatMajorOptionLabel(major) {
 
 //University Pop up
 export function openUniversityModal() {
-    const user = state.gameState.user;
-    user.scholarshipTried = false;
-    user.parentsTried = false;
     renderUniversityModalContent(null, false);
 }
 function renderUniversityModalContent(selectedMajor = null, isUpdate = false) {
@@ -45,9 +42,14 @@ function renderUniversityModalContent(selectedMajor = null, isUpdate = false) {
         ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> Denied</button>`
         : `<button type="button" data-action="attemptEnrollment" data-args="&apos;scholarship&apos;" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Scholarship (${scholarOdds}%)</button>`;
 
+    const livingParents = GameLogic.getLivingParents
+        ? GameLogic.getLivingParents(user)
+        : (user.relationships || []).filter(r => r && (r.type === 'Mother' || r.type === 'Father' || r.category === 'parent'));
     const parentBtn = user.parentsTried
-        ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> Refused</button>`
-        : `<button type="button" data-action="attemptEnrollment" data-args="&apos;parents&apos;" class="w-full bg-pink-600 hover:bg-pink-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Ask Parents</button>`;
+        ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> ${livingParents.length === 0 ? 'No Parents' : 'Refused'}</button>`
+        : (livingParents.length === 0
+            ? `<button disabled class="w-full bg-slate-800 border border-slate-700 text-slate-500 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed">No Living Parents</button>`
+            : `<button type="button" data-action="attemptEnrollment" data-args="&apos;parents&apos;" class="w-full bg-pink-600 hover:bg-pink-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Ask Parents</button>`);
 
     const contentHtml = `
         <div class="mb-3.5 text-left">
@@ -98,6 +100,7 @@ export function attemptEnrollment(method) {
         enrollSuccess(major, "took out student loans");
     }
     else if (method === 'scholarship') {
+        if (user.scholarshipTried) return;
         const perfScore = user.schoolPerformance || 50;
         const chance = Math.max(0, Math.min(0.70, (perfScore - 30) / 100));
         const roll = Math.random();
@@ -109,8 +112,18 @@ export function attemptEnrollment(method) {
         }
     }
     else if (method === 'parents') {
-        const roll = Math.random();
-        if (roll < 0.3) {
+        if (user.parentsTried) return;
+        const livingParents = GameLogic.getLivingParents
+            ? GameLogic.getLivingParents(user)
+            : (user.relationships || []).filter(r => r && (r.type === 'Mother' || r.type === 'Father' || r.category === 'parent'));
+        if (livingParents.length === 0) {
+            user.parentsTried = true;
+            renderUniversityModalContent(major, true);
+            return;
+        }
+        const bestStatus = Math.max(...livingParents.map(p => p.status ?? 50));
+        const parentChance = bestStatus >= 80 ? 0.45 : bestStatus >= 60 ? 0.30 : 0.10;
+        if (Math.random() < parentChance) {
             enrollSuccess(major, "parents paid your tuition");
         } else {
             user.parentsTried = true;
@@ -170,9 +183,6 @@ export function renderGradSchoolMarket() {
     `;
 }
 export function openGradEnrollmentModal(schoolType) {
-    const user = state.gameState.user;
-    user.scholarshipTried = false;
-    user.parentsTried = false;
     renderGradModalContent(schoolType, false);
 }
 function renderGradModalContent(schoolType, isUpdate = false) {
@@ -190,9 +200,14 @@ function renderGradModalContent(schoolType, isUpdate = false) {
         ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> Denied</button>`
         : `<button type="button" data-action="attemptGradEnrollment" data-args="&apos;${schoolType}&apos;, &apos;scholarship&apos;" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Scholarship (30%)</button>`;
 
+    const livingParents = GameLogic.getLivingParents
+        ? GameLogic.getLivingParents(user)
+        : (user.relationships || []).filter(r => r && (r.type === 'Mother' || r.type === 'Father' || r.category === 'parent'));
     const parentBtn = user.parentsTried
-        ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> Refused</button>`
-        : `<button type="button" data-action="attemptGradEnrollment" data-args="&apos;${schoolType}&apos;, &apos;parents&apos;" class="w-full bg-pink-600 hover:bg-pink-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Ask Parents</button>`;
+        ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> ${livingParents.length === 0 ? 'No Parents' : 'Refused'}</button>`
+        : (livingParents.length === 0
+            ? `<button disabled class="w-full bg-slate-800 border border-slate-700 text-slate-500 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed">No Living Parents</button>`
+            : `<button type="button" data-action="attemptGradEnrollment" data-args="&apos;${schoolType}&apos;, &apos;parents&apos;" class="w-full bg-pink-600 hover:bg-pink-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Ask Parents</button>`);
 
     const contentHtml = `
         <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl p-3 mb-2 flex items-center justify-between">
@@ -236,6 +251,7 @@ export function attemptGradEnrollment(schoolType, method) {
         gradEnrollSuccess(schoolType, "took out student loans");
     }
     else if (method === 'scholarship') {
+        if (user.scholarshipTried) return;
         const roll = Math.random();
         if (roll < 0.3) {
             gradEnrollSuccess(schoolType, "received a full scholarship");
@@ -245,8 +261,18 @@ export function attemptGradEnrollment(schoolType, method) {
         }
     }
     else if (method === 'parents') {
-        const roll = Math.random();
-        if (roll < 0.3) {
+        if (user.parentsTried) return;
+        const livingParents = GameLogic.getLivingParents
+            ? GameLogic.getLivingParents(user)
+            : (user.relationships || []).filter(r => r && (r.type === 'Mother' || r.type === 'Father' || r.category === 'parent'));
+        if (livingParents.length === 0) {
+            user.parentsTried = true;
+            renderGradModalContent(schoolType, true);
+            return;
+        }
+        const bestStatus = Math.max(...livingParents.map(p => p.status ?? 50));
+        const parentChance = bestStatus >= 80 ? 0.45 : bestStatus >= 60 ? 0.30 : 0.10;
+        if (Math.random() < parentChance) {
             gradEnrollSuccess(schoolType, "parents paid your tuition");
         } else {
             user.parentsTried = true;

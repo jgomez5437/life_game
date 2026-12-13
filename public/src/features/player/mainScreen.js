@@ -10,7 +10,7 @@ import { captureAnnualSnapshot } from '../../core/timeMachine.js';
 import { saveToSlot } from '../../core/saveSlotManager.js';
 import { EulogyGenerator } from '../../core/eulogyGenerator.js';
 import { loadModuleWithRecovery, preloadForContext } from '../../core/moduleLoader.js';
-import { checkPeriodicAchievements } from '../../core/achievementManager.js';
+import { checkPeriodicAchievements, getUnlockedAchievements } from '../../core/achievementManager.js';
 import { EventManager } from '../../core/eventManager.js';
 import { SoundManager } from '../../core/soundManager.js';
 import {
@@ -36,127 +36,157 @@ function checkSchoolActionTaken(user) {
 }
 
 function checkActionTaken(user) {
-    if (user && user.careerActionTaken) {
-        user.careerActionTaken = false;
-    }
-    if (user && user.raiseRequestedThisYear) {
-        user.raiseRequestedThisYear = false;
-    }
-    if (user && user.skillActionsThisYear) {
-        user.skillActionsThisYear = 0;
-    }
-    if (user && user.instrumentPracticesThisYear) {
-        user.instrumentPracticesThisYear = 0;
-    }
-    if (user && user.instrumentLessonsThisYear) {
-        user.instrumentLessonsThisYear = 0;
-    }
+    if (!user) return;
+    if (user.careerActionTaken) user.careerActionTaken = false;
+    if (user.raiseRequestedThisYear) user.raiseRequestedThisYear = false;
+    if (user.skillActionsThisYear) user.skillActionsThisYear = 0;
+    if (user.instrumentPracticesThisYear) user.instrumentPracticesThisYear = 0;
+    if (user.instrumentLessonsThisYear) user.instrumentLessonsThisYear = 0;
+    if (user.gymVisitsThisYear) user.gymVisitsThisYear = 0;
+    if (user.scholarshipTried) user.scholarshipTried = false;
+    if (user.parentsTried) user.parentsTried = false;
+    if (user.athleteSeasonActionsThisYear) user.athleteSeasonActionsThisYear = 0;
+    if (user.athleteMatchesThisYear) user.athleteMatchesThisYear = 0;
+}
+
+let _isAgingUp = false;
+
+function setAgeUpButtonsDisabled(disabled) {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('[data-action="ageUp"]').forEach(btn => {
+        btn.disabled = disabled;
+    });
 }
 
 export async function ageUp() {
+    if (_isAgingUp) return;
     const currentState = state.gameState;
-    const user = currentState.user;
+    const user = currentState?.user;
+    if (!user) return;
 
-    if (user.inPrison) {
+    _isAgingUp = true;
+    setAgeUpButtonsDisabled(true);
+
+    try {
+        if (user.inPrison) {
+            const prisonHealth = user.health ?? user.stats?.health ?? 100;
+            const prisonDeathCheck = GameLogic.checkMortality(user.age, prisonHealth, user.diseases);
+            if (prisonDeathCheck.isDead) {
+                handleDeath(user, prisonDeathCheck.cause);
+                return;
+            }
+
+            user.age++;
+            SoundManager.play('ageUp');
+            const prisonRes = GameLogic.processPrisonAgeUp(user);
+            if (prisonRes.events && prisonRes.events.length > 0) {
+                prisonRes.events.forEach(eMsg => addLog(eMsg, 'neutral'));
+            }
+            handlePregnancy(user);
+            if (user.age >= 18 && typeof GameLogic.processInvestmentsAgeUp === 'function') {
+                GameLogic.processInvestmentsAgeUp(user);
+            }
+            if (typeof GameLogic.processMortgagePayments === 'function') {
+                GameLogic.processMortgagePayments(user);
+            }
+            checkActionTaken(user);
+            if (prisonRes.released) {
+                addLog(prisonRes.message, 'good');
+                UI.showModal("Released from Prison", prisonRes.message);
+                renderLifeDashboard();
+            } else {
+                addLog(prisonRes.message, 'neutral');
+                loadModuleWithRecovery('prison', m => {
+                    if (prisonRes.newCellmate) {
+                        m.renderNewCellmateModal(prisonRes.newCellmate);
+                    } else {
+                        m.renderPrisonDashboard();
+                    }
+                });
+            }
+            checkPeriodicAchievements(user);
+            saveToSlot();
+            if (typeof saveGame === "function") saveGame(true);
+            return;
+        }
+        
+        // 1. Mortality Check
+        const currentHealth = user.health ?? user.stats?.health ?? 100; 
+        const deathCheck = GameLogic.checkMortality(user.age, currentHealth, user.diseases);
+        
+        if (deathCheck.isDead) {
+            handleDeath(user, deathCheck.cause);
+            return; 
+        }
+
+        // 2. The Core Update
         user.age++;
         SoundManager.play('ageUp');
-        const prisonRes = GameLogic.processPrisonAgeUp(user);
-        if (prisonRes.events && prisonRes.events.length > 0) {
-            prisonRes.events.forEach(eMsg => addLog(eMsg, 'neutral'));
-        }
-        if (prisonRes.released) {
-            addLog(prisonRes.message, 'good');
-            UI.showModal("Released from Prison", prisonRes.message);
-            renderLifeDashboard();
-        } else {
-            addLog(prisonRes.message, 'neutral');
-            loadModuleWithRecovery('prison', m => {
-                if (prisonRes.newCellmate) {
-                    m.renderNewCellmateModal(prisonRes.newCellmate);
-                } else {
-                    m.renderPrisonDashboard();
+
+        // 3. Run The Sub-Systems
+        handleHealth(user);
+        handleSmarts(user);
+        handleLooks(user);
+        await handleFinances(user);
+        handleEducation(user);
+        handleMarket(user);
+        handleLifeEvents(user);
+        handleRelationships(user);
+        handlePregnancy(user);
+        handleAppearanceAging(user);
+        EventManager.evaluateAgeUpEvents(user, currentState);
+
+        // Fallback for any deferred 18yo child not queued for child_major_approval (e.g., twins in same year)
+        const pendingMajorNpcIds = new Set(
+            (currentState.pendingEvents || [])
+                .filter(p => p.eventId === 'child_major_approval' && p.npcId)
+                .map(p => p.npcId)
+        );
+        (user.relationships || []).forEach(rel => {
+            if (rel && rel.age === 18 && rel.occupation === 'High School Graduate' && !pendingMajorNpcIds.has(rel.id)) {
+                const msg = GameLogic.progressNPCOccupation(rel, user.age, user.city || null);
+                if (msg) addLog(msg, 'good');
+            }
+        });
+
+        const infidelityDiscovery = GameLogic.checkAgeUpInfidelityDiscovery(user);
+        if (infidelityDiscovery) {
+            loadModuleWithRecovery('relationships', m => {
+                if (m && typeof m.renderAgeUpCheatingDiscoveredModal === 'function') {
+                    m.renderAgeUpCheatingDiscoveredModal(infidelityDiscovery);
                 }
             });
         }
-        checkPeriodicAchievements(user);
-        saveToSlot();
-        if (typeof saveGame === "function") saveGame(true);
-        return;
-    }
-    
-    // 1. Mortality Check
-    const currentHealth = user.health ?? user.stats?.health ?? 100; 
-    const deathCheck = GameLogic.checkMortality(user.age, currentHealth, user.diseases);
-    
-    if (deathCheck.isDead) {
-        handleDeath(user, deathCheck.cause);
-        return; 
-    }
 
-    // 2. The Core Update
-    user.age++;
-    SoundManager.play('ageUp');
-
-    // 3. Run The Sub-Systems
-    handleHealth(user);
-    handleSmarts(user);
-    handleLooks(user);
-    await handleFinances(user);
-    handleEducation(user);
-    handleMarket(user);
-    handleLifeEvents(user);
-    handleRelationships(user);
-    handlePregnancy(user);
-    handleAppearanceAging(user);
-    EventManager.evaluateAgeUpEvents(user, currentState);
-
-    // Fallback for any deferred 18yo child not queued for child_major_approval (e.g., twins in same year)
-    const pendingMajorNpcIds = new Set(
-        (currentState.pendingEvents || [])
-            .filter(p => p.eventId === 'child_major_approval' && p.npcId)
-            .map(p => p.npcId)
-    );
-    (user.relationships || []).forEach(rel => {
-        if (rel && rel.age === 18 && rel.occupation === 'High School Graduate' && !pendingMajorNpcIds.has(rel.id)) {
-            const msg = GameLogic.progressNPCOccupation(rel, user.age, user.city || null);
-            if (msg) addLog(msg, 'good');
+        // 4. Empty Year Validation (The Fix)
+        const currentAgeLog = currentState.lifeLog.find(l => l.age === user.age);
+        if (!currentAgeLog || currentAgeLog.events.length === 0) {
+            addLog("You didn't do much all year.", 'neutral');
         }
-    });
 
-    const infidelityDiscovery = GameLogic.checkAgeUpInfidelityDiscovery(user);
-    if (infidelityDiscovery) {
-        loadModuleWithRecovery('relationships', m => {
-            if (m && typeof m.renderAgeUpCheatingDiscoveredModal === 'function') {
-                m.renderAgeUpCheatingDiscoveredModal(infidelityDiscovery);
+        // 5. Cleanup & Render
+        checkSchoolActionTaken(user);
+        checkActionTaken(user);          
+        
+        // 6. Check Periodic Achievements
+        checkPeriodicAchievements(user);
+
+        // Process tenant default popups first, then funerals, then render dashboard
+        loadModuleWithRecovery('assets', m => {
+            if (m && typeof m.processNextTenantDefaultEvent === 'function') {
+                m.processNextTenantDefaultEvent();
             }
         });
-    }
+        
+        captureAnnualSnapshot(currentState);
+        saveToSlot();
 
-    // 4. Empty Year Validation (The Fix)
-    const currentAgeLog = currentState.lifeLog.find(l => l.age === user.age);
-    if (!currentAgeLog || currentAgeLog.events.length === 0) {
-        addLog("You didn't do much all year.", 'neutral');
-    }
-
-    // 5. Cleanup & Render
-    checkSchoolActionTaken(user);
-    checkActionTaken(user);          
-    
-    // 6. Check Periodic Achievements
-    checkPeriodicAchievements(user);
-
-    // Process tenant default popups first, then funerals, then render dashboard
-    loadModuleWithRecovery('assets', m => {
-        if (m && typeof m.processNextTenantDefaultEvent === 'function') {
-            m.processNextTenantDefaultEvent();
+        if (typeof saveGame === "function") {
+            saveGame(true);
         }
-    });
-    
-    captureAnnualSnapshot(currentState);
-    saveToSlot();
-
-    if (typeof saveGame === "function") {
-        saveGame(true);
+    } finally {
+        _isAgingUp = false;
+        setAgeUpButtonsDisabled(false);
     }
 }
 
@@ -270,10 +300,13 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
     const safeInheritedMoney = Math.max(0, Number(inheritedMoney) || 0);
     const inheritedRelationships = GameLogic.inheritFamilyRelationships(parentState.relationships, selectedChild.id);
 
-    // Calculate parent estate value
+    // Calculate parent net estate value (includes investments & deducts debts)
+    const estateSummary = typeof GameLogic.calculateEstateDistribution === 'function'
+        ? GameLogic.calculateEstateDistribution(parentState)
+        : null;
     const parentAssetVal = parentState.assets ? parentState.assets.reduce((sum, a) => sum + (a.value || 0), 0) : 0;
     const parentCompanyCash = (parentState.hasBusiness && parentState.compCash > 0) ? parentState.compCash : 0;
-    const parentTotalEstate = (parentState.money || 0) + parentAssetVal + parentCompanyCash;
+    const parentTotalEstate = estateSummary ? estateSummary.totalEstate : ((parentState.money || 0) + parentAssetVal + parentCompanyCash);
 
     // Create ancestor entry for graveyard
     const parentGen = parentState.generation || 1;
@@ -390,7 +423,7 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
     state.gameState.completedEventsHistory = [];
     state.gameState.pendingFunerals = [];
     state.gameState.pendingTeacherReplacements = [];
-    state.gameState.achievements = {};
+    state.gameState.achievements = state.userAuthId ? getUnlockedAchievements() : {};
     
     // 3. Purge and restart Life Log at child's chronological age
     const inheritanceLogMsg = safeInheritedMoney > 0

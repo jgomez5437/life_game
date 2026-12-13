@@ -2,6 +2,7 @@ import { Utils } from './utils.js';
 import { renderAvatar } from './avatarRenderer.js';
 import { state } from '../core/state.js';
 import { SoundManager } from '../core/soundManager.js';
+import { needsWorkAttention as checkWorkAttention, needsAssetsAttention as checkAssetsAttention } from '../core/recommendations.js';
 
 const _elements = {
     get name() { return document.getElementById('header-name'); },
@@ -778,13 +779,8 @@ export const UI = {
             }
         };
 
-        const needsWorkAttention = !!(user && activeTab !== 'work' && (
-            (user.age >= 18 && user.age < 65 && !user.isStudent && !user.universityEnrolled && !user.gradSchoolEnrolled && !user.jobTitle && !user.hasBusiness && !user.isRetired) ||
-            (user.careerTrack === 'mafia_syndicate' && (user.mafiaCrimesThisYear || 0) < 3)
-        ));
-        const needsAssetsAttention = !!(user && activeTab !== 'assets' && Array.isArray(user.assets) && user.assets.some(a =>
-            ((a.category === 'property' || a.type === 'Property') && (a.pendingOffer || a.hasBuyerOffer)) || ((a.condition ?? 100) < 25)
-        ));
+        const needsWorkAttention = !!(user && activeTab !== 'work' && checkWorkAttention(user));
+        const needsAssetsAttention = !!(user && activeTab !== 'assets' && checkAssetsAttention(user));
 
         setBadge(workBtn, needsWorkAttention);
         setBadge(assetsBtn, needsAssetsAttention);

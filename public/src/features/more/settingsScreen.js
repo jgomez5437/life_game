@@ -90,7 +90,7 @@ export function openSettingsModal() {
                         ${isVip ? '<span class="text-[10px] font-black text-amber-400 uppercase tracking-wider"><i class="fas fa-crown mr-0.5"></i> VIP Unlocked</span>' : ''}
                     </div>
                     
-                    <div class="grid grid-cols-3 gap-1.5 pt-1">
+                    <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-1">
                         <button type="button" data-action="selectTheme" data-args="'dark'" class="py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center gap-1 ${currentTheme === 'dark' ? 'bg-slate-700 text-white border-2 border-blue-500' : 'bg-slate-900 text-slate-400 border border-slate-700 hover:bg-slate-800'}">
                             <i class="fas fa-moon text-blue-400"></i>
                             <span>Dark</span>
@@ -104,6 +104,11 @@ export function openSettingsModal() {
                         <button type="button" data-action="selectTheme" data-args="'onyx-gold'" class="py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center gap-1 ${currentTheme === 'onyx-gold' ? 'bg-gradient-to-r from-amber-600 to-yellow-600 text-slate-950 border-2 border-amber-300' : 'bg-slate-900 text-amber-300 border border-amber-500/40 hover:bg-amber-950/40'}">
                             <i class="fas ${isVip ? 'fa-gem text-amber-300' : 'fa-lock text-slate-500'}"></i>
                             <span>Onyx &amp; Gold</span>
+                        </button>
+
+                        <button type="button" data-action="selectTheme" data-args="'obsidian-emerald'" class="py-2 px-1.5 rounded-xl text-xs font-bold transition flex flex-col items-center gap-1 ${currentTheme === 'obsidian-emerald' ? 'bg-gradient-to-r from-emerald-600 to-teal-600 text-slate-950 border-2 border-emerald-300' : 'bg-slate-900 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-950/40'}">
+                            <i class="fas ${isVip ? 'fa-crown text-emerald-300' : 'fa-lock text-slate-500'}"></i>
+                            <span>Emerald</span>
                         </button>
                     </div>
                 </div>
@@ -174,9 +179,9 @@ export function openSettingsModal() {
 
 export function applyTheme(theme) {
     const activeTheme = theme || localStorage.getItem('life_game_theme') || 'dark';
-    document.body.classList.remove('light-mode', 'onyx-gold-mode');
+    document.body.classList.remove('light-mode', 'onyx-gold-mode', 'obsidian-emerald-mode');
     if (document.documentElement) {
-        document.documentElement.classList.remove('light-mode', 'onyx-gold-mode');
+        document.documentElement.classList.remove('light-mode', 'onyx-gold-mode', 'obsidian-emerald-mode');
     }
     if (activeTheme === 'light') {
         document.body.classList.add('light-mode');
@@ -184,6 +189,9 @@ export function applyTheme(theme) {
     } else if (activeTheme === 'onyx-gold') {
         document.body.classList.add('onyx-gold-mode');
         if (document.documentElement) document.documentElement.classList.add('onyx-gold-mode');
+    } else if (activeTheme === 'obsidian-emerald') {
+        document.body.classList.add('obsidian-emerald-mode');
+        if (document.documentElement) document.documentElement.classList.add('obsidian-emerald-mode');
     }
 
     const isLight = activeTheme === 'light';

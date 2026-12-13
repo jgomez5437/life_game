@@ -1,9 +1,9 @@
 import { sql } from '@vercel/postgres';
 import { verifyAuth } from './lib/verifyAuth.js';
 import { checkRateLimit } from './lib/rateLimit.js';
-import { isValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, sanitizeEntitlements, injectVerifiedPurchases, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES } from './lib/validation.js';
+import { isValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, sanitizeEntitlements, injectVerifiedPurchases, sanitizeAccountAchievements, mergeServerAchievements, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES } from './lib/validation.js';
 
-export { isValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, sanitizeEntitlements, injectVerifiedPurchases, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES };
+export { isValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, sanitizeEntitlements, injectVerifiedPurchases, sanitizeAccountAchievements, mergeServerAchievements, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES };
 
 export default async function handler(request, response) {
   // 1. Only allow POST requests
@@ -86,6 +86,38 @@ export default async function handler(request, response) {
     }
 
     injectVerifiedPurchases(game_data, verifiedPurchases);
+
+    // 4b. Account-wide achievements union merge: preserve existing server trophies
+    let existingAchievements = {};
+    try {
+      const achResult = await sql`
+        SELECT game_data->'accountAchievements' AS existing_achievements
+        FROM users
+        WHERE auth0_id = ${authUserId}
+        LIMIT 1;
+      `;
+      if (achResult?.rows?.[0]?.existing_achievements) {
+        existingAchievements = achResult.rows[0].existing_achievements;
+      }
+    } catch (achErr) {
+      if (achErr?.code !== '42P01') {
+        throw achErr;
+      }
+    }
+
+    const incomingAchievementMaps = [
+      game_data.accountAchievements,
+      game_data.achievements
+    ];
+    if (game_data.slots && typeof game_data.slots === 'object' && !Array.isArray(game_data.slots)) {
+      for (const slotKey of Object.keys(game_data.slots)) {
+        const slotAch = game_data.slots[slotKey]?.data?.achievements;
+        if (slotAch && typeof slotAch === 'object') {
+          incomingAchievementMaps.push(slotAch);
+        }
+      }
+    }
+    game_data.accountAchievements = mergeServerAchievements(existingAchievements, ...incomingAchievementMaps);
 
     // 5. The "UPSERT" Query
     await sql`

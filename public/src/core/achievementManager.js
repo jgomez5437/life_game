@@ -2,291 +2,135 @@ import { state, addLog } from './state.js';
 import { Utils } from '../ui/utils.js';
 import { SoundManager } from './soundManager.js';
 import { calculateCompanyValuation } from './logic/businessFinanceLogic.js';
+import { ACHIEVEMENTS_CATALOG } from './achievementsCatalog.js';
 
-export const ACHIEVEMENTS_CATALOG = [
-    {
-        id: 'centenarian',
-        title: 'The Centenarian',
-        category: 'life',
-        categoryName: 'Life & Longevity',
-        description: 'Live to celebrate your 100th birthday in a single lifetime.',
-        icon: 'fa-birthday-cake',
-        iconBg: 'bg-amber-500/20',
-        iconColor: 'text-amber-400',
-        badgeColor: 'border-amber-500/40 text-amber-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'unicorn_tycoon',
-        title: 'Unicorn Tycoon',
-        category: 'business',
-        categoryName: 'Business & Wealth',
-        description: 'Scale a company valuation beyond $1,000,000,000 (1 Billion) or launch a public IPO.',
-        icon: 'fa-rocket',
-        iconBg: 'bg-emerald-500/20',
-        iconColor: 'text-emerald-400',
-        badgeColor: 'border-emerald-500/40 text-emerald-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'the_godfather',
-        title: 'The Godfather',
-        category: 'crime',
-        categoryName: 'Crime & Underworld',
-        description: 'Rise through the mafia ranks to become the Don or Godfather of the Crime Syndicate.',
-        icon: 'fa-user-ninja',
-        iconBg: 'bg-red-500/20',
-        iconColor: 'text-red-400',
-        badgeColor: 'border-red-500/40 text-red-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'supermax_houdini',
-        title: 'Supermax Houdini',
-        category: 'wild',
-        categoryName: 'Wild & Absurd',
-        description: 'Successfully escape from a maximum security prison facility.',
-        icon: 'fa-dungeon',
-        iconBg: 'bg-orange-500/20',
-        iconColor: 'text-orange-400',
-        badgeColor: 'border-orange-500/40 text-orange-300',
-        isWild: true,
-        hint: 'Find a way through the barbed wire and prison walls.'
-    },
-    {
-        id: 'mega_jackpot',
-        title: 'Mega Jackpot Winner',
-        category: 'luck',
-        categoryName: 'Casino & Luck',
-        description: 'Win a mega jackpot on the Casino Slots or the Mega Lottery.',
-        icon: 'fa-dice-five',
-        iconBg: 'bg-purple-500/20',
-        iconColor: 'text-purple-400',
-        badgeColor: 'border-purple-500/40 text-purple-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'living_on_the_edge',
-        title: 'Living on the Edge',
-        category: 'wild',
-        categoryName: 'Wild & Absurd',
-        description: 'Survive an entire year (Age Up) with Health ≤ 5% and Happiness ≤ 5% without dying.',
-        icon: 'fa-skull-crossbones',
-        iconBg: 'bg-rose-500/20',
-        iconColor: 'text-rose-400',
-        badgeColor: 'border-rose-500/40 text-rose-300',
-        isWild: true,
-        hint: 'Push your body and mind to the brink of disaster and survive.'
-    },
-    {
-        id: 'real_estate_baron',
-        title: 'Real Estate Baron',
-        category: 'business',
-        categoryName: 'Assets & Wealth',
-        description: 'Own at least 5 rental properties simultaneously with active paying tenants.',
-        icon: 'fa-building',
-        iconBg: 'bg-blue-500/20',
-        iconColor: 'text-blue-400',
-        badgeColor: 'border-blue-500/40 text-blue-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'polymath_scholar',
-        title: 'Polymath Scholar',
-        category: 'life',
-        categoryName: 'Education & Intellect',
-        description: 'Graduate University with ≥ 95% Smarts and complete Medical, Law, or Business Graduate School.',
-        icon: 'fa-graduation-cap',
-        iconBg: 'bg-indigo-500/20',
-        iconColor: 'text-indigo-400',
-        badgeColor: 'border-indigo-500/40 text-indigo-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'gold_digger',
-        title: "Gold Digger's Paradise",
-        category: 'wild',
-        categoryName: 'Romance & Wealth',
-        description: 'Marry a wealthy partner or spouse with a net worth over $5,000,000.',
-        icon: 'fa-ring',
-        iconBg: 'bg-yellow-500/20',
-        iconColor: 'text-yellow-400',
-        badgeColor: 'border-yellow-500/40 text-yellow-300',
-        isWild: true,
-        hint: 'Find love in the highest tax bracket.'
-    },
-    {
-        id: 'diamond_hands',
-        title: 'Diamond Hands',
-        category: 'business',
-        categoryName: 'Investments & Markets',
-        description: 'Accumulate $10,000,000 or more in stocks, crypto, or investment portfolios.',
-        icon: 'fa-gem',
-        iconBg: 'bg-cyan-500/20',
-        iconColor: 'text-cyan-400',
-        badgeColor: 'border-cyan-500/40 text-cyan-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'junk_food_immortal',
-        title: 'Junk Food Immortal',
-        category: 'wild',
-        categoryName: 'Wild & Absurd',
-        description: 'Survive on the Junk Food diet continuously from age 18 to age 60 without changing plans.',
-        icon: 'fa-hamburger',
-        iconBg: 'bg-amber-600/20',
-        iconColor: 'text-amber-500',
-        badgeColor: 'border-amber-600/40 text-amber-400',
-        isWild: true,
-        hint: 'Processed cheese, soda, and fried meals for over 4 decades.'
-    },
-    {
-        id: 'clean_getaway',
-        title: 'The Clean Getaway',
-        category: 'crime',
-        categoryName: 'Crime & Underworld',
-        description: 'Successfully pull off a Bank Heist and escape without getting arrested.',
-        icon: 'fa-sack-dollar',
-        iconBg: 'bg-red-600/20',
-        iconColor: 'text-red-400',
-        badgeColor: 'border-red-600/40 text-red-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'dynasty_founder',
-        title: 'House of Dynasties',
-        category: 'life',
-        categoryName: 'Lineage & Legacy',
-        description: 'Reach Generation 3 or higher in your family lineage via the Graveyard system.',
-        icon: 'fa-monument',
-        iconBg: 'bg-teal-500/20',
-        iconColor: 'text-teal-400',
-        badgeColor: 'border-teal-500/40 text-teal-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'globe_trotter',
-        title: 'The Globe Trotter',
-        category: 'life',
-        categoryName: 'Lifestyle & Travel',
-        description: 'Emigrate and relocate to 3 different countries in a single lifetime.',
-        icon: 'fa-plane-departure',
-        iconBg: 'bg-sky-500/20',
-        iconColor: 'text-sky-400',
-        badgeColor: 'border-sky-500/40 text-sky-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'near_death_experience',
-        title: 'Near Death Experience',
-        category: 'wild',
-        categoryName: 'Wild & Absurd',
-        description: 'Survive a catastrophic accident or supercar joyride crash with under 5% health remaining.',
-        icon: 'fa-car-crash',
-        iconBg: 'bg-rose-600/20',
-        iconColor: 'text-rose-400',
-        badgeColor: 'border-rose-600/40 text-rose-300',
-        isWild: true,
-        hint: 'Cheating death by the narrowest possible margin.'
-    },
-    {
-        id: 'hall_of_fame_goat',
-        title: 'Undisputed GOAT',
-        category: 'life',
-        categoryName: 'Pro Sports',
-        description: 'Win 3+ Championship Rings or reach the Hall of Fame Legend tier in Pro Sports.',
-        icon: 'fa-trophy',
-        iconBg: 'bg-amber-500/20',
-        iconColor: 'text-amber-400',
-        badgeColor: 'border-amber-500/40 text-amber-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'top_of_the_ladder',
-        title: 'Top of the Ladder',
-        category: 'life',
-        categoryName: 'Career Excellence',
-        description: 'Reach the pinnacle rank (Level 5 Executive/Chief) in any corporate, legal, medical, or public-service career.',
-        icon: 'fa-briefcase',
-        iconBg: 'bg-emerald-500/20',
-        iconColor: 'text-emerald-400',
-        badgeColor: 'border-emerald-500/40 text-emerald-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'renaissance_master',
-        title: 'Renaissance Virtuoso',
-        category: 'life',
-        categoryName: 'Skills & Mastery',
-        description: 'Master 3 different Skills or Musical Instruments to 100 XP or Tier-3 Certification.',
-        icon: 'fa-palette',
-        iconBg: 'bg-violet-500/20',
-        iconColor: 'text-violet-400',
-        badgeColor: 'border-violet-500/40 text-violet-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'full_house',
-        title: 'Full House',
-        category: 'life',
-        categoryName: 'Family & Legacy',
-        description: 'Raise a bustling family of 5 or more children in a single lifetime.',
-        icon: 'fa-users',
-        iconBg: 'bg-pink-500/20',
-        iconColor: 'text-pink-400',
-        badgeColor: 'border-pink-500/40 text-pink-300',
-        isWild: false,
-        hint: null
-    },
-    {
-        id: 'yard_kingpin',
-        title: 'Yard Kingpin',
-        category: 'crime',
-        categoryName: 'Prison & Underworld',
-        description: 'Reach 90+ Prison Respect while incarcerated and rule the cellblock from the inside.',
-        icon: 'fa-fist-raised',
-        iconBg: 'bg-orange-500/20',
-        iconColor: 'text-orange-400',
-        badgeColor: 'border-orange-500/40 text-orange-300',
-        isWild: true,
-        hint: 'Command near-total respect inside the prison yard.'
-    },
-    {
-        id: 'dark_horse_whisperer',
-        title: 'Dark Horse Whisperer',
-        category: 'luck',
-        categoryName: 'Casino & Luck',
-        description: 'Win a horse racing bet on a longshot with 10:1 odds or higher.',
-        icon: 'fa-horse-head',
-        iconBg: 'bg-emerald-500/20',
-        iconColor: 'text-emerald-400',
-        badgeColor: 'border-emerald-500/40 text-emerald-300',
-        isWild: false,
-        hint: null
-    }
-];
+export { ACHIEVEMENTS_CATALOG };
 
 const LEGACY_STORAGE_KEY = 'life_game_achievements';
 const SLOTS_STORAGE_KEY = 'life_game_slots';
+const ACCOUNT_ACHIEVEMENTS_PREFIX = 'life_game_account_achievements_';
+const FORBIDDEN_ACHIEVEMENT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+const VALID_ACHIEVEMENT_ID_RE = /^[a-z0-9_]{1,64}$/;
+
+export function getAccountAchievementsStorageKey(authId = state.userAuthId) {
+    if (!authId || typeof authId !== 'string') return null;
+    const clean = authId.trim();
+    return clean ? `${ACCOUNT_ACHIEVEMENTS_PREFIX}${clean}` : null;
+}
+
+function readCachedAccountAchievements(authId = state.userAuthId) {
+    const key = getAccountAchievementsStorageKey(authId);
+    if (!key || typeof localStorage === 'undefined') return {};
+    try {
+        const raw = localStorage.getItem(key);
+        if (!raw) return {};
+        const parsed = JSON.parse(raw);
+        return (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) ? parsed : {};
+    } catch (e) {
+        return {};
+    }
+}
+
+function writeCachedAccountAchievements(map, authId = state.userAuthId) {
+    const key = getAccountAchievementsStorageKey(authId);
+    if (!key || typeof localStorage === 'undefined') return;
+    try {
+        localStorage.setItem(key, JSON.stringify(map || {}));
+    } catch (e) {}
+}
 
 /**
- * Loads unlocked achievement records strictly for the active character in state.gameState.
+ * Performs a non-destructive union merge across multiple achievement maps,
+ * retaining the earliest valid unlock timestamp and original unlocking character per ID.
+ */
+export function mergeAchievementMaps(...maps) {
+    const merged = {};
+    for (const map of maps) {
+        if (!map || typeof map !== 'object' || Array.isArray(map)) continue;
+        for (const key of Object.keys(map)) {
+            if (!Object.prototype.hasOwnProperty.call(map, key)) continue;
+            if (FORBIDDEN_ACHIEVEMENT_KEYS.has(key) || !VALID_ACHIEVEMENT_ID_RE.test(key)) continue;
+
+            const rec = map[key];
+            if (!rec || typeof rec !== 'object' || Array.isArray(rec) || rec.unlocked !== true) continue;
+
+            const safeRec = { ...rec, id: typeof rec.id === 'string' && rec.id ? rec.id : key, unlocked: true };
+            for (const fKey of FORBIDDEN_ACHIEVEMENT_KEYS) {
+                delete safeRec[fKey];
+            }
+
+            if (!merged[key]) {
+                merged[key] = safeRec;
+            } else {
+                const existTs = Date.parse(merged[key].unlockedAt);
+                const candTs = Date.parse(safeRec.unlockedAt);
+                if (!Number.isNaN(candTs) && (Number.isNaN(existTs) || candTs < existTs)) {
+                    merged[key] = safeRec;
+                }
+            }
+        }
+    }
+    return merged;
+}
+
+/**
+ * Hydrates state.accountAchievements for signed-in users by union-merging
+ * cloud accountAchievements, slot achievements, local account cache, and active state.
+ */
+export function hydrateAccountAchievements(rawCloudData = null, store = null) {
+    if (!state.userAuthId) {
+        return getUnlockedAchievements();
+    }
+
+    const candidates = [
+        readCachedAccountAchievements(state.userAuthId),
+        state.accountAchievements,
+        rawCloudData?.accountAchievements,
+        rawCloudData?.achievements,
+        state.gameState?.achievements
+    ];
+
+    if (rawCloudData?.slots && typeof rawCloudData.slots === 'object' && !Array.isArray(rawCloudData.slots)) {
+        for (const slot of Object.values(rawCloudData.slots)) {
+            if (slot?.data?.achievements) candidates.push(slot.data.achievements);
+        }
+    }
+    if (store?.slots && typeof store.slots === 'object' && !Array.isArray(store.slots)) {
+        for (const slot of Object.values(store.slots)) {
+            if (slot?.data?.achievements) candidates.push(slot.data.achievements);
+        }
+    }
+
+    const merged = mergeAchievementMaps(...candidates);
+    state.accountAchievements = { ...merged };
+    writeCachedAccountAchievements(merged, state.userAuthId);
+
+    if (state.gameState) {
+        state.gameState.achievements = { ...merged };
+    }
+
+    return { ...merged };
+}
+
+/**
+ * Loads unlocked achievement records.
+ * Signed-in accounts read account-wide merged trophies; guests remain isolated per character/slot.
  * Returns an object keyed by achievement ID: { [id]: { unlocked: true, unlockedAt, characterName, generation } }
  */
 export function getUnlockedAchievements() {
+    if (state.userAuthId) {
+        const merged = mergeAchievementMaps(
+            readCachedAccountAchievements(state.userAuthId),
+            state.accountAchievements,
+            state.gameState?.achievements
+        );
+        state.accountAchievements = { ...merged };
+        if (state.gameState) {
+            state.gameState.achievements = { ...merged };
+        }
+        return { ...merged };
+    }
+
     if (!state.gameState) {
         return {};
     }
@@ -297,15 +141,28 @@ export function getUnlockedAchievements() {
 }
 
 /**
- * Saves unlocked achievements mapping to active gameState and its active save slot.
+ * Saves unlocked achievements mapping to account storage (if signed in),
+ * active gameState, and its active save slot.
  */
 function saveUnlockedAchievements(unlockedMap) {
     const cleanMap = (unlockedMap && typeof unlockedMap === 'object' && !Array.isArray(unlockedMap))
         ? { ...unlockedMap }
         : {};
 
+    let persistedMap = cleanMap;
+    if (state.userAuthId) {
+        persistedMap = mergeAchievementMaps(
+            readCachedAccountAchievements(state.userAuthId),
+            state.accountAchievements,
+            state.gameState?.achievements,
+            cleanMap
+        );
+        state.accountAchievements = { ...persistedMap };
+        writeCachedAccountAchievements(persistedMap, state.userAuthId);
+    }
+
     if (state.gameState) {
-        state.gameState.achievements = { ...cleanMap };
+        state.gameState.achievements = { ...persistedMap };
     }
 
     if (typeof localStorage !== 'undefined') {
@@ -316,7 +173,7 @@ function saveUnlockedAchievements(unlockedMap) {
                 const store = JSON.parse(rawSlots);
                 const slotId = state.gameState?._slotId || store?.activeSlotId;
                 if (store?.slots && slotId && store.slots[slotId]?.data) {
-                    store.slots[slotId].data.achievements = { ...cleanMap };
+                    store.slots[slotId].data.achievements = { ...persistedMap };
                     localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(store));
                 }
             }
@@ -331,7 +188,7 @@ function saveUnlockedAchievements(unlockedMap) {
                     if (rawGuest) {
                         const parsed = JSON.parse(rawGuest);
                         if (parsed && typeof parsed === 'object') {
-                            parsed.achievements = { ...cleanMap };
+                            parsed.achievements = { ...persistedMap };
                             localStorage.setItem(key, JSON.stringify(parsed));
                         }
                     }
@@ -658,7 +515,7 @@ export function checkPeriodicAchievements(user) {
     }
 
     // 3. Near-Death Experience (Survive an event or age with <= 5% HP)
-    if (health <= 5 && health > 0 && isLiving) {
+    if (((health <= 5 && health > 0) || user._survivedCriticalAccident) && isLiving) {
         unlockAchievement('near_death_experience', user);
     }
 
@@ -667,7 +524,7 @@ export function checkPeriodicAchievements(user) {
         unlockAchievement('real_estate_baron', user);
     }
 
-    // 5. Diamond Hands (>= $10,000,000 in investments or crypto/stocks/savings)
+    // 5. Diamond Hands (>= $10,000,000 in investments or stocks/savings)
     const totalInvestments = getInvestmentTotal(user);
     if (totalInvestments >= 10000000 || (user.money >= 10000000 && user.hasInvested)) {
         unlockAchievement('diamond_hands', user);
@@ -745,6 +602,12 @@ export function resetAchievements() {
             localStorage.removeItem(LEGACY_STORAGE_KEY);
         } catch (e) {}
         try {
+            const accountKey = getAccountAchievementsStorageKey();
+            if (accountKey) {
+                localStorage.removeItem(accountKey);
+            }
+        } catch (e) {}
+        try {
             const rawSlots = localStorage.getItem(SLOTS_STORAGE_KEY);
             if (rawSlots) {
                 const store = JSON.parse(rawSlots);
@@ -755,6 +618,9 @@ export function resetAchievements() {
                 }
             }
         } catch (e) {}
+    }
+    if (state.userAuthId) {
+        state.accountAchievements = {};
     }
     if (state.gameState) {
         state.gameState.achievements = {};
@@ -769,5 +635,8 @@ export const AchievementManager = {
     isAchievementUnlocked,
     unlockAchievement,
     checkPeriodicAchievements,
-    resetAchievements
+    resetAchievements,
+    mergeAchievementMaps,
+    hydrateAccountAchievements,
+    getAccountAchievementsStorageKey
 };

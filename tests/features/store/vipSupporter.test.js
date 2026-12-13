@@ -83,4 +83,19 @@ describe('VIP Supporter & Unique Theme Features', () => {
         expect(title.innerText).toBe('VIP Perk Locked');
         expect(document.body.classList.contains('onyx-gold-mode')).toBe(false);
     });
+
+    test('applyTheme and selectTheme support obsidian-emerald VIP luxury theme', () => {
+        applyTheme('obsidian-emerald');
+        expect(document.body.classList.contains('obsidian-emerald-mode')).toBe(true);
+        expect(document.body.classList.contains('onyx-gold-mode')).toBe(false);
+        expect(document.body.classList.contains('light-mode')).toBe(false);
+
+        state.gameState.user.purchases = [];
+        selectTheme('obsidian-emerald');
+        expect(document.getElementById('modal-title').innerText).toBe('VIP Perk Locked');
+
+        state.gameState.user.purchases = ['vip_supporter'];
+        selectTheme('obsidian-emerald');
+        expect(document.body.classList.contains('obsidian-emerald-mode')).toBe(true);
+    });
 });

@@ -355,11 +355,13 @@ describe('Athlete and Pro Sports Purchasable Track', () => {
         test('ageUp pays annual salary, tracks career earnings, decrements contract years, and resets quotas', async () => {
             const user = state.gameState.user;
             const startMoney = user.money;
+            const expectedTax = GameLogic.calculateAnnualTaxBreakdown(user).totalAnnualTax;
 
             await ageUp();
 
-            // 2.8M salary minus annual living expenses (~27k)
-            expect(user.money).toBeGreaterThan(startMoney + 2700000);
+            // 2.8M salary minus progressive income tax (~$992k) and annual living expenses (~24k)
+            expect(user.money).toBeGreaterThan(startMoney + 2800000 - expectedTax - 50000);
+            expect(user.lastAnnualTaxPaid).toBe(expectedTax);
             expect(user.athleteCareerEarnings).toBeGreaterThanOrEqual(2800000);
             expect(user.athleteContract.yearsRemaining).toBe(2);
             // Quota flags reset for next year
@@ -371,12 +373,13 @@ describe('Athlete and Pro Sports Purchasable Track', () => {
             const user = state.gameState.user;
             user.athleteGamesThisYear = 1; // Missed quota of 3
             const startMoney = user.money;
+            const expectedHalfTax = GameLogic.calculateAnnualTaxBreakdown(user, { jobAnnualOverride: 1400000 }).totalAnnualTax;
 
             await ageUp();
 
-            // Received half salary (1.4M minus living expenses)
-            expect(user.money).toBeGreaterThan(startMoney + 1300000);
-            expect(user.money).toBeLessThan(startMoney + 1450000);
+            // Received half salary (1.4M) minus progressive taxes (~$474k) and living expenses
+            expect(user.money).toBeGreaterThan(startMoney + 1400000 - expectedHalfTax - 50000);
+            expect(user.money).toBeLessThan(startMoney + 1400000 - expectedHalfTax);
             expect(user.athletePoorSeasons).toBe(1);
         });
 

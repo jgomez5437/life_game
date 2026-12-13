@@ -139,7 +139,7 @@ export function grantInstantGradDegree(schoolType) {
 }
 
 function buildInstantDiplomaHubHtml(user, feedbackMessage = '') {
-    const hasHighSchool = user.age >= 18 || user.highSchoolGraduated || (user.universityGraduated && !user.highSchoolRetained);
+    const hasHighSchool = Boolean(user.highSchoolGraduated || (user.universityGraduated && !user.highSchoolRetained));
     const universityStatus = user.universityGraduated ? `Bachelor's in ${Utils.escapeHtml(user.major)}` : 'Not Earned';
     const gradStatus = user.gradSchoolDegree ? `${Utils.escapeHtml(user.gradSchoolDegree)}` : 'Not Earned';
     const earnedGradSet = new Set([

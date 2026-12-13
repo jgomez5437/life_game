@@ -4,6 +4,31 @@ import { getDietPlan, calculateActiveHealthCosts, calculateChildMonthlyOutflow }
 import { calculateTotalRentalIncome, PROPERTY_MANAGER_FEE_RATE, isPropertyManagerHired, calculatePropertyMonthlyOutflow } from './landlordTenantLogic.js';
 import { calculateSpousalIncomeContribution } from './npcGeneratorLogic.js';
 import { formatUsdBillionsPlus } from '../numberFormat.js';
+import {
+    COUNTRY_TAX_MULTIPLIERS,
+    INCOME_TAX_BRACKETS,
+    BASE_PROPERTY_TAX_RATE,
+    BASE_CAPITAL_GAINS_RATE,
+    getCountryTaxMultiplier,
+    getEffectiveTaxMultiplier,
+    calculateProgressiveIncomeTax,
+    calculateAnnualPropertyTax,
+    calculateCapitalGainsTax,
+    calculateAnnualTaxBreakdown
+} from './taxEngineLogic.js';
+
+export {
+    COUNTRY_TAX_MULTIPLIERS,
+    INCOME_TAX_BRACKETS,
+    BASE_PROPERTY_TAX_RATE,
+    BASE_CAPITAL_GAINS_RATE,
+    getCountryTaxMultiplier,
+    getEffectiveTaxMultiplier,
+    calculateProgressiveIncomeTax,
+    calculateAnnualPropertyTax,
+    calculateCapitalGainsTax,
+    calculateAnnualTaxBreakdown
+};
 
 export function getMinRetireYears(userOrTrack) {
     const trackKey = typeof userOrTrack === 'string' ? userOrTrack : (userOrTrack?.careerTrack || '');
@@ -61,6 +86,12 @@ export function calculateUserMonthlyOutflow(user) {
             }
         });
     }
+
+    // 8. Progressive Income & Property Taxes (monthly)
+    const taxMonthly = (typeof user.monthlyTaxes === 'number' && user.monthlyTaxes >= 0)
+        ? Math.round(user.monthlyTaxes)
+        : calculateAnnualTaxBreakdown(user).monthlyTax;
+    monthlyOutflow += taxMonthly;
 
     return monthlyOutflow;
 }
@@ -253,15 +284,25 @@ export function calculateFinancialBreakdown(user) {
     // ─── 2. CASHFLOW: EXPENSE / OUTFLOW STREAMS ───────────────────────────────
     const expenseItems = [];
 
-    // 2.1 Taxes (no tax engine exists yet; surfaces user.monthlyTaxes if ever set, else $0)
-    const taxesMonthly = (typeof user.monthlyTaxes === 'number' && user.monthlyTaxes > 0) ? Math.round(user.monthlyTaxes) : 0;
-    const taxesAnnual = taxesMonthly * 12;
+    // 2.1 Progressive Income & Property Taxes
+    const taxBreakdown = calculateAnnualTaxBreakdown(user);
+    const hasExplicitTax = typeof user.monthlyTaxes === 'number' && user.monthlyTaxes >= 0;
+    const taxesMonthly = hasExplicitTax ? Math.round(user.monthlyTaxes) : taxBreakdown.monthlyTax;
+    const taxesAnnual = hasExplicitTax ? taxesMonthly * 12 : taxBreakdown.totalAnnualTax;
+    const taxSubparts = [];
+    if (hasExplicitTax && taxesMonthly > 0) {
+        taxSubparts.push('Custom Tax Assessment');
+    } else if (taxesMonthly > 0 || taxesAnnual > 0) {
+        if (taxBreakdown.incomeTax > 0) taxSubparts.push(`Income ${formatUsdBillionsPlus(taxBreakdown.incomeTax)}/yr`);
+        if (taxBreakdown.propertyTax > 0) taxSubparts.push(`Property ${formatUsdBillionsPlus(taxBreakdown.propertyTax)}/yr`);
+        if (taxBreakdown.effectiveRate > 0) taxSubparts.push(`${taxBreakdown.effectiveRate}% Eff.`);
+    }
     expenseItems.push({
         id: 'taxes',
         label: 'Taxes',
-        sublabel: taxesMonthly > 0 ? 'Income & Property Tax' : 'No Active Tax Liability ($0)',
+        sublabel: taxSubparts.length > 0 ? taxSubparts.join(' · ') : 'No Active Tax Liability ($0)',
         icon: 'fa-landmark',
-        color: 'text-slate-400',
+        color: taxesMonthly > 0 ? 'text-rose-400' : 'text-slate-400',
         monthly: taxesMonthly,
         annual: taxesAnnual,
         active: taxesMonthly > 0
@@ -414,7 +455,7 @@ export function calculateFinancialBreakdown(user) {
     const totalMonthlyIncome = incomeItems.reduce((sum, item) => sum + item.monthly, 0);
     const totalAnnualIncome = incomeItems.reduce((sum, item) => sum + item.annual, 0);
 
-    const totalMonthlyOutflow = calculateUserMonthlyOutflow(user) + taxesMonthly;
+    const totalMonthlyOutflow = calculateUserMonthlyOutflow(user);
     const totalAnnualOutflow = totalMonthlyOutflow * 12;
 
     const netMonthly = totalMonthlyIncome - totalMonthlyOutflow;

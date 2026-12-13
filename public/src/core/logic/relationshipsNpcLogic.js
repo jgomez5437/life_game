@@ -314,12 +314,26 @@ export function calculateEstateDistribution(user) {
     const hasChildren = children.length > 0;
     const hasSpouse = !!spouse;
 
-    const assetValue = Array.isArray(user.assets)
-        ? user.assets.reduce((sum, a) => sum + (Number(a.value) || 0), 0)
-        : 0;
+    const assets = Array.isArray(user.assets) ? user.assets : [];
+    const assetValue = assets.reduce((sum, a) => sum + (Number(a?.value) || 0), 0);
+    const mortgageDebt = assets.reduce((sum, a) => sum + (a?.category === 'property' ? Math.max(0, Number(a.mortgage?.remainingBalance) || 0) : 0), 0);
+    const autoDebt = assets.reduce((sum, a) => sum + (a?.category === 'vehicle' ? Math.max(0, Number(a.loan?.remainingBalance) || 0) : 0), 0);
+    const studentDebt = Math.max(0, Number(user.studentLoans) || 0);
+
+    const savingsValue = Math.max(0, Number(user.investments?.savings) || 0);
+    let stocksValue = 0;
+    if (user.investments && Array.isArray(user.investments.stockMarket) && user.investments.stocks) {
+        user.investments.stockMarket.forEach(stock => {
+            const holding = user.investments.stocks[stock.symbol];
+            if (holding && holding.shares > 0) {
+                stocksValue += Math.round(holding.shares * (Number(stock.price) || 0));
+            }
+        });
+    }
+
     const companyCash = (user.hasBusiness && Number(user.compCash) > 0) ? Number(user.compCash) : 0;
     const rawMoney = Number(user.money) || 0;
-    const totalEstate = rawMoney + assetValue + companyCash;
+    const totalEstate = rawMoney + assetValue + savingsValue + stocksValue + companyCash - mortgageDebt - autoDebt - studentDebt;
 
     if (totalEstate <= 0) {
         return {

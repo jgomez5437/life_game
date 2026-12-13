@@ -173,4 +173,58 @@ describe('God Mode Entitlement Checks & Avatar Editing', () => {
         expect(state.gameState.user.appearance.hairColorBase).toBe(targetOption);
     });
 
+    test('God Mode cheats and custom events require entitlement and apply mutations when owned', async () => {
+        const {
+            godModeAddCash,
+            godModeAgeJump,
+            godModeCureAndClear,
+            godModeMaxRelationships,
+            godModeMaxSkills,
+            godModeTriggerEvent
+        } = await import('../../../public/src/features/store/storeScreen.js');
+
+        state.gameState.user.money = 100;
+        state.gameState.user.age = 20;
+        state.gameState.user.diseases = [{ id: 'flu', name: 'Flu' }];
+        state.gameState.user.criminalRecord = [{ crimeName: 'Speeding' }];
+        state.gameState.user.relationships[0].status = 20;
+        state.gameState.pendingEvents = [];
+
+        // Blocked without god_mode pack
+        godModeAddCash(1000000);
+        godModeAgeJump(5);
+        godModeCureAndClear();
+        godModeMaxRelationships();
+        godModeMaxSkills();
+        expect(godModeTriggerEvent('toddler_daycare_blocks')).toBe(false);
+        expect(state.gameState.user.money).toBe(100);
+        expect(state.gameState.user.age).toBe(20);
+        expect(state.gameState.user.diseases.length).toBe(1);
+        expect(state.gameState.user.criminalRecord.length).toBe(1);
+
+        // Unlocked with god_mode pack
+        setVerifiedPurchases(['god_mode']);
+        godModeAddCash(1000000);
+        expect(state.gameState.user.money).toBe(1000100);
+
+        godModeAgeJump(5);
+        expect(state.gameState.user.age).toBe(25);
+
+        godModeCureAndClear();
+        expect(state.gameState.user.diseases).toEqual([]);
+        expect(state.gameState.user.criminalRecord).toEqual([]);
+        expect(state.gameState.user.health).toBe(100);
+
+        godModeMaxRelationships();
+        expect(state.gameState.user.relationships[0].status).toBe(100);
+
+        godModeMaxSkills();
+        expect(state.gameState.user.skills.coding.xp).toBe(100);
+        expect(state.gameState.user.skills.coding.certified).toBe(true);
+
+        const triggered = godModeTriggerEvent('toddler_daycare_blocks');
+        expect(triggered).toBe(true);
+        expect(state.gameState.pendingEvents[0].eventId).toBe('toddler_daycare_blocks');
+    });
+
 });

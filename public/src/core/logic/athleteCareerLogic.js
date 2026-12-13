@@ -328,6 +328,8 @@ export function attemptAthleteTryout(user, sportKey = 'football') {
         user.hasSeenJobSalary = true;
         user.athleteContract = contract;
         user.athleteGamesThisYear = 0;
+        user.athleteSeasonActionsThisYear = 0;
+        user.athleteMatchesThisYear = 0;
         user.athleteEndorsementThisYear = false;
         user.athleteRings = user.athleteRings || 0;
         user.athleteMvps = user.athleteMvps || 0;
@@ -354,6 +356,9 @@ export function attemptAthleteTryout(user, sportKey = 'football') {
     }
 }
 
+export const MAX_ATHLETE_SEASON_ACTIONS = 5;
+export const MAX_ATHLETE_MATCHES_PER_YEAR = 3;
+
 export function processAthleteAction(actionType) {
     const user = state.gameState?.user;
     if (!user || user.careerTrack !== 'pro_athlete') {
@@ -361,8 +366,15 @@ export function processAthleteAction(actionType) {
     }
     const league = PRO_SPORTS_LEAGUES[user.athleteSport] || PRO_SPORTS_LEAGUES.football;
 
+    const seasonActions = user.athleteSeasonActionsThisYear || 0;
+    const isSeasonalOp = ['drills', 'conditioning', 'film_study', 'play_match'].includes(actionType);
+    if (isSeasonalOp && seasonActions >= MAX_ATHLETE_SEASON_ACTIONS) {
+        return { success: false, message: `You have reached the ${MAX_ATHLETE_SEASON_ACTIONS}-action training & match cap for this season. Age up to begin next season!` };
+    }
+
     if (actionType === 'drills') {
         user.athleteGamesThisYear = (user.athleteGamesThisYear || 0) + 1;
+        user.athleteSeasonActionsThisYear = seasonActions + 1;
         adjustStat(user, 'health', 1);
         adjustStat(user, 'happiness', 2);
         user.jobPerformance = Math.min(100, (user.jobPerformance || 50) + 6);
@@ -384,6 +396,7 @@ export function processAthleteAction(actionType) {
 
     if (actionType === 'conditioning') {
         user.athleteGamesThisYear = (user.athleteGamesThisYear || 0) + 1;
+        user.athleteSeasonActionsThisYear = seasonActions + 1;
         adjustStat(user, 'health', 3);
         user.jobPerformance = Math.min(100, (user.jobPerformance || 50) + 4);
         
@@ -403,13 +416,20 @@ export function processAthleteAction(actionType) {
 
     if (actionType === 'film_study') {
         user.athleteGamesThisYear = (user.athleteGamesThisYear || 0) + 1;
+        user.athleteSeasonActionsThisYear = seasonActions + 1;
         adjustStat(user, 'smarts', 2);
         user.jobPerformance = Math.min(100, (user.jobPerformance || 50) + 8);
         return { success: true, message: `Studied opponent tendencies and tactical playbooks with the coaching staff (+2 Smarts, +8% Performance). Zero injury risk!` };
     }
 
     if (actionType === 'play_match') {
+        const matchesUsed = user.athleteMatchesThisYear || 0;
+        if (matchesUsed >= MAX_ATHLETE_MATCHES_PER_YEAR) {
+            return { success: false, message: `You have already played all ${MAX_ATHLETE_MATCHES_PER_YEAR} headline rivalry matches for this season.` };
+        }
         user.athleteGamesThisYear = (user.athleteGamesThisYear || 0) + 1;
+        user.athleteSeasonActionsThisYear = seasonActions + 1;
+        user.athleteMatchesThisYear = matchesUsed + 1;
         
         const condXp = getSkillXp(user, 'conditioning');
         const injuryChance = Math.max(0.04, 0.12 - (condXp / 100) * 0.06);

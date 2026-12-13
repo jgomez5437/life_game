@@ -42,6 +42,8 @@ describe('Car Dealership Compact UI & Purchase Modal Flow', () => {
                 country: 'United States',
                 age: 20,
                 money: 1632272,
+                jobTitle: 'Software Engineer',
+                jobSalary: 120000,
                 health: 100,
                 happiness: 100,
                 smarts: 82,
@@ -186,5 +188,16 @@ describe('Car Dealership Compact UI & Purchase Modal Flow', () => {
 
         expect(document.getElementById('modal-title').textContent).toBe('Too Young');
         expect(document.getElementById('modal-content').innerHTML).toContain('at least 16 years old');
+    });
+
+    test('buyVehicleLoan blocks unemployed / low-income buyers via 40% DTI guard', () => {
+        state.gameState.user.jobTitle = null;
+        state.gameState.user.jobSalary = 0;
+        const jesko = GameLogic.VEHICLES_FOR_SALE.find(v => v.name.includes('Koenigsegg'));
+
+        buyVehicleLoan(jesko.id);
+
+        expect(state.gameState.user.assets).toHaveLength(0);
+        expect(document.getElementById('modal-title').textContent).toBe('Loan Denied');
     });
 });

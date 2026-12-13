@@ -566,4 +566,72 @@ describe('Prison System Logic', () => {
 
         spy.mockRestore();
     });
+
+    test('Mafia members retain rank across incarceration, get +20 initial respect, and restore rank upon sentence completion, parole, appeal, and escape', () => {
+        const makeMafiaUser = () => ({
+            ...mockUser,
+            careerTrack: 'mafia_syndicate',
+            careerLevel: 3,
+            jobTitle: 'Underboss',
+            jobSalary: 185000,
+            salary: 185000,
+            yearsInRole: 4,
+            yearsInCareer: 12,
+            relationships: []
+        });
+
+        // 1. Non-prison felony conviction leaves Mafia career untouched
+        const probationUser = makeMafiaUser();
+        GameLogic.applySentencing(probationUser, {
+            verdict: 'guilty',
+            fine: 1000,
+            sentenceYears: 0,
+            crime: { id: 'bribe', name: 'Bribery', category: 'felony' }
+        });
+        expect(probationUser.inPrison).toBeFalsy();
+        expect(probationUser.careerTrack).toBe('mafia_syndicate');
+        expect(probationUser.jobTitle).toBe('Underboss');
+
+        // 2. Sentence completion restores retained Mafia career
+        const sentenceUser = makeMafiaUser();
+        GameLogic.initPrisonState(sentenceUser, { sentenceYears: 1, crime: { id: 'heist', category: 'heist' } });
+        expect(sentenceUser.prisonStats.respect).toBe(45); // 25 base + 20 underworld clout
+        expect(sentenceUser.careerTrack).toBeNull();
+        expect(sentenceUser.retainedMafiaCareer?.jobTitle).toBe('Underboss');
+
+        const relRes = GameLogic.processPrisonAgeUp(sentenceUser);
+        expect(relRes.released).toBe(true);
+        expect(sentenceUser.careerTrack).toBe('mafia_syndicate');
+        expect(sentenceUser.careerLevel).toBe(3);
+        expect(sentenceUser.jobTitle).toBe('Underboss');
+        expect(sentenceUser.jobSalary).toBe(185000);
+        expect(sentenceUser.retainedMafiaCareer).toBeNull();
+        expect(relRes.message).toContain('The Syndicate welcomed you back as a Underboss');
+
+        // 3. Sentence appeal & parole & escape all restore Mafia career
+        const appealUser = makeMafiaUser();
+        GameLogic.initPrisonState(appealUser, { sentenceYears: 4, crime: { id: 'gta', category: 'heist' } });
+        const spy = jest.spyOn(Math, 'random').mockReturnValue(0.01);
+        const appRes = GameLogic.attemptSentenceAppeal(appealUser, 'top');
+        expect(appRes.released).toBe(true);
+        expect(appealUser.careerTrack).toBe('mafia_syndicate');
+        expect(appealUser.jobTitle).toBe('Underboss');
+
+        const paroleUser = makeMafiaUser();
+        GameLogic.initPrisonState(paroleUser, { sentenceYears: 4, crime: { id: 'gta', category: 'heist' } });
+        paroleUser.prisonSentenceRemaining = 2;
+        paroleUser.prisonStats.goodBehaviorPoints = 100;
+        paroleUser.prisonStats.guardRelation = 100;
+        const parRes = GameLogic.attemptParoleBoard(paroleUser);
+        expect(parRes.released).toBe(true);
+        expect(paroleUser.careerTrack).toBe('mafia_syndicate');
+
+        const escUser = makeMafiaUser();
+        GameLogic.initPrisonState(escUser, { sentenceYears: 5, crime: { id: 'gta', category: 'heist' } });
+        const escRes = GameLogic.attemptPrisonEscape(escUser, 'tunnel');
+        expect(escRes.escaped).toBe(true);
+        expect(escUser.careerTrack).toBe('mafia_syndicate');
+        spy.mockRestore();
+    });
 });
+

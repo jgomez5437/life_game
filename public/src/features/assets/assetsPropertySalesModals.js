@@ -459,13 +459,14 @@ export const openSellPropertyModal = (id) => {
     const property = (user.assets || []).find(a => a.id === id);
     if (!property) return;
 
+    const alreadyListed = Boolean(property.listedThisYear);
     const saleTiers = GameLogic.calculatePropertySaleTiers(property);
 
     const tiersHtml = saleTiers.map(tier => `
-        <button data-action="submitPropertyListing" data-args="${property.id}, '${tier.id}'"
-            class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 p-3.5 rounded-xl flex items-center justify-between text-left transition group">
+        <button data-action="submitPropertyListing" data-args="${property.id}, '${tier.id}'" ${alreadyListed ? 'disabled' : ''}
+            class="w-full ${alreadyListed ? 'bg-slate-800/50 border-slate-700/60 opacity-50 cursor-not-allowed' : 'bg-slate-800 hover:bg-slate-700 border-slate-700 group'} border p-3.5 rounded-xl flex items-center justify-between text-left transition">
             <div>
-                <h4 class="font-bold text-white text-sm group-hover:text-green-300 transition">${tier.name}</h4>
+                <h4 class="font-bold text-white text-sm ${alreadyListed ? '' : 'group-hover:text-green-300'} transition">${tier.name}</h4>
                 <p class="text-xs text-slate-400">${tier.desc}</p>
             </div>
             <div class="text-right shrink-0">
@@ -482,7 +483,11 @@ export const openSellPropertyModal = (id) => {
                 <div class="text-xs text-slate-400 mt-1">${Utils.escapeHtml(property.name)}</div>
             </div>
 
-            <p class="text-xs text-slate-300 text-center">Select a listing strategy to solicit buyer offers:</p>
+            ${alreadyListed ? `
+                <div class="bg-amber-950/50 border border-amber-600/50 rounded-xl p-3 text-xs text-amber-200 text-center font-semibold">
+                    <i class="fas fa-clock text-amber-400 mr-1"></i> Already listed this year. Age up to relist next year.
+                </div>
+            ` : '<p class="text-xs text-slate-300 text-center">Select a listing strategy to solicit buyer offers (1 attempt/year):</p>'}
 
             <div class="space-y-2 max-h-[320px] overflow-y-auto pr-1">
                 ${tiersHtml}
@@ -502,7 +507,12 @@ export const submitPropertyListing = (propertyId, tierId) => {
     const property = (user.assets || []).find(a => a.id === propertyId);
     if (!property) return;
 
-    const result = GameLogic.generatePropertyBuyerOffer(property, tierId);
+    if (property.listedThisYear) {
+        UI.showModal("Annual Listing Limit", `You have already listed ${Utils.escapeHtml(property.name)} this year. Wait until next year to try another asking price.`);
+        return;
+    }
+
+    const result = GameLogic.generatePropertyBuyerOffer(property, tierId, { enforceAnnualLimit: true, markListed: true });
 
     if (result.hasOffer) {
         saveGame();
@@ -570,17 +580,18 @@ export const acceptBuyerOffer = (propertyId) => {
 
     if (result.success) {
         const buyerName = result.buyerName || "the buyer";
+        const taxNote = result.capitalGainsTax > 0 ? ` (${Utils.formatMoney(result.capitalGainsTax)} capital gains tax)` : '';
         if (result.remainingMortgage > 0) {
-            addLog(`Sold ${result.propertyName} to ${buyerName} for ${Utils.formatMoney(result.offerAmount)}, paying off ${Utils.formatMoney(result.remainingMortgage)} mortgage. Net proceeds: ${Utils.formatMoney(result.netProceeds)}.`, 'good');
+            addLog(`Sold ${result.propertyName} to ${buyerName} for ${Utils.formatMoney(result.offerAmount)}, paying off ${Utils.formatMoney(result.remainingMortgage)} mortgage${taxNote}. Net proceeds: ${Utils.formatMoney(result.netProceeds)}.`, 'good');
         } else {
-            addLog(`Sold ${result.propertyName} to ${buyerName} for ${Utils.formatMoney(result.offerAmount)}. Net proceeds: ${Utils.formatMoney(result.netProceeds)}.`, 'good');
+            addLog(`Sold ${result.propertyName} to ${buyerName} for ${Utils.formatMoney(result.offerAmount)}${taxNote}. Net proceeds: ${Utils.formatMoney(result.netProceeds)}.`, 'good');
         }
 
         saveGame();
         UI.closeAllModals();
         UI.updateHeader(user);
         renderAssets();
-        UI.showModal("Property Sold!", `Congratulations! You sold ${Utils.escapeHtml(result.propertyName)} to ${Utils.escapeHtml(buyerName)} for ${Utils.formatMoney(result.offerAmount)}. Net proceeds: ${Utils.formatMoney(result.netProceeds)}.`);
+        UI.showModal("Property Sold!", `Congratulations! You sold ${Utils.escapeHtml(result.propertyName)} to ${Utils.escapeHtml(buyerName)} for ${Utils.formatMoney(result.offerAmount)}${taxNote}. Net proceeds: ${Utils.formatMoney(result.netProceeds)}.`);
     } else {
         UI.showModal("Sale Error", result.reason);
     }

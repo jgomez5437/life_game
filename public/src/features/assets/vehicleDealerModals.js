@@ -48,7 +48,7 @@ export const renderVehicleDealer = (showroomCategory) => {
         currentVehicleShowroom = showroomCategory;
     }
 
-    const allVehicles = GameLogic.VEHICLES_FOR_SALE || [];
+    const allVehicles = GameLogic.getVehicleCatalog ? GameLogic.getVehicleCatalog() : (GameLogic.VEHICLES_FOR_SALE || []);
     const filteredVehicles = allVehicles.filter(v => (v.showroom || 'used') === currentVehicleShowroom);
 
     const carListHtml = filteredVehicles.map(car => {
@@ -131,13 +131,17 @@ export const openVehicleDetailsModal = (carId) => {
         return;
     }
 
-    const car = (GameLogic.VEHICLES_FOR_SALE || []).find(c => String(c.id) === String(carId));
+    const catalog = GameLogic.getVehicleCatalog ? GameLogic.getVehicleCatalog() : (GameLogic.VEHICLES_FOR_SALE || []);
+    const car = catalog.find(c => String(c.id) === String(carId));
     if (!car) return;
 
     const style = GameLogic.getVehicleIcon(car.type);
     const loanInfo = GameLogic.calculateAutoLoan(car.price, 0.15, 4);
     const canAffordCash = user.money >= car.price;
-    const canAffordDown = user.money >= loanInfo.downPayment;
+    const loanQualification = GameLogic.canAffordAutoLoan
+        ? GameLogic.canAffordAutoLoan(user, loanInfo.monthlyPayment)
+        : { allowed: true };
+    const canAffordDown = user.money >= loanInfo.downPayment && loanQualification.allowed;
     const hasOwnedVehicles = (user.assets || []).some(a => a.category === 'vehicle');
 
     const isShowroomNew = (car.showroom === 'mall' || car.showroom === 'exotic');
@@ -183,6 +187,12 @@ export const openVehicleDetailsModal = (carId) => {
                 <strong class="${user.money >= 0 ? 'text-green-400' : 'text-red-400'}">${Utils.formatMoney(user.money)}</strong>
             </div>
 
+            ${!loanQualification.allowed && loanQualification.reason ? `
+                <div class="bg-amber-950/40 border border-amber-700/50 rounded-xl p-2.5 text-xs text-amber-200 text-left">
+                    <i class="fas fa-info-circle text-amber-400 mr-1"></i>${Utils.escapeHtml(loanQualification.reason)}
+                </div>
+            ` : ''}
+
             <div class="space-y-2 pt-1">
                 <button type="button" data-action="buyVehicleCash" data-args="${car.id}"
                     ${canAffordCash ? '' : 'disabled'}
@@ -217,7 +227,8 @@ export const openVehicleDetailsModal = (carId) => {
 
 export const buyVehicleCash = (carId) => {
     const user = state.gameState.user;
-    const car = (GameLogic.VEHICLES_FOR_SALE || []).find(c => String(c.id) === String(carId));
+    const catalog = GameLogic.getVehicleCatalog ? GameLogic.getVehicleCatalog() : (GameLogic.VEHICLES_FOR_SALE || []);
+    const car = catalog.find(c => String(c.id) === String(carId));
     if (!car) return;
 
     if (user.money < car.price) {
@@ -262,7 +273,8 @@ export const buyVehicleCash = (carId) => {
 
 export const buyVehicleLoan = (carId) => {
     const user = state.gameState.user;
-    const car = (GameLogic.VEHICLES_FOR_SALE || []).find(c => String(c.id) === String(carId));
+    const catalog = GameLogic.getVehicleCatalog ? GameLogic.getVehicleCatalog() : (GameLogic.VEHICLES_FOR_SALE || []);
+    const car = catalog.find(c => String(c.id) === String(carId));
     if (!car) return;
 
     const loanInfo = GameLogic.calculateAutoLoan(car.price, 0.15, 4);
@@ -270,6 +282,14 @@ export const buyVehicleLoan = (carId) => {
     if (user.money < loanInfo.downPayment) {
         UI.showModal("Insufficient Funds", `You need at least ${Utils.formatMoney(loanInfo.downPayment)} cash for the down payment.`);
         return;
+    }
+
+    if (GameLogic.canAffordAutoLoan) {
+        const qual = GameLogic.canAffordAutoLoan(user, loanInfo.monthlyPayment);
+        if (!qual.allowed) {
+            UI.showModal("Loan Denied", qual.reason);
+            return;
+        }
     }
 
     user.money -= loanInfo.downPayment;
@@ -314,7 +334,8 @@ export const buyVehicleLoan = (carId) => {
 
 export const openTradeInModal = (carId) => {
     const user = state.gameState.user;
-    const car = (GameLogic.VEHICLES_FOR_SALE || []).find(c => String(c.id) === String(carId));
+    const catalog = GameLogic.getVehicleCatalog ? GameLogic.getVehicleCatalog() : (GameLogic.VEHICLES_FOR_SALE || []);
+    const car = catalog.find(c => String(c.id) === String(carId));
     if (!car) return;
 
     const userVehicles = (user.assets || []).filter(a => a.category === 'vehicle');
@@ -410,7 +431,8 @@ export const openTradeInModal = (carId) => {
 
 export const executeTradeInPurchase = (carId, tradeInAssetId, method) => {
     const user = state.gameState.user;
-    const car = (GameLogic.VEHICLES_FOR_SALE || []).find(c => String(c.id) === String(carId));
+    const catalog = GameLogic.getVehicleCatalog ? GameLogic.getVehicleCatalog() : (GameLogic.VEHICLES_FOR_SALE || []);
+    const car = catalog.find(c => String(c.id) === String(carId));
     if (!car) return;
 
     if (!user.assets || !Array.isArray(user.assets)) user.assets = [];
@@ -472,13 +494,21 @@ export const executeTradeInPurchase = (carId, tradeInAssetId, method) => {
             return;
         }
 
-        user.money -= remainingDown;
-
         const excessEquity = Math.max(0, trade.netEquity - baseLoanInfo.downPayment);
         const adjustedPrincipal = Math.max(0, baseLoanInfo.principal - excessEquity);
         const adjustedLoan = adjustedPrincipal > 0
             ? GameLogic.calculateAutoLoan(adjustedPrincipal + remainingDown, remainingDown > 0 ? (remainingDown / (adjustedPrincipal + remainingDown)) : 0, 4)
             : { monthlyPayment: 0, annualRate: baseLoanInfo.annualRate };
+
+        if (adjustedPrincipal > 0 && GameLogic.canAffordAutoLoan) {
+            const qual = GameLogic.canAffordAutoLoan(user, adjustedLoan.monthlyPayment, { excludeAssetId: tradeAsset.id });
+            if (!qual.allowed) {
+                UI.showModal("Loan Denied", qual.reason);
+                return;
+            }
+        }
+
+        user.money -= remainingDown;
 
         user.assets.splice(tradeIndex, 1);
 

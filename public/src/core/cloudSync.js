@@ -5,7 +5,7 @@ import { GameLogic } from './gameLogic.js';
 import { Utils } from '../ui/utils.js';
 import { UI } from '../ui/ui.js';
 import { migrateState, hydrateSlotsStoreFromCloud, buildCloudSavePayload, saveToSlot } from './saveSlotManager.js';
-import { getUnlockedAchievements } from './achievementManager.js';
+import { getUnlockedAchievements, hydrateAccountAchievements } from './achievementManager.js';
 import { resolveAdState, onVipPurchased } from './adManager.js';
 import {
     renderDeathScreen,
@@ -57,6 +57,11 @@ export async function updateGameInfo(dbUser, options = {}) {
     state.userAuthId = dbUser.auth0_id;
     state.userEmail = dbUser.email;
 
+    if (forceCloud && state.gameState) {
+        state.gameState = null;
+    }
+    hydrateAccountAchievements(rawData, store);
+
     if (data) {
         state.gameState = migrateState(data);
         if (state.gameState) {
@@ -103,6 +108,9 @@ export async function updateGameInfo(dbUser, options = {}) {
 export const loadAndRenderGame = (userData) => {
     console.log("Loading game for:", userData.username || userData.name);
     state.gameState = migrateState({ user: userData });
+    if (state.gameState && state.userAuthId) {
+        state.gameState.achievements = getUnlockedAchievements();
+    }
     if (state.gameState?.user) {
         GameLogic.backfillRelationshipGender(state.gameState.user.relationships);
     }
@@ -674,7 +682,9 @@ export async function resetGame() {
                 body: JSON.stringify({
                     auth0_id: state.userAuthId,
                     email: state.userEmail,
-                    game_data: {} // Overwrites the DB with empty data, clearing the "Deceased" lock
+                    game_data: {
+                        accountAchievements: getUnlockedAchievements()
+                    }
                 })
             });
         } catch (e) {

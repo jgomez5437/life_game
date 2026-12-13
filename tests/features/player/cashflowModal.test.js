@@ -96,7 +96,9 @@ describe('Feature 1.1: Cashflow & Net Worth Breakdown Modal', () => {
         expect(inc('spousal_income').annual).toBe(60000);
         expect(inc('spousal_income').monthly).toBe(5000);
 
-        expect(exp('taxes').monthly).toBe(0);
+        const expectedTaxMonthly = GameLogic.calculateAnnualTaxBreakdown(user).monthlyTax;
+        expect(expectedTaxMonthly).toBeGreaterThan(0);
+        expect(exp('taxes').monthly).toBe(expectedTaxMonthly);
         expect(exp('living_expenses').monthly).toBe(2500);
         expect(exp('mortgages').monthly).toBe(2100);
         expect(exp('auto_loans').monthly).toBe(400);
@@ -105,7 +107,7 @@ describe('Feature 1.1: Cashflow & Net Worth Breakdown Modal', () => {
         expect(exp('child_support').monthly).toBe(500);
         expect(exp('insurance').monthly).toBe(27);
 
-        // Outflow must equal the canonical engine (no taxes set)
+        // Outflow must equal the canonical engine (including progressive taxes)
         expect(cashflow.monthlyOutflow).toBe(GameLogic.calculateUserMonthlyOutflow(user));
         expect(cashflow.netMonthly).toBe(cashflow.monthlyIncome - cashflow.monthlyOutflow);
 
@@ -116,12 +118,15 @@ describe('Feature 1.1: Cashflow & Net Worth Breakdown Modal', () => {
         expect(netWorth.netWorth).toBe(478000);
     });
 
-    test('calculateFinancialBreakdown includes monthlyTaxes in outflow when present', () => {
+    test('calculateFinancialBreakdown uses live progressive tax and honors explicit monthlyTaxes override', () => {
         const base = { age: 30, city: 'New York', money: 0, jobTitle: 'Dev', jobSalary: 60000 };
-        const without = GameLogic.calculateFinancialBreakdown(base);
-        const withTax = GameLogic.calculateFinancialBreakdown({ ...base, monthlyTaxes: 800 });
-        expect(withTax.cashflow.monthlyOutflow - without.cashflow.monthlyOutflow).toBe(800);
-        expect(withTax.cashflow.expenseItems.find(i => i.id === 'taxes').monthly).toBe(800);
+        const autoTax = GameLogic.calculateFinancialBreakdown(base);
+        const expectedAutoMonthly = GameLogic.calculateAnnualTaxBreakdown(base).monthlyTax;
+        expect(autoTax.cashflow.expenseItems.find(i => i.id === 'taxes').monthly).toBe(expectedAutoMonthly);
+
+        const withOverride = GameLogic.calculateFinancialBreakdown({ ...base, monthlyTaxes: 800 });
+        expect(withOverride.cashflow.expenseItems.find(i => i.id === 'taxes').monthly).toBe(800);
+        expect(withOverride.cashflow.monthlyOutflow - autoTax.cashflow.monthlyOutflow).toBe(800 - expectedAutoMonthly);
     });
 
     test('negative bank balance is shown as a liability, not a negative asset', () => {

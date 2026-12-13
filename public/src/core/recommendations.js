@@ -9,7 +9,7 @@
 // ─────────────────────────────────────────────────────────────────────────────
 import { GameLogic } from './gameLogic.js';
 import { Utils } from '../ui/utils.js';
-import { CAREER_TRACKS, SPECIAL_CAREER_TRACKS, PART_TIME_JOBS } from './constants.js';
+import { CAREER_TRACKS, SPECIAL_CAREER_TRACKS, PRO_SPORTS_LEAGUES, PART_TIME_JOBS } from './constants.js';
 
 // ─── CAREER ELIGIBILITY (moved verbatim from careerJobsScreen.js) ────────────
 
@@ -125,7 +125,8 @@ export function needsWorkAttention(user) {
     if (!user) return false;
     return (
         ((user.age || 0) >= 18 && user.age < 65 && !user.isStudent && !user.universityEnrolled && !user.gradSchoolEnrolled && !user.jobTitle && !user.hasBusiness && !user.isRetired) ||
-        (user.careerTrack === 'mafia_syndicate' && (user.mafiaCrimesThisYear || 0) < 3)
+        (user.careerTrack === 'mafia_syndicate' && (user.mafiaCrimesThisYear || 0) < 3) ||
+        (user.careerTrack === 'pro_athlete' && (user.athleteGamesThisYear || 0) < 3)
     );
 }
 
@@ -145,6 +146,24 @@ export function needsAssetsAttention(user) {
 export function getPromotionStatus(user) {
     const empty = { state: 'none', yearsRemaining: 0, nextTitle: null, nextSalary: 0, trackLabel: null, level: 0, totalLevels: 0 };
     if (!user || !user.careerTrack) return empty;
+    if (user.careerTrack === 'pro_athlete') {
+        const league = PRO_SPORTS_LEAGUES[user.athleteSport] || PRO_SPORTS_LEAGUES.football;
+        const lvlIdx = user.careerLevel || 0;
+        const level = league.levels[lvlIdx];
+        const next = league.levels[lvlIdx + 1];
+        const base = {
+            trackLabel: league.leagueName,
+            level: lvlIdx + 1,
+            totalLevels: league.levels.length,
+            nextTitle: next ? next.title : null,
+            nextSalary: next ? GameLogic.calculateScaledSalary(next.salary, user.city) : 0,
+            yearsRemaining: 0
+        };
+        if (!next) return { ...base, state: 'top' };
+        const yearsLeft = user.athleteContract?.yearsRemaining || 0;
+        if (yearsLeft > 0) return { ...base, state: 'waiting', yearsRemaining: yearsLeft };
+        return { ...base, state: (user.jobPerformance || 0) >= 75 ? 'eligible' : 'lowPerf' };
+    }
     const track = CAREER_TRACKS.find(t => t.key === user.careerTrack) || SPECIAL_CAREER_TRACKS.find(t => t.key === user.careerTrack);
     if (!track) return empty;
 
@@ -339,6 +358,22 @@ export function buildRecommendations(user) {
             subtitle: crimes >= 3 ? `Quota met (${crimes}/3). The boss is pleased.` : `Quota: ${crimes}/3 crimes. Fall short and you won't get paid.`,
             progress: Math.min(100, Math.round((crimes / 3) * 100)),
             action: 'renderCareerManager', args: [], actionLabel: 'Jobs'
+        });
+        return recs;
+    }
+
+    // ── Pro Athlete ──────────────────────────────────────────────────────────
+    if (user.careerTrack === 'pro_athlete') {
+        const games = user.athleteGamesThisYear || 0;
+        const league = PRO_SPORTS_LEAGUES[user.athleteSport] || PRO_SPORTS_LEAGUES.football;
+        push({
+            id: 'athlete-quota', kind: 'progress', tone: games >= 3 ? 'good' : 'warn', icon: league.icon || 'fa-trophy',
+            title: `${user.jobTitle || 'Pro Athlete'} (${league.leagueName})`,
+            subtitle: games >= 3
+                ? `Season quota met (${games}/3). Stay sharp for playoffs & MVP.`
+                : `Season quota: ${games}/3 actions. Complete drills or matches to avoid a 50% fine.`,
+            progress: Math.min(100, Math.round((games / 3) * 100)),
+            action: 'renderAthleteManager', args: [], actionLabel: 'Locker Room'
         });
         return recs;
     }

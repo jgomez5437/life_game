@@ -2,7 +2,8 @@ import { state, hasPurchasedPack } from './state.js';
 import { UI } from '../ui/ui.js';
 import { Utils } from '../ui/utils.js';
 import { GameLogic } from './gameLogic.js';
-import { deepClone, sanitizeGameState, migrateState } from './saveSlotManager.js';
+import { deepClone, sanitizeGameState, migrateState, saveToSlot } from './saveSlotManager.js';
+import { getUnlockedAchievements } from './achievementManager.js';
 
 const buyPack = async (...args) => (await import('../features/store/storeScreen.js')).buyPack(...args);
 
@@ -268,4 +269,148 @@ export function renderTimeMachineModal() {
         cancelText: null,
         showCloseBtn: true
     });
+}
+
+/**
+ * Legacy Reincarnation Vault (Time Machine exclusive):
+ * Spawns a fresh Age-0 life inheriting the chosen ancestor's identity seed,
+ * appearance traits, country/city, and lineage history.
+ */
+export function reincarnateFromAncestor(ancestorIdOrIndex = 0) {
+    if (!state.gameState || !state.gameState.user) return false;
+
+    if (!hasPurchasedPack('time_machine')) {
+        UI.showCustomModal({
+            title: "Reincarnation Vault Locked",
+            content: `
+                <div class="space-y-3 text-left">
+                    <div class="bg-slate-900 p-3.5 rounded-xl border border-cyan-500/40 flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-cyan-950/60 text-cyan-400 border border-cyan-500/40 flex items-center justify-center text-lg shrink-0">
+                            <i class="fas fa-hourglass-half"></i>
+                        </div>
+                        <div>
+                            <div class="text-sm font-bold text-white">Legacy Reincarnation Vault</div>
+                            <div class="text-xs text-cyan-400 font-semibold">Included with Time Machine &amp; Multi-Save</div>
+                        </div>
+                    </div>
+                    <p class="text-xs text-slate-300 leading-relaxed">
+                        Unlock <strong>Time Machine &amp; Multi-Save Slots</strong> to reincarnate directly as any ancestor in your Family Graveyard!
+                    </p>
+                </div>
+            `,
+            confirmText: "Unlock Time Machine ($1.99)",
+            cancelText: "Close",
+            onConfirm: () => buyPack('time_machine')
+        });
+        return false;
+    }
+
+    const user = state.gameState.user;
+    const pastLives = user.pastLives || state.gameState.pastLives || [];
+    if (!Array.isArray(pastLives) || pastLives.length === 0) {
+        UI.showModal("No Ancestors Yet", "Continue your lineage as an heir first so ancestors enter your Family Graveyard.");
+        return false;
+    }
+
+    let ancestor = null;
+    if (typeof ancestorIdOrIndex === 'number' || /^\d+$/.test(String(ancestorIdOrIndex))) {
+        const idx = Number(ancestorIdOrIndex);
+        ancestor = pastLives[idx] || null;
+    }
+    if (!ancestor) {
+        ancestor = pastLives.find(a => a && a.id === ancestorIdOrIndex) || null;
+    }
+    if (!ancestor) return false;
+
+    const currentSlotId = state.gameState._slotId || 'slot_1';
+    const nextGen = Math.max((user.generation || 1) + 1, (ancestor.generation || 1) + 1);
+    const stats = GameLogic.generateRandomStats
+        ? GameLogic.generateRandomStats()
+        : { health: 100, happiness: 100, smarts: 60, looks: 60 };
+    const country = ancestor.country || user.country || 'United States';
+    const city = ancestor.city || user.city || 'New York';
+    const gender = ['male', 'female', 'non-binary'].includes(ancestor.gender) ? ancestor.gender : 'male';
+    const purchases = Array.isArray(state.verifiedPurchases)
+        ? [...state.verifiedPurchases]
+        : (Array.isArray(user.purchases) ? [...user.purchases] : []);
+    const preservedAchievements = state.userAuthId ? getUnlockedAchievements() : {};
+    const clonedPastLives = deepClone(pastLives);
+
+    const newUser = {
+        username: ancestor.name || user.username || 'Reincarnated Soul',
+        name: ancestor.name || user.username || 'Reincarnated Soul',
+        gender,
+        country,
+        city,
+        age: 0,
+        money: 0,
+        debt: 0,
+        health: stats.health,
+        happiness: stats.happiness,
+        smarts: stats.smarts,
+        looks: stats.looks,
+        karma: 50,
+        diet: 'junk',
+        hasBetterDiet: false,
+        junkFoodStreak: 0,
+        everChangedFromJunkDiet: false,
+        relocationsCount: 0,
+        visitedCountries: [country],
+        appearance: ancestor.appearance ? deepClone(ancestor.appearance) : null,
+        assets: [],
+        diseases: [],
+        relationships: [],
+        skills: {},
+        purchases,
+        pastLives: clonedPastLives,
+        generation: nextGen,
+        isDead: false,
+        isAlive: true
+    };
+
+    const rawNextState = {
+        _slotId: currentSlotId,
+        user: newUser,
+        pastLives: clonedPastLives,
+        achievements: preservedAchievements,
+        snapshots: [],
+        pendingEvents: [],
+        completedEventsHistory: [],
+        lifeLog: [
+            {
+                age: 0,
+                events: [
+                    {
+                        msg: `Reincarnation of ${ancestor.name} — a new cycle begins in ${city}!`,
+                        color: 'text-cyan-300 font-bold'
+                    }
+                ]
+            }
+        ]
+    };
+
+    const migrated = migrateState(rawNextState);
+    if (!migrated) return false;
+    migrated._slotId = currentSlotId;
+    if (state.userAuthId) {
+        migrated.achievements = getUnlockedAchievements();
+    }
+
+    state.gameState = migrated;
+    captureAnnualSnapshot(state.gameState);
+    saveToSlot(currentSlotId, newUser.username);
+
+    if (typeof UI !== 'undefined') {
+        if (typeof UI.closeAllModals === 'function') UI.closeAllModals();
+        else if (typeof UI.hideModal === 'function') UI.hideModal();
+        if (typeof UI.updateHeader === 'function') UI.updateHeader(state.gameState.user);
+    }
+
+    import('../features/player/mainScreen.js').then(m => {
+        if (m && typeof m.renderLifeDashboard === 'function') {
+            m.renderLifeDashboard(state.gameState);
+        }
+    }).catch(() => {});
+
+    return true;
 }
