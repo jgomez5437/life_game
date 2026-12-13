@@ -1,8 +1,9 @@
 import { Utils } from '../../ui/utils.js';
 import { adjustStat, isAlive } from './playerStatsLogic.js';
 
-export function calculateMedicalVisit() {
-    return { boost: 10, cost: 1000 };
+export function calculateMedicalVisit(user = null) {
+    const subsidy = Math.max(0, Math.min(0.75, Number(user?.politicalCareer?.activePolicies?.healthSubsidy) || 0));
+    return { boost: 10, cost: Math.round(1000 * (1 - subsidy)) };
 }
 
 export const DISEASES_CATALOG = [
@@ -637,7 +638,7 @@ export function treatDiseaseAtDoctor(user, diseaseId, roll = Math.random()) {
         };
     }
 
-    const cost = (user.age || 0) < 18 ? 0 : calculateMedicalVisit().cost;
+    const cost = (user.age || 0) < 18 ? 0 : calculateMedicalVisit(user).cost;
     if (cost > 0 && (user.money || 0) < cost) {
         return {
             success: false,

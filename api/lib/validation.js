@@ -319,7 +319,7 @@ export const PACK_CATALOG = {
     name: 'Politician & Head of State',
     amount: 399,
     currency: 'usd',
-    available: false,
+    available: true,
     priceId: process.env.STRIPE_PRICE_POLITICIAN_PACK || 'price_politician_pack'
   }
 };

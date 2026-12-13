@@ -709,7 +709,7 @@ export function renderLifeDashboard(maybeGameState) {
         const isChronic = contracted.category === 'chronic';
         const badgeLabel = isChronic ? 'Chronic Condition' : (contracted.category === 'std' ? 'Medical Condition' : 'Illness / Sickness');
         const clinicVisitCost = typeof GameLogic.calculateMedicalVisit === 'function'
-            ? GameLogic.calculateMedicalVisit().cost
+            ? GameLogic.calculateMedicalVisit(user).cost
             : 1000;
         const visitFeeText = (user.age || 0) < 18 ? 'Free (Under 18)' : Utils.formatMoney(def?.doctorCost || clinicVisitCost, user.city);
         const healthHit = def?.initialHealthHit ?? contracted.healthPenalty ?? 0;

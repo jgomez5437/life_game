@@ -589,9 +589,16 @@ export function joinSpecialCareer(trackKey) {
     if (track.premiumPack && !hasPurchasedPack(track.premiumPack)) {
         if (trackKey === 'pro_athlete') {
             UI.showModal("Athlete Pack Required", "You must unlock the Athlete & Pro Sports Expansion Pack in The Spot store to draft into professional sports leagues.");
+        } else if (trackKey === 'politician') {
+            UI.showModal("Politician Pack Required", "You must unlock the Politician & Head of State Expansion Pack in The Spot store to run for public office.");
         } else {
             UI.showModal("Syndicate Expansion Required", "You must unlock the Mafia Syndicate Expansion Pack in The Spot store to join organized crime.");
         }
+        return;
+    }
+
+    if (trackKey === 'politician') {
+        import('./politicianScreen.js').then(m => m.openPoliticianHub());
         return;
     }
 

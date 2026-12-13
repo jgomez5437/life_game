@@ -467,7 +467,7 @@ export function getSingleAchievementProgress(achievementId, user = state.gameSta
             return { current, target: 3, percent: clampPct(current, 3), label: `Rings: ${rings} / 3` };
         }
         case 'top_of_the_ladder': {
-            const validCareer = Boolean(user.careerTrack && user.careerTrack !== 'mafia_syndicate' && user.careerTrack !== 'pro_athlete');
+            const validCareer = Boolean(user.careerTrack && user.careerTrack !== 'mafia_syndicate' && user.careerTrack !== 'pro_athlete' && user.careerTrack !== 'politician');
             const rank = validCareer ? Math.min(5, (user.careerLevel || 0) + 1) : 0;
             return { current: rank, target: 5, percent: clampPct(rank, 5), label: validCareer ? `Career Rank ${rank} / 5` : 'Climb a Career Track to Rank 5' };
         }
@@ -487,6 +487,17 @@ export function getSingleAchievementProgress(achievementId, user = state.gameSta
                 percent: clampPct(respect, 90),
                 label: user.inPrison ? `Respect: ${respect} / 90` : 'Incarcerated Yard Respect Needed'
             };
+        }
+        case 'head_of_state': {
+            const tier = Math.min(6, Number(user.politicalCareer?.highestTierReached || user.politicalCareer?.tier || 0));
+            return { current: tier, target: 6, percent: clampPct(tier, 6), label: `Political Tier ${tier} / 6` };
+        }
+        case 'local_to_national': {
+            const held = Array.isArray(user.politicalCareer?.officesHeld) ? user.politicalCareer.officesHeld : [];
+            const hasLocal = ['school_board', 'city_council', 'mayor'].some(k => held.includes(k));
+            const hasNational = ['legislator', 'regional_exec', 'head_of_state'].some(k => held.includes(k));
+            const current = (hasLocal ? 1 : 0) + (hasNational ? 1 : 0);
+            return { current, target: 2, percent: clampPct(current, 2), label: `${current} / 2 Steps (Local & National Office)` };
         }
         default:
             return null;
@@ -573,7 +584,7 @@ export function checkPeriodicAchievements(user) {
     }
 
     // 14. Top of the Ladder (Level 5 / index 4 in any standard career track)
-    if (user.careerTrack && user.careerTrack !== 'mafia_syndicate' && user.careerTrack !== 'pro_athlete' && (user.careerLevel || 0) >= 4) {
+    if (user.careerTrack && user.careerTrack !== 'mafia_syndicate' && user.careerTrack !== 'pro_athlete' && user.careerTrack !== 'politician' && (user.careerLevel || 0) >= 4) {
         unlockAchievement('top_of_the_ladder', user);
     }
 
@@ -590,6 +601,26 @@ export function checkPeriodicAchievements(user) {
     // 17. Yard Kingpin (90+ Prison Respect while incarcerated)
     if (user.inPrison && (user.prisonStats?.respect ?? user.prisonRespect ?? 0) >= 90) {
         unlockAchievement('yard_kingpin', user);
+    }
+
+    // 18-21. Politician & Head of State achievements
+    const pol = user.politicalCareer;
+    if (pol && typeof pol === 'object') {
+        if (pol.highestTierReached >= 6 || pol.officeKey === 'head_of_state' || pol.retiredHeadOfState) {
+            unlockAchievement('head_of_state', user);
+        }
+        if ((pol.landslideWins || 0) >= 1) {
+            unlockAchievement('landslide_victory', user);
+        }
+        const held = Array.isArray(pol.officesHeld) ? pol.officesHeld : [];
+        const hasLocal = ['school_board', 'city_council', 'mayor'].some(k => held.includes(k));
+        const hasNational = ['legislator', 'regional_exec', 'head_of_state'].some(k => held.includes(k));
+        if (hasLocal && hasNational) {
+            unlockAchievement('local_to_national', user);
+        }
+        if (pol.impeached) {
+            unlockAchievement('impeached', user);
+        }
     }
 }
 

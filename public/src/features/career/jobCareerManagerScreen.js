@@ -39,6 +39,10 @@ export function renderCareerManager() {
     if (user.careerTrack === 'pro_athlete') {
         return renderAthleteManager();
     }
+    if (user.careerTrack === 'politician') {
+        import('./politicianScreen.js').then(m => m.renderPoliticianManager());
+        return;
+    }
 
     const p = user.jobPerformance;
     const actionTaken = user.careerActionTaken;

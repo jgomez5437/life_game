@@ -21,6 +21,8 @@ import * as realEstateLandlord from './logic/realEstateLandlordLogic.js';
 import * as investments from './logic/investmentsLogic.js';
 import * as crimePrison from './logic/crimePrisonLogic.js';
 import * as athleteCareer from './logic/athleteCareerLogic.js';
+import * as politicianData from './logic/politicianCareerData.js';
+import * as politicianCareer from './logic/politicianCareerLogic.js';
 
 export {
     isAlive,
@@ -37,6 +39,37 @@ export {
     attemptAthleteTryout,
     processAthleteAction
 } from './logic/athleteCareerLogic.js';
+
+export {
+    POLITICAL_OFFICES,
+    COUNTRY_POLITICAL_TITLES,
+    getCountryPoliticalTitles,
+    getLocalizedOfficeTitle,
+    getPoliticalOfficeByKey,
+    POLITICAL_PARTIES,
+    POLITICAL_BILLS,
+    DEBATE_QUESTIONS,
+    DIPLOMATIC_SUMMITS
+} from './logic/politicianCareerData.js';
+
+export {
+    ensurePoliticalCareer,
+    getPoliticalEligibility,
+    startPoliticalCampaign,
+    fundraiseForCampaign,
+    runCampaignActivity,
+    getActiveDebateQuestion,
+    answerDebateQuestion,
+    resolveElectionDay,
+    proposeLegislation,
+    holdTownHallOrPress,
+    attendDiplomaticSummit,
+    acceptBackroomBribe,
+    triggerImpeachmentCheck,
+    resignOrRetireFromOffice,
+    giveRetiredSpeakingTour,
+    processPoliticalAgeUp
+} from './logic/politicianCareerLogic.js';
 
 export const GameLogic = {
     // Player Stats, Sanitization, City CoL & Suggestions
@@ -310,5 +343,32 @@ export const GameLogic = {
     generateAthleteContract: athleteCareer.generateAthleteContract,
     attemptAthleteDraft: athleteCareer.attemptAthleteDraft,
     attemptAthleteTryout: athleteCareer.attemptAthleteTryout,
-    processAthleteAction: athleteCareer.processAthleteAction
+    processAthleteAction: athleteCareer.processAthleteAction,
+
+    // Politician & Head of State Career
+    POLITICAL_OFFICES: politicianData.POLITICAL_OFFICES,
+    COUNTRY_POLITICAL_TITLES: politicianData.COUNTRY_POLITICAL_TITLES,
+    getCountryPoliticalTitles: politicianData.getCountryPoliticalTitles,
+    getLocalizedOfficeTitle: politicianData.getLocalizedOfficeTitle,
+    getPoliticalOfficeByKey: politicianData.getPoliticalOfficeByKey,
+    POLITICAL_PARTIES: politicianData.POLITICAL_PARTIES,
+    POLITICAL_BILLS: politicianData.POLITICAL_BILLS,
+    DEBATE_QUESTIONS: politicianData.DEBATE_QUESTIONS,
+    DIPLOMATIC_SUMMITS: politicianData.DIPLOMATIC_SUMMITS,
+    ensurePoliticalCareer: politicianCareer.ensurePoliticalCareer,
+    getPoliticalEligibility: politicianCareer.getPoliticalEligibility,
+    startPoliticalCampaign: politicianCareer.startPoliticalCampaign,
+    fundraiseForCampaign: politicianCareer.fundraiseForCampaign,
+    runCampaignActivity: politicianCareer.runCampaignActivity,
+    getActiveDebateQuestion: politicianCareer.getActiveDebateQuestion,
+    answerDebateQuestion: politicianCareer.answerDebateQuestion,
+    resolveElectionDay: politicianCareer.resolveElectionDay,
+    proposeLegislation: politicianCareer.proposeLegislation,
+    holdTownHallOrPress: politicianCareer.holdTownHallOrPress,
+    attendDiplomaticSummit: politicianCareer.attendDiplomaticSummit,
+    acceptBackroomBribe: politicianCareer.acceptBackroomBribe,
+    triggerImpeachmentCheck: politicianCareer.triggerImpeachmentCheck,
+    resignOrRetireFromOffice: politicianCareer.resignOrRetireFromOffice,
+    giveRetiredSpeakingTour: politicianCareer.giveRetiredSpeakingTour,
+    processPoliticalAgeUp: politicianCareer.processPoliticalAgeUp
 };

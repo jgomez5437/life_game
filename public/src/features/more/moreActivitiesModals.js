@@ -310,7 +310,7 @@ export function visitDoctor() {
         return;
     }
 
-    const { boost, cost } = GameLogic.calculateMedicalVisit();
+    const { boost, cost } = GameLogic.calculateMedicalVisit(user);
     UI.showCustomModal({
         title: "Confirm Routine Checkup",
         content: `<p class="text-xs text-slate-300 leading-relaxed">A routine medical checkup costs <strong>${Utils.formatMoney(cost)}</strong> and restores <strong>+${boost} Health</strong>. Would you like to book this visit?</p>`,
@@ -335,7 +335,7 @@ export function openMedicalClinicModal(feedbackBanner = '') {
 function buildMedicalClinicHtml(user, feedbackBanner = '') {
     const activeDiseases = Array.isArray(user.diseases) ? user.diseases : [];
     const isMinor = (user.age || 0) < 18;
-    const visitCost = isMinor ? 0 : GameLogic.calculateMedicalVisit().cost;
+    const visitCost = isMinor ? 0 : GameLogic.calculateMedicalVisit(user).cost;
     const costLabel = isMinor ? 'Free (Parents)' : Utils.formatMoney(visitCost);
 
     const feedbackHtml = feedbackBanner ? `
@@ -420,7 +420,7 @@ export function treatDisease(diseaseId) {
 export function generalCheckup() {
     const user = state.gameState?.user;
     if (!user) return;
-    const { boost, cost: baseCost } = GameLogic.calculateMedicalVisit();
+    const { boost, cost: baseCost } = GameLogic.calculateMedicalVisit(user);
     const isMinor = (user.age || 0) < 18;
     const cost = isMinor ? 0 : baseCost;
 

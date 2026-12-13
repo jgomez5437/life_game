@@ -315,6 +315,15 @@ export async function handleFinances(user) {
             user.athleteEndorsementThisYear = false;
             user.careerActionTaken = false;
             user.raiseRequestedThisYear = false;
+        } else if (user.careerTrack === 'politician') {
+            const polResult = typeof GameLogic.processPoliticalAgeUp === 'function'
+                ? GameLogic.processPoliticalAgeUp(user)
+                : { logs: [] };
+            (polResult?.logs || []).forEach(entry => {
+                if (entry?.msg) addLog(entry.msg, entry.type || 'good');
+            });
+            user.careerActionTaken = false;
+            user.raiseRequestedThisYear = false;
         } else {
             user.money += user.jobSalary;
             if (user.hasSeenJobSalary) {
@@ -427,6 +436,15 @@ export async function handleFinances(user) {
     if (user.isRetired && user.retirementPension > 0) {
         user.money += user.retirementPension;
         addLog(`Received your pension of ${Utils.formatMoney(user.retirementPension)}.`, 'good');
+    }
+
+    if (user.politicalCareer && user.careerTrack !== 'politician') {
+        const retiredPolRes = typeof GameLogic.processPoliticalAgeUp === 'function'
+            ? GameLogic.processPoliticalAgeUp(user)
+            : { logs: [] };
+        (retiredPolRes?.logs || []).forEach(entry => {
+            if (entry?.msg) addLog(entry.msg, entry.type || 'good');
+        });
     }
 
     // 3. Living Expenses

@@ -732,7 +732,8 @@ function settleBusinessQuarterFinances(user, f, totalExpenses, payableCeoWages) 
     }
     if (upgrades.includes('rd_lab')) mktBoost += 0.40;
 
-    const actualDemand = Math.floor(f.ind.baseDemand * repFactor * priceFactor * volatility * mktBoost);
+    const policyDemandFactor = Math.max(0.5, 1 + (Number(user?.politicalCareer?.activePolicies?.businessBoom) || 0));
+    const actualDemand = Math.floor(f.ind.baseDemand * repFactor * priceFactor * volatility * mktBoost * policyDemandFactor);
     const available = user.inventory + f.effectiveProd;
     const sold = Math.min(available, actualDemand);
     user.inventory = Math.min(available - sold, f.maxInventory);

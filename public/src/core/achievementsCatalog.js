@@ -271,5 +271,57 @@ export const ACHIEVEMENTS_CATALOG = [
         badgeColor: 'border-emerald-500/40 text-emerald-300',
         isWild: false,
         hint: null
+    },
+    {
+        id: 'head_of_state',
+        title: 'Commander-in-Chief',
+        category: 'life',
+        categoryName: 'Politics & Leadership',
+        description: 'Win election to your nation’s highest office as President, Prime Minister, or Chancellor.',
+        icon: 'fa-landmark',
+        iconBg: 'bg-amber-500/20',
+        iconColor: 'text-amber-400',
+        badgeColor: 'border-amber-500/40 text-amber-300',
+        isWild: false,
+        hint: null
+    },
+    {
+        id: 'landslide_victory',
+        title: 'Landslide Mandate',
+        category: 'life',
+        categoryName: 'Politics & Leadership',
+        description: 'Capture 65% or more of the popular vote in a political election.',
+        icon: 'fa-poll',
+        iconBg: 'bg-sky-500/20',
+        iconColor: 'text-sky-400',
+        badgeColor: 'border-sky-500/40 text-sky-300',
+        isWild: false,
+        hint: null
+    },
+    {
+        id: 'local_to_national',
+        title: 'Grassroots to Summit',
+        category: 'life',
+        categoryName: 'Politics & Leadership',
+        description: 'Climb the civic ladder from a local office to a national office in a single lifetime.',
+        icon: 'fa-stairs',
+        iconBg: 'bg-indigo-500/20',
+        iconColor: 'text-indigo-400',
+        badgeColor: 'border-indigo-500/40 text-indigo-300',
+        isWild: false,
+        hint: null
+    },
+    {
+        id: 'impeached',
+        title: 'Political Scandal',
+        category: 'crime',
+        categoryName: 'Politics & Intrigue',
+        description: 'Get impeached and removed from elected office due to overwhelming scandal heat.',
+        icon: 'fa-gavel',
+        iconBg: 'bg-rose-500/20',
+        iconColor: 'text-rose-400',
+        badgeColor: 'border-rose-500/40 text-rose-300',
+        isWild: true,
+        hint: 'Take too many backroom bribes and push legislative patience past the breaking point.'
     }
 ];

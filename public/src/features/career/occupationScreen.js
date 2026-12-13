@@ -589,6 +589,22 @@ export const renderActivities = () => {
                 </button>
             `;
         }
+        if (user.politicalCareer?.retiredHeadOfState && user.careerTrack !== 'politician') {
+            opportunityCards += `
+                <button type="button" data-action="openPoliticianHub" class="w-full text-left bg-amber-950/25 p-3.5 rounded-xl border border-amber-500/40 hover:border-amber-400 transition flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                            <i class="fas fa-microphone"></i>
+                        </div>
+                        <div>
+                            <div class="text-[10px] uppercase font-extrabold tracking-wider text-amber-400">Statesperson Emeritus</div>
+                            <h3 class="font-bold text-white text-sm">Former Head of State Hub &amp; Tours</h3>
+                        </div>
+                    </div>
+                    <i class="fas fa-chevron-right text-amber-400 text-xs"></i>
+                </button>
+            `;
+        }
     }
 
     const lockedDisclosureHtml = lockedItems.length > 0 ? `
@@ -623,7 +639,9 @@ export const renderActivities = () => {
             ? 'Unlock in Store'
             : t.key === 'pro_athlete'
                 ? 'Draft Combine & Tryouts ($650K–$58M/yr)'
-                : `${level0.title} · ${Utils.formatMoney(GameLogic.calculateScaledSalary(level0.salary, user.city))}/yr`;
+                : t.key === 'politician' && GameLogic.getLocalizedOfficeTitle
+                    ? `${GameLogic.getLocalizedOfficeTitle('school_board', user.country)} → ${GameLogic.getLocalizedOfficeTitle('head_of_state', user.country)}`
+                    : `${level0.title} · ${Utils.formatMoney(GameLogic.calculateScaledSalary(level0.salary, user.city))}/yr`;
 
         return `
             <button type="button" ${actionAttrs} class="w-full text-left p-3.5 rounded-xl border border-slate-700 bg-slate-800 hover:border-blue-500/50 transition flex items-center justify-between gap-2">
@@ -633,7 +651,7 @@ export const renderActivities = () => {
                     </div>
                     <div class="min-w-0">
                         <h3 class="font-bold text-white text-sm truncate">${t.label}</h3>
-                        <div class="text-xs ${isUnownedPremium ? 'text-amber-400' : 'text-slate-400'} truncate">${subtitle}</div>
+                        <div class="text-xs ${isUnownedPremium ? 'text-amber-400' : 'text-slate-400'} truncate">${Utils.escapeHtml(subtitle)}</div>
                     </div>
                 </div>
                 ${trailingIcon}

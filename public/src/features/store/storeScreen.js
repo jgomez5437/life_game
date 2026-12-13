@@ -152,14 +152,14 @@ export const STORE_PACKS = [
         badge: 'Career Pack',
         badgeColor: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40',
         icon: 'fa-landmark text-yellow-400',
-        desc: 'Campaign from School Board to Governor and President. Pass legislation, debate rivals, and lead your nation.',
+        desc: 'Climb 6 country-localized offices from School Board Director to Head of State. Debate rivals, pass real laws, and lead your nation.',
         features: [
-            'Campaign Rallies, Speeches & Live Debates',
-            'Run for Mayor, Governor, Senator & President',
-            'Pass Laws & Manage Public Approval Ratings',
-            'Diplomatic Summits & State Dinners'
+            '6 Electable Tiers: School Board, Council, Mayor, Senator/MP, Governor & Head of State',
+            'Country-Localized Office Titles Across All 21 Nations',
+            'Campaigns, PAC vs Grassroots Fundraising & 3-Question Live Debates',
+            'Enact Real Tax, Healthcare & Business Laws + Diplomatic Summits'
         ],
-        status: 'coming_soon'
+        status: 'available'
     }
 ];
 

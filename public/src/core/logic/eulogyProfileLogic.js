@@ -393,6 +393,21 @@ export function harvestLifeProfile(user, lifeLog = [], cause = null) {
     const yearsInRole = user.yearsInRole || 0;
     const retirementPension = Math.max(Number(user.retirementPension) || 0, loggedPension);
     const isMafia = careerTrack === 'mafia_syndicate' || loggedMafia;
+    const polData = (user.politicalCareer && typeof user.politicalCareer === 'object') ? user.politicalCareer : null;
+    const highestPoliticalTier = Number(polData?.highestTierReached) || (careerTrack === 'politician' ? (Number(polData?.tier) || careerLevel + 1) : 0);
+    const highestOfficeTitle = polData?.highestOfficeTitle || polData?.officeTitle || (careerTrack === 'politician' ? (jobTitle || formerJobTitle) : null);
+    const politicalTermsServed = Number(polData?.termsServed) || 0;
+    const politicalBillsPassed = Array.isArray(polData?.billsPassed) ? polData.billsPassed.length : 0;
+    const politicalImpeached = Boolean(polData?.impeached);
+    const retiredHeadOfState = Boolean(polData?.retiredHeadOfState);
+    const isPolitician = Boolean(
+        careerTrack === 'politician' ||
+        highestPoliticalTier > 0 ||
+        politicalTermsServed > 0 ||
+        (polData?.officesHeld && polData.officesHeld.length > 0) ||
+        politicalImpeached ||
+        retiredHeadOfState
+    );
     const isProAthlete = careerTrack === 'pro_athlete' ||
         loggedProAthlete ||
         Boolean(user.athleteSport && ((user.athleteRings || 0) > 0 || (user.athleteMvps || 0) > 0 || (user.athleteCareerEarnings || 0) > 0));
@@ -536,6 +551,13 @@ export function harvestLifeProfile(user, lifeLog = [], cause = null) {
         isRetired,
         retirementPension,
         isMafia,
+        isPolitician,
+        highestOfficeTitle,
+        highestPoliticalTier,
+        politicalTermsServed,
+        politicalBillsPassed,
+        politicalImpeached,
+        retiredHeadOfState,
         isProAthlete,
         athleteSport,
         athleteLeagueName,
@@ -588,12 +610,13 @@ export function harvestLifeProfile(user, lifeLog = [], cause = null) {
 export function classifyArchetype(p) {
     if (p.age < 18) return 'INNOCENT_YOUTH';
     if (p.inPrison || p.prisonYears >= 5 || p.crimesCommitted >= 3 || p.prisonEscapes > 0) return 'CAREER_CRIMINAL';
+    if (p.highestPoliticalTier >= 5 || p.retiredHeadOfState) return 'STATESMAN';
     if (p.wealthTier === 'tycoon' || p.wealthTier === 'multimillionaire' || (p.wealthTier === 'wealthy' && p.hasBusiness)) return 'CORPORATE_TYCOON';
     if (p.divorcesCount >= 2 || p.marriagesCount >= 3 || p.cheatedCount >= 2) return 'SERIAL_ROMANTIC';
     if (p.childrenCount >= 3 && p.marriagesCount >= 1 && p.divorcesCount === 0) return 'DEVOTED_FAMILY';
     if (p.looks >= 85 && p.plasticSurgeries >= 2) return 'VAIN_SOCIALITE';
     if (p.wealthTier === 'debt' || (p.wealthTier === 'broke' && (p.lotteryWins > 0 || p.casinoWins > 0))) return 'BROKE_DREAMER';
-    if (!p.jobTitle && !p.formerJobTitle && !p.isRetired && !p.hasBusiness && !p.isProAthlete && !p.isMafia && p.age >= 20 && p.crimesCommitted === 0) return 'LOVABLE_SLACKER';
+    if (!p.jobTitle && !p.formerJobTitle && !p.isRetired && !p.hasBusiness && !p.isProAthlete && !p.isMafia && !p.isPolitician && p.age >= 20 && p.crimesCommitted === 0) return 'LOVABLE_SLACKER';
     if (p.gradDegree || ['Doctor', 'Surgeon', 'Lawyer', 'Judge', 'Professor', 'Scientist'].some(j => (p.jobTitle || '').includes(j))) return 'SCHOLAR_PROFESSIONAL';
     return 'ORDINARY_CITIZEN';
 }

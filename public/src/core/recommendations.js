@@ -126,7 +126,8 @@ export function needsWorkAttention(user) {
     return (
         ((user.age || 0) >= 18 && user.age < 65 && !user.isStudent && !user.universityEnrolled && !user.gradSchoolEnrolled && !user.jobTitle && !user.hasBusiness && !user.isRetired) ||
         (user.careerTrack === 'mafia_syndicate' && (user.mafiaCrimesThisYear || 0) < 3) ||
-        (user.careerTrack === 'pro_athlete' && (user.athleteGamesThisYear || 0) < 3)
+        (user.careerTrack === 'pro_athlete' && (user.athleteGamesThisYear || 0) < 3) ||
+        (user.careerTrack === 'politician' && (Boolean(user.politicalCareer?.reelectionDue) || (user.politicalCareer?.scandalHeat || 0) >= 65))
     );
 }
 
@@ -376,6 +377,45 @@ export function buildRecommendations(user) {
             action: 'renderAthleteManager', args: [], actionLabel: 'Locker Room'
         });
         return recs;
+    }
+
+    // ── Politician & Head of State ───────────────────────────────────────────
+    if (user.careerTrack === 'politician') {
+        const pol = user.politicalCareer || {};
+        if (pol.reelectionDue) {
+            push({
+                id: 'politician-reelection', kind: 'alert', tone: 'warn', icon: 'fa-landmark',
+                title: `Re-Election Due: ${pol.officeTitle || user.jobTitle}`,
+                subtitle: 'Your term ended. Run again, climb higher, or step down cleanly.',
+                action: 'renderCareerManager', args: [], actionLabel: 'Campaign'
+            });
+        } else if ((pol.scandalHeat || 0) >= 65) {
+            push({
+                id: 'politician-scandal', kind: 'alert', tone: 'bad', icon: 'fa-exclamation-circle',
+                title: `Impeachment Risk (${pol.scandalHeat}% Heat)`,
+                subtitle: 'Cool scandal heat with Ethics bills or press conferences!',
+                action: 'renderCareerManager', args: [], actionLabel: 'Respond'
+            });
+        } else {
+            push({
+                id: 'politician-office', kind: 'progress', tone: 'good', icon: 'fa-landmark',
+                title: `${pol.officeTitle || user.jobTitle || 'Public Office'} · Year ${pol.termYear || 1}/${pol.termLength || 2}`,
+                subtitle: `Approval: ${pol.approvalRating ?? 55}% · Governance Actions: ${pol.actionsThisYear || 0}/3`,
+                progress: Math.min(100, Math.round(((pol.termYear || 1) / Math.max(1, pol.termLength || 2)) * 100)),
+                action: 'renderCareerManager', args: [], actionLabel: 'Office'
+            });
+        }
+        return recs;
+    }
+
+    // ── Former Head of State Speaking Tour ───────────────────────────────────
+    if (user.politicalCareer?.retiredHeadOfState && (user.politicalCareer.speakingToursThisYear || 0) < 1) {
+        push({
+            id: 'politician-speaking-tour', kind: 'cta', tone: 'good', icon: 'fa-microphone',
+            title: 'Book Former Head of State Speaking Tour',
+            subtitle: 'Earn $150,000–$400,000 in annual keynote honorariums.',
+            action: 'openPoliticianHub', args: [], actionLabel: 'Tour'
+        });
     }
 
     // ── Retired ──────────────────────────────────────────────────────────────

@@ -187,9 +187,34 @@ export function sanitizeGameState(obj, visited = new WeakSet(), depth = 0) {
 export function sanitizePoliticalCareer(rawPol, toNum, toStr, toBool) {
     if (!rawPol || typeof rawPol !== 'object' || Array.isArray(rawPol)) return null;
     const rawPols = (rawPol.activePolicies && typeof rawPol.activePolicies === 'object') ? rawPol.activePolicies : {};
+    const rawCamp = (rawPol.activeCampaign && typeof rawPol.activeCampaign === 'object' && !Array.isArray(rawPol.activeCampaign))
+        ? rawPol.activeCampaign
+        : null;
+    const activeCampaign = rawCamp ? {
+        officeKey: toStr(rawCamp.officeKey, 'school_board'),
+        officeTitle: toStr(rawCamp.officeTitle, 'Public Official'),
+        tier: toNum(rawCamp.tier, 1, 1, 6),
+        party: toStr(rawCamp.party, 'Independent'),
+        filingFee: toNum(rawCamp.filingFee, 0, 0),
+        recommendedWarChest: toNum(rawCamp.recommendedWarChest, 15000, 0),
+        budget: toNum(rawCamp.budget, 0, 0),
+        pollSupport: toNum(rawCamp.pollSupport, 40, 0, 100),
+        debateQuestions: Array.isArray(rawCamp.debateQuestions) ? rawCamp.debateQuestions.map(q => toStr(q)).filter(Boolean).slice(0, 5) : [],
+        debateIndex: toNum(rawCamp.debateIndex, 0, 0, 5),
+        debateScore: toNum(rawCamp.debateScore, 0, -50, 50),
+        debateDone: toBool(rawCamp.debateDone, false),
+        activitiesUsed: toNum(rawCamp.activitiesUsed, 0, 0, 10),
+        maxActivities: toNum(rawCamp.maxActivities, 4, 1, 10),
+        fundraisesUsed: toNum(rawCamp.fundraisesUsed, 0, 0, 10),
+        maxFundraises: toNum(rawCamp.maxFundraises, 3, 1, 10),
+        pacDonations: toNum(rawCamp.pacDonations, 0, 0),
+        grassrootsDonations: toNum(rawCamp.grassrootsDonations, 0, 0)
+    } : null;
+
     return {
         officeKey: rawPol.officeKey ? toStr(rawPol.officeKey, null) : null,
         officeTitle: rawPol.officeTitle ? toStr(rawPol.officeTitle, null) : null,
+        officeCountry: rawPol.officeCountry ? toStr(rawPol.officeCountry, null) : null,
         tier: toNum(rawPol.tier, 0, 0, 10),
         officesHeld: Array.isArray(rawPol.officesHeld) ? rawPol.officesHeld.map(o => toStr(o)).filter(Boolean).slice(0, 20) : [],
         party: toStr(rawPol.party, 'Independent'),
@@ -203,14 +228,22 @@ export function sanitizePoliticalCareer(rawPol, toNum, toStr, toBool) {
         billsPassed: Array.isArray(rawPol.billsPassed) ? rawPol.billsPassed.map(b => toStr(b)).filter(Boolean).slice(0, 100) : [],
         actionsThisYear: toNum(rawPol.actionsThisYear, 0, 0, 20),
         activePolicies: {
-            taxModifier: Math.max(-0.30, Math.min(0.35, Number(rawPols.taxModifier) || 0)),
+            taxModifier: Math.max(-0.08, Math.min(0.08, Number(rawPols.taxModifier) || 0)),
             healthSubsidy: Math.max(0, Math.min(0.75, Number(rawPols.healthSubsidy) || 0)),
-            businessBoom: Math.max(-0.20, Math.min(0.30, Number(rawPols.businessBoom) || 0))
+            businessBoom: Math.max(-0.10, Math.min(0.25, Number(rawPols.businessBoom) || 0))
         },
         retiredHeadOfState: toBool(rawPol.retiredHeadOfState, false),
+        headOfStatePensionGranted: toBool(rawPol.headOfStatePensionGranted, false),
         speakingToursThisYear: toNum(rawPol.speakingToursThisYear, 0, 0, 10),
         impeached: toBool(rawPol.impeached, false),
+        impeachedCount: toNum(rawPol.impeachedCount, 0, 0, 20),
         highestTierReached: toNum(rawPol.highestTierReached, 0, 0, 10),
-        highestOfficeTitle: rawPol.highestOfficeTitle ? toStr(rawPol.highestOfficeTitle, null) : null
+        highestOfficeTitle: rawPol.highestOfficeTitle ? toStr(rawPol.highestOfficeTitle, null) : null,
+        reelectionDue: toBool(rawPol.reelectionDue, false),
+        reelectionOfficeKey: rawPol.reelectionOfficeKey ? toStr(rawPol.reelectionOfficeKey, null) : null,
+        landslideWins: toNum(rawPol.landslideWins, 0, 0, 50),
+        summitsAttended: toNum(rawPol.summitsAttended, 0, 0, 100),
+        headOfStateTerms: toNum(rawPol.headOfStateTerms, 0, 0, 20),
+        activeCampaign
     };
 }

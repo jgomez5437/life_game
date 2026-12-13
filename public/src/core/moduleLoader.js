@@ -59,6 +59,7 @@ export const MODULE_REGISTRY = {
     horseRacing: () => import('../features/more/horseRacingScreen.js'),
     crime: () => import('../features/more/crimeScreen.js'),
     prison: () => import('../features/more/prisonScreen.js'),
+    politician: () => import('../features/career/politicianScreen.js'),
     desktopPanels: () => import('../features/player/desktopPanels.js')
 };
 

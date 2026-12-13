@@ -47,6 +47,24 @@ export const ACTION_TO_MODULE = {
     openGradEnrollmentModal: 'occupation',
     attemptGradEnrollment: 'occupation',
 
+    // Politician & Head of State
+    openPoliticianHub: 'politician',
+    renderPoliticianManager: 'politician',
+    selectPoliticalParty: 'politician',
+    startPoliticalRun: 'politician',
+    openCampaignModalAction: 'politician',
+    politicalFundraise: 'politician',
+    politicalCampaignAction: 'politician',
+    politicalDebateAnswer: 'politician',
+    politicalResolveElection: 'politician',
+    politicalPassBill: 'politician',
+    politicalPublicEvent: 'politician',
+    politicalDiplomaticSummit: 'politician',
+    politicalAcceptBribe: 'politician',
+    politicalResignOffice: 'politician',
+    confirmPoliticalResign: 'politician',
+    politicalSpeakingTour: 'politician',
+
     // Assets & Shopping
     renderAssets: 'assets',
     setAssetFilter: 'assets',

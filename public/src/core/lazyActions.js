@@ -50,6 +50,23 @@ export const slackOffJob = lazy('jobCareerManager', 'slackOffJob');
 export const requestJobRaise = lazy('jobCareerManager', 'requestJobRaise');
 export const attemptMafiaCrime = lazy('jobCareerManager', 'attemptMafiaCrime');
 
+export const openPoliticianHub = lazy('politician', 'openPoliticianHub');
+export const renderPoliticianManager = lazy('politician', 'renderPoliticianManager');
+export const selectPoliticalParty = lazy('politician', 'selectPoliticalParty');
+export const startPoliticalRun = lazy('politician', 'startPoliticalRun');
+export const openCampaignModalAction = lazy('politician', 'openCampaignModalAction');
+export const politicalFundraise = lazy('politician', 'politicalFundraise');
+export const politicalCampaignAction = lazy('politician', 'politicalCampaignAction');
+export const politicalDebateAnswer = lazy('politician', 'politicalDebateAnswer');
+export const politicalResolveElection = lazy('politician', 'politicalResolveElection');
+export const politicalPassBill = lazy('politician', 'politicalPassBill');
+export const politicalPublicEvent = lazy('politician', 'politicalPublicEvent');
+export const politicalDiplomaticSummit = lazy('politician', 'politicalDiplomaticSummit');
+export const politicalAcceptBribe = lazy('politician', 'politicalAcceptBribe');
+export const politicalResignOffice = lazy('politician', 'politicalResignOffice');
+export const confirmPoliticalResign = lazy('politician', 'confirmPoliticalResign');
+export const politicalSpeakingTour = lazy('politician', 'politicalSpeakingTour');
+
 export const renderJobMarket = lazy('partTimeJobs', 'renderJobMarket');
 
 // Education
