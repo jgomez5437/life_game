@@ -5,6 +5,7 @@ import { getSkillXp } from './educationSkillsLogic.js';
 import { checkMortality } from './healthMortalityLogic.js';
 import { calculateInheritance, calculateSpousalLifeInsurance, breakUpWithPartner } from './relationshipsNpcLogic.js';
 import { getRandomFirstName, getRandomLastName, progressNPCOccupation } from './npcGeneratorLogic.js';
+import { vacatePoliticalOffice } from './politicianCareerLogic.js';
 
 export function calculatePrisonSecurity(crimeCategory, crimeId, sentenceYears) {
     if (crimeId === 'murder' || sentenceYears >= 15) {
@@ -146,6 +147,7 @@ export function initPrisonState(user, verdictResult) {
     user.universityEnrolled = false;
     user.gradSchoolEnrolled = false;
     user.isStudent = false;
+    vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: false, grantRetirementIfHead: false });
 }
 
 export function restoreRetainedMafiaCareer(user) {

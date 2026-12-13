@@ -3,6 +3,7 @@ import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
 import { saveGame, resetGame } from '../../core/main.js';
 import { renderLifeDashboard } from '../player/mainScreen.js';
+import { resetLifeLogView } from '../player/lifeLogRenderer.js';
 import { logout, getAuthToken } from '../../auth/auth.js';
 import { getAchievementProgress } from '../../core/achievementManager.js';
 import { SoundManager } from '../../core/soundManager.js';
@@ -713,6 +714,7 @@ export async function handleImportSaveFile(fileOrJson) {
         return res;
     }
     UI.closeAllModals();
+    resetLifeLogView();
     if (typeof renderLifeDashboard === 'function') {
         renderLifeDashboard();
     }

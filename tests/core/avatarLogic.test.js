@@ -36,4 +36,17 @@ describe('Avatar Logic & Age Stage Progression', () => {
         expect(AvatarLogic.HAIR_STYLES).toContain('undercut');
         expect(AvatarLogic.HAIR_STYLES.length).toBe(16);
     });
+
+    test('generateRandomAppearance for non-binary draws cleanly across full HAIR_STYLES pool', () => {
+        const drawnStyles = new Set();
+        for (let i = 0; i < 120; i++) {
+            const appearance = AvatarLogic.generateRandomAppearance(`nb-seed-${i}`, 'non-binary');
+            expect(appearance).toHaveProperty('hairStyle');
+            expect(AvatarLogic.HAIR_STYLES).toContain(appearance.hairStyle);
+            expect(appearance.lipstickColor).toBe('none');
+            expect(appearance.blushColor).toBe('none');
+            drawnStyles.add(appearance.hairStyle);
+        }
+        expect(drawnStyles.size).toBe(AvatarLogic.HAIR_STYLES.length);
+    });
 });

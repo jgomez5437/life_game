@@ -5,6 +5,7 @@ import { GameLogic } from './gameLogic.js';
 import { deepClone, sanitizeGameState, migrateState, saveToSlot } from './saveSlotManager.js';
 import { getUnlockedAchievements } from './achievementManager.js';
 import { SoundManager } from './soundManager.js';
+import { resetLifeLogView } from '../features/player/lifeLogRenderer.js';
 
 const buyPack = async (...args) => (await import('../features/store/storeScreen.js')).buyPack(...args);
 
@@ -125,6 +126,7 @@ export function rewindToAge(targetAge) {
     // Apply restored state
     state.gameState = restoredState;
     state.gameState._slotId = currentSlotId;
+    resetLifeLogView();
 
     // Immediately update Header and Avatar DOM
     if (UI && typeof UI.updateHeader === 'function') {
@@ -399,6 +401,7 @@ export function reincarnateFromAncestor(ancestorIdOrIndex = 0) {
     }
 
     state.gameState = migrated;
+    resetLifeLogView();
     captureAnnualSnapshot(state.gameState);
     saveToSlot(currentSlotId, newUser.username);
     SoundManager.play('timeWarp');

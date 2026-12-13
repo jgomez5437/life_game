@@ -35,7 +35,17 @@ function resetActivePolicies(pol) {
     };
 }
 
-function vacateOfficeFields(user, pol) {
+export function vacatePoliticalOffice(user, options = {}) {
+    if (!user || !user.politicalCareer || typeof user.politicalCareer !== 'object') return false;
+    const pol = user.politicalCareer;
+    const {
+        clearCampaign = true,
+        resetConsecutive = true,
+        clearJobFields = false,
+        grantRetirementIfHead = false
+    } = options;
+    const wasHead = pol.officeKey === 'head_of_state';
+    const hadOffice = Boolean(pol.officeKey);
     pol.officeKey = null;
     pol.officeTitle = null;
     pol.officeCountry = null;
@@ -45,8 +55,9 @@ function vacateOfficeFields(user, pol) {
     pol.reelectionOfficeKey = null;
     pol.actionsThisYear = 0;
     resetActivePolicies(pol);
-
-    if (user.careerTrack === 'politician') {
+    if (clearCampaign) pol.activeCampaign = null;
+    if (resetConsecutive) pol.consecutiveTerms = 0;
+    if (clearJobFields && user.careerTrack === 'politician') {
         user.careerTrack = null;
         user.jobTitle = null;
         user.jobSalary = 0;
@@ -54,6 +65,14 @@ function vacateOfficeFields(user, pol) {
         user.yearsInRole = 0;
         user.hasSeenJobSalary = false;
     }
+    if (grantRetirementIfHead && wasHead) {
+        grantHeadOfStateRetirement(user, pol);
+    }
+    return hadOffice;
+}
+
+function vacateOfficeFields(user, pol) {
+    return vacatePoliticalOffice(user, { clearCampaign: false, resetConsecutive: false, clearJobFields: true, grantRetirementIfHead: false });
 }
 
 export function ensurePoliticalCareer(user) {
@@ -369,6 +388,8 @@ function grantHeadOfStateRetirement(user, pol) {
     }
     user.isRetired = true;
     user.retiredJobTitle = headTitle;
+    user.retiredFromJobTitle = headTitle;
+    user.peakJobTitle = user.peakJobTitle || headTitle;
     user.retiredCareerTrack = 'politician';
 }
 
@@ -440,6 +461,11 @@ export function resolveElectionDay(user, rng = Math.random) {
         user.isRetired = false;
         user.yearsInRole = 0;
         user.hasSeenJobSalary = true;
+        user.athleteContract = null;
+        user.athleteGamesThisYear = 0;
+        user.athleteEndorsementThisYear = false;
+        user.athletePoorSeasons = 0;
+        user.mafiaCrimesThisYear = 0;
         if (!user.peakJobTitle || officeSalary >= (user.peakJobSalary || 0)) {
             user.peakJobTitle = localizedTitle;
             user.peakJobSalary = officeSalary;
@@ -657,43 +683,28 @@ export function acceptBackroomBribe(user, rng = Math.random) {
 export function resignOrRetireFromOffice(user) {
     const pol = ensurePoliticalCareer(user);
     if (!pol || !pol.officeKey) return { ok: false, message: 'You do not currently hold public office.' };
-
     const formerTitle = pol.officeTitle || getLocalizedOfficeTitle(pol.officeKey, user.country);
     const wasHead = pol.officeKey === 'head_of_state';
-
-    vacateOfficeFields(user, pol);
-    pol.consecutiveTerms = 0;
-
+    vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: true, grantRetirementIfHead: wasHead });
     if (wasHead) {
-        grantHeadOfStateRetirement(user, pol);
         return {
             ok: true,
             retiredHeadOfState: true,
             message: `Retired honorably as ${formerTitle}! Granted a $200,000/yr lifetime Head of State pension & speaking tour privileges.`
         };
     }
-
-    return {
-        ok: true,
-        retiredHeadOfState: false,
-        message: `Resigned cleanly from your post as ${formerTitle}.`
-    };
+    if (pol.headOfStatePensionGranted) pol.retiredHeadOfState = true;
+    return { ok: true, retiredHeadOfState: false, message: `Resigned cleanly from your post as ${formerTitle}.` };
 }
 
 export function giveRetiredSpeakingTour(user, rng = Math.random) {
     const pol = ensurePoliticalCareer(user);
-    if (!pol || !pol.retiredHeadOfState) {
-        return { ok: false, message: 'Paid global speaking tours are exclusive to former Heads of State.' };
-    }
-    if (pol.speakingToursThisYear >= 1) {
-        return { ok: false, message: 'You already headlined a paid speaking tour this year.' };
-    }
-
+    if (!pol || !pol.retiredHeadOfState) return { ok: false, message: 'Paid global speaking tours are exclusive to former Heads of State.' };
+    if (pol.speakingToursThisYear >= 1) return { ok: false, message: 'You already headlined a paid speaking tour this year.' };
     const fee = Math.round(150000 + rng() * 250000);
     user.money = (user.money || 0) + fee;
     pol.speakingToursThisYear += 1;
     adjustStat(user, 'happiness', 5);
-
     return {
         ok: true,
         fee,
@@ -705,28 +716,34 @@ export function processPoliticalAgeUp(user, rng = Math.random) {
     if (!user || !isAlive(user)) return { logs: [], impeached: false, termLimited: false, reelectionDue: false };
     const pol = ensurePoliticalCareer(user);
     const logs = [];
-
     pol.actionsThisYear = 0;
     pol.speakingToursThisYear = 0;
 
-    // Pay retired Head of State stipend if they returned to work elsewhere (non-retired path avoids double payment with standard pension line)
     if (pol.retiredHeadOfState && !user.isRetired && pol.headOfStatePensionGranted && user.careerTrack !== 'politician') {
         const pensionAmount = getPoliticalOfficeByKey('head_of_state')?.pension || 200000;
         user.money += pensionAmount;
         logs.push({ msg: `Received your $${pensionAmount.toLocaleString()} former Head of State stipend.`, type: 'good' });
     }
-
     if (user.careerTrack !== 'politician' || !pol.officeKey) {
         return { logs, impeached: false, termLimited: false, reelectionDue: false };
     }
-
-    // Relocating countries vacates domestic office automatically
     if (pol.officeCountry && user.country && pol.officeCountry !== user.country) {
         const oldTitle = pol.officeTitle || 'Public Official';
-        vacateOfficeFields(user, pol);
-        pol.consecutiveTerms = 0;
-        logs.push({ msg: `Stepped down as ${oldTitle} after relocating from ${pol.officeCountry} to ${user.country}.`, type: 'neutral' });
+        const oldCountry = pol.officeCountry;
+        vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: true, grantRetirementIfHead: false });
+        logs.push({ msg: `Stepped down as ${oldTitle} after relocating from ${oldCountry} to ${user.country}.`, type: 'neutral' });
         return { logs, impeached: false, termLimited: false, reelectionDue: false };
+    }
+    if (pol.reelectionDue) {
+        const oldTitle = pol.officeTitle || user.jobTitle || 'Public Official';
+        const wasHead = pol.officeKey === 'head_of_state';
+        vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: true, grantRetirementIfHead: wasHead });
+        if (!wasHead && pol.headOfStatePensionGranted) pol.retiredHeadOfState = true;
+        logs.push({
+            msg: `Your term as ${oldTitle} expired without re-election, so you stepped down from office.${wasHead ? ' Granted a $200,000/yr lifetime Head of State pension.' : ''}`,
+            type: 'neutral'
+        });
+        return { logs, impeached: false, termLimited: false, reelectionDue: false, termExpired: true };
     }
 
     const salary = Math.max(0, Number(user.jobSalary) || 0);
@@ -735,7 +752,6 @@ export function processPoliticalAgeUp(user, rng = Math.random) {
     user.yearsInRole = (user.yearsInRole || 0) + 1;
     logs.push({ msg: `Served as ${pol.officeTitle || user.jobTitle} and earned $${salary.toLocaleString()}.`, type: 'good' });
 
-    // Natural annual scandal cooling & approval drift
     pol.scandalHeat = clamp(pol.scandalHeat - 4, 0, 100);
     if (pol.scandalHeat >= 75) {
         const imp = triggerImpeachmentCheck(user, rng);
@@ -749,28 +765,18 @@ export function processPoliticalAgeUp(user, rng = Math.random) {
     pol.termYear += 1;
     const office = getPoliticalOfficeByKey(pol.officeKey);
     const termLen = office?.termLength || pol.termLength || 4;
-
     if (pol.termYear > termLen) {
         if (pol.officeKey === 'head_of_state' && pol.consecutiveTerms >= (office?.maxConsecutiveTerms || 2)) {
             const formerTitle = pol.officeTitle || getLocalizedOfficeTitle('head_of_state', user.country);
-            vacateOfficeFields(user, pol);
-            grantHeadOfStateRetirement(user, pol);
-            logs.push({
-                msg: `Completed your 2nd and final term as ${formerTitle}! Entered honorable retirement with a $200,000/yr lifetime pension.`,
-                type: 'major'
-            });
+            vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: true, grantRetirementIfHead: true });
+            logs.push({ msg: `Completed your 2nd and final term as ${formerTitle}! Entered honorable retirement with a $200,000/yr lifetime pension.`, type: 'major' });
             return { logs, impeached: false, termLimited: true, reelectionDue: false };
         }
-
         pol.reelectionDue = true;
         pol.reelectionOfficeKey = pol.officeKey;
-        logs.push({
-            msg: `Your ${pol.officeTitle} term is up! Launch a re-election campaign, run for higher office, or step down in Career.`,
-            type: 'major'
-        });
+        logs.push({ msg: `Your ${pol.officeTitle} term is up! Launch a re-election campaign, run for higher office, or step down in Career.`, type: 'major' });
         return { logs, impeached: false, termLimited: false, reelectionDue: true };
     }
-
     return { logs, impeached: false, termLimited: false, reelectionDue: false };
 }
 

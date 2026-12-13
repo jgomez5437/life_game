@@ -126,10 +126,13 @@ export function runImportSlotJson(rawJsonString, stateObj, { saveToSlot, hydrate
 
     const activeSlotId = stateObj.gameState?._slotId || 'slot_1';
     parsed.gameState._slotId = activeSlotId;
+    if (stateObj.userAuthId) {
+        parsed.gameState.achievements = { ...(stateObj.accountAchievements || {}) };
+    }
     stateObj.gameState = parsed.gameState;
 
-    if (stateObj.userAuthId && stateObj.accountAchievements && typeof hydrateAccountAchievements === 'function') {
-        hydrateAccountAchievements(stateObj.gameState.user, stateObj.accountAchievements);
+    if (stateObj.userAuthId && typeof hydrateAccountAchievements === 'function') {
+        hydrateAccountAchievements(null, null);
     }
 
     if (typeof saveToSlot === 'function') {

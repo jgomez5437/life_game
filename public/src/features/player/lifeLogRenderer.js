@@ -2,7 +2,11 @@ import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { Utils } from '../../ui/utils.js';
 import { buildRecommendations } from '../../core/recommendations.js';
-import { serializeArgs } from './desktopPanels.js';
+
+function serializeArgs(args) {
+    if (!Array.isArray(args) || args.length === 0) return '';
+    return args.map(a => (typeof a === 'number' || typeof a === 'boolean') ? String(a) : `'${String(a).replace(/[',]/g, '')}'`).join(', ');
+}
 
 const FINANCE_REGEX = /\b(cash|money|tax|taxes|salary|wage|bonus|raise|stock|stocks|dividend|invest|portfolio|savings|rent|mortgage|property|house|apartment|mansion|business|revenue|profit|loss|loan|debt|estate|inherit|bought|sold|paid|earned|pension|income|bill|tuition|scholarship|bet|wager|jackpot|lottery|bribe|honorarium|grant|stipend|taxed)\b|[$£¥€₹]/i;
 

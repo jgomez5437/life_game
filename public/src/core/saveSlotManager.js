@@ -4,6 +4,7 @@ import { Utils } from '../ui/utils.js';
 import { renderAvatar } from '../ui/avatarRenderer.js';
 import { getUnlockedAchievements, hydrateAccountAchievements } from './achievementManager.js';
 import { runExportActiveSlotJson, runImportSlotJson } from './saveJsonIo.js';
+import { resetLifeLogView } from '../features/player/lifeLogRenderer.js';
 import {
     deepClone,
     sanitizeGameState,
@@ -449,6 +450,8 @@ export function loadSlot(slotId) {
     if (state.userAuthId) {
         hydrateAccountAchievements(null, store);
     }
+
+    resetLifeLogView();
 
     // Immediately update Header bar and Avatar DOM
     if (UI && typeof UI.updateHeader === 'function' && state.gameState?.user) {

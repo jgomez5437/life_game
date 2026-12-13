@@ -198,7 +198,7 @@ function generateRandomAppearance(seed, gender) {
     const isFemale = gender === 'female';
     const isMale = gender === 'male';
 
-    const hairPool = isFemale ? FEMALE_HAIR_STYLES : MALE_HAIR_STYLES;
+    const hairPool = isFemale ? FEMALE_HAIR_STYLES : (isMale ? MALE_HAIR_STYLES : HAIR_STYLES);
     const facialHairStyle = isMale ? draw('facialHairStyle', FACIAL_HAIR_STYLES) : 'none';
     const lipstickColor = isFemale ? draw('lipstickColor', LIPSTICK_COLORS) : 'none';
     const blushColor = isFemale ? draw('blushColor', BLUSH_COLORS) : 'none';

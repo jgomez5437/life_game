@@ -21,6 +21,7 @@ import { renderCharCreation, selectGender, randomizeAllCharacter } from '../../p
 import { EulogyGenerator } from '../../public/src/core/eulogyGenerator.js';
 import { GameLogic } from '../../public/src/core/gameLogic.js';
 import { UI } from '../../public/src/ui/ui.js';
+import { renderGodModeEventsTab, godModeFilterEvents } from '../../public/src/features/store/godModeCheatsTab.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -223,5 +224,77 @@ describe('Milestone 2 QOL, Save I/O, ActionRouter & Accessibility', () => {
         } finally {
             routeHandlers.renderAssets = origAssets;
         }
+    });
+
+    test('Clicking data-action inputs/ranges does not clobber search or SFX volume, and godModeFilterEvents filters in-place', () => {
+        setVerifiedPurchases(['god_mode']);
+        state.gameState.user.purchases = ['god_mode'];
+        setVolume(0.35);
+
+        document.getElementById('game-container').innerHTML = `
+            <input id="life-log-search-input" type="search" value="promotion" data-action="setLifeLogSearch">
+            <input id="settings-sfx-volume" type="range" min="0" max="1" step="0.05" value="0.35" data-action="setSfxVolume">
+            ${renderGodModeEventsTab(state.gameState.user, '')}
+        `;
+
+        const lifeSearchSpy = jest.spyOn(routeHandlers, 'setLifeLogSearch');
+        const sfxSpy = jest.spyOn(routeHandlers, 'setSfxVolume');
+        const godFilterSpy = jest.spyOn(routeHandlers, 'godModeFilterEvents').mockImplementation((q) => godModeFilterEvents(q));
+
+        try {
+            const lifeSearchEl = document.getElementById('life-log-search-input');
+            const sfxEl = document.getElementById('settings-sfx-volume');
+            const godSearchEl = document.getElementById('god-events-search');
+
+            lifeSearchEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            sfxEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            godSearchEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+            expect(lifeSearchSpy).not.toHaveBeenCalled();
+            expect(sfxSpy).not.toHaveBeenCalled();
+            expect(godFilterSpy).not.toHaveBeenCalled();
+            expect(lifeSearchEl.value).toBe('promotion');
+            expect(getVolume()).toBe(0.35);
+
+            godSearchEl.value = 'zz_unlikely_no_match_zz';
+            godSearchEl.dispatchEvent(new Event('input', { bubbles: true }));
+
+            expect(godFilterSpy).toHaveBeenCalledWith('zz_unlikely_no_match_zz');
+            expect(document.getElementById('god-events-search')).toBe(godSearchEl);
+            expect(document.getElementById('god-events-list').textContent).toContain('No matching life events found');
+        } finally {
+            lifeSearchSpy.mockRestore();
+            sfxSpy.mockRestore();
+            godFilterSpy.mockRestore();
+        }
+    });
+
+    test('Signed-in JSON import preserves server-hydrated accountAchievements and drops spoofed JSON trophies', () => {
+        state.userAuthId = 'auth-user-42';
+        state.accountAchievements = {
+            billionaire: { id: 'billionaire', unlocked: true, unlockedAt: '2026-01-10T00:00:00.000Z', characterName: 'Founder' }
+        };
+
+        const payload = JSON.stringify({
+            version: 1,
+            gameState: {
+                achievements: {
+                    spoofed_president: { id: 'spoofed_president', unlocked: true, unlockedAt: '2026-02-01T00:00:00.000Z', characterName: 'Spoofer' }
+                },
+                user: {
+                    username: 'Honest Citizen',
+                    name: 'Honest Citizen',
+                    age: 29,
+                    money: 45000
+                }
+            }
+        });
+
+        const res = importSlotJson(payload);
+        expect(res.success).toBe(true);
+        expect(state.gameState.achievements.spoofed_president).toBeUndefined();
+        expect(state.gameState.achievements.billionaire).toBeDefined();
+        expect(state.accountAchievements.spoofed_president).toBeUndefined();
+        expect(state.accountAchievements.billionaire).toBeDefined();
     });
 });

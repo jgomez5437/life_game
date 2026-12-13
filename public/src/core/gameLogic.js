@@ -68,7 +68,8 @@ export {
     triggerImpeachmentCheck,
     resignOrRetireFromOffice,
     giveRetiredSpeakingTour,
-    processPoliticalAgeUp
+    processPoliticalAgeUp,
+    vacatePoliticalOffice
 } from './logic/politicianCareerLogic.js';
 
 export const GameLogic = {
@@ -370,5 +371,6 @@ export const GameLogic = {
     triggerImpeachmentCheck: politicianCareer.triggerImpeachmentCheck,
     resignOrRetireFromOffice: politicianCareer.resignOrRetireFromOffice,
     giveRetiredSpeakingTour: politicianCareer.giveRetiredSpeakingTour,
-    processPoliticalAgeUp: politicianCareer.processPoliticalAgeUp
+    processPoliticalAgeUp: politicianCareer.processPoliticalAgeUp,
+    vacatePoliticalOffice: politicianCareer.vacatePoliticalOffice
 };

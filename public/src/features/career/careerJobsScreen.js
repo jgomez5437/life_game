@@ -229,6 +229,9 @@ function _hireCareer(trackKey) {
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons   = 0;
     user.mafiaCrimesThisYear  = 0;
+    if (user.politicalCareer?.officeKey && typeof GameLogic.vacatePoliticalOffice === 'function') {
+        GameLogic.vacatePoliticalOffice(user);
+    }
     GameLogic.adjustStat(user, 'happiness', 15);
     const skillNote = bonuses.fastTracked
         ? ` Fast-tracked to Level 2 with +20% skill bonus!`
@@ -266,6 +269,7 @@ function _hirePartTime(title, salary) {
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons   = 0;
     user.mafiaCrimesThisYear  = 0;
+    if (user.politicalCareer?.officeKey && typeof GameLogic.vacatePoliticalOffice === 'function') GameLogic.vacatePoliticalOffice(user);
     GameLogic.adjustStat(user, 'happiness', 10);
     addLog(`Hired as ${title}! Annual pay: ${Utils.formatMoney(salary)}. (+10 Happiness)`, 'good');
     UI.updateHeader(user);
@@ -697,6 +701,7 @@ export function confirmJoinSpecialCareer(trackKey) {
     user.athleteGamesThisYear = 0;
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons = 0;
+    if (user.politicalCareer?.officeKey && typeof GameLogic.vacatePoliticalOffice === 'function') GameLogic.vacatePoliticalOffice(user);
 
     if (typeof saveGame === 'function') saveGame();
 

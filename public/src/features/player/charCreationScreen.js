@@ -2,6 +2,7 @@ import { GameLogic } from '../../core/gameLogic.js';
 import { loadAndRenderGame, updateGameInfo, saveGame } from '../../core/main.js';
 import { state, hasPurchasedPack } from '../../core/state.js';
 import { renderLifeDashboard, addLog } from './mainScreen.js';
+import { resetLifeLogView } from './lifeLogRenderer.js';
 import { FamilyFactory } from '../relationships/familyFactory.js';
 import { UI } from '../../ui/ui.js';
 import { Utils, COUNTRIES_DATA } from '../../ui/utils.js';
@@ -748,6 +749,7 @@ export async function submitCharacter() {
         }
 
         // --- 8. MOUNT LIFE DASHBOARD ---
+        resetLifeLogView();
         renderLifeDashboard(state.gameState);
 
     } catch (error) {

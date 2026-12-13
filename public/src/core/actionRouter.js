@@ -541,7 +541,7 @@ export function parseActionArgs(argsStr) {
 document.addEventListener('click', (e) => {
     const actionElement = e.target.closest('[data-action]');
     if (actionElement) {
-        if (actionElement.tagName === 'SELECT') {
+        if (actionElement.tagName === 'SELECT' || actionElement.tagName === 'INPUT' || actionElement.tagName === 'TEXTAREA') {
             return;
         }
         if (actionElement.disabled || actionElement.hasAttribute('disabled') || actionElement.getAttribute('aria-disabled') === 'true' || actionElement.classList.contains('disabled')) {
@@ -664,7 +664,7 @@ document.addEventListener('input', (e) => {
     const inputActionEl = e.target.closest('[data-action]');
     if (inputActionEl) {
         const act = inputActionEl.dataset.action;
-        if ((act === 'setLifeLogSearch' || act === 'setSfxVolume') && routeHandlers[act]) {
+        if ((act === 'setLifeLogSearch' || act === 'setSfxVolume' || act === 'godModeFilterEvents') && routeHandlers[act]) {
             try {
                 routeHandlers[act](e.target.value);
             } catch (err) {

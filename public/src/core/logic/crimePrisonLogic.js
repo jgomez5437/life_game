@@ -4,6 +4,7 @@ import { unlockAchievement } from '../achievementManager.js';
 import { clampStat, adjustStat, isAlive } from './playerStatsLogic.js';
 import { getSkillXp } from './educationSkillsLogic.js';
 import { initPrisonState, restoreRetainedMafiaCareer } from './prisonSimulationLogic.js';
+import { vacatePoliticalOffice } from './politicianCareerLogic.js';
 export * from './prisonSimulationLogic.js';
 
 export const CRIMES = {
@@ -321,6 +322,7 @@ export function applySentencing(user, verdictResult) {
             user.athleteEndorsementThisYear = false;
             user.athletePoorSeasons = 0;
             user.mafiaCrimesThisYear = 0;
+            vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: false, grantRetirementIfHead: false });
         }
     }
 

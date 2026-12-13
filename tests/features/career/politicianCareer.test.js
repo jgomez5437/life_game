@@ -8,7 +8,8 @@ import { generateProceduralEulogy, harvestLifeProfile, classifyArchetype } from 
 import { getPackById } from '../../../api/lib/validation.js';
 import { STORE_PACKS } from '../../../public/src/features/store/storeScreen.js';
 import { openPoliticianHub, startPoliticalRun, renderPoliticianManager } from '../../../public/src/features/career/politicianScreen.js';
-import { joinSpecialCareer } from '../../../public/src/features/career/careerJobsScreen.js';
+import { joinSpecialCareer, confirmJoinSpecialCareer } from '../../../public/src/features/career/careerJobsScreen.js';
+import { quitCareer } from '../../../public/src/features/career/jobCareerManagerScreen.js';
 import { UI } from '../../../public/src/ui/ui.js';
 
 function createBaseUser(overrides = {}) {
@@ -439,6 +440,255 @@ describe('Politician & Head of State Expansion Pack', () => {
 
             GameLogic.resolveElectionDay({ ...state.gameState.user, smarts: 95 }, () => 0.9);
             renderPoliticianManager();
+        });
+    });
+
+    describe('8. Cross-System Politician Seams & Hardening', () => {
+        test('auto-vacates expired reelectionDue on processPoliticalAgeUp and sets retiredFromJobTitle for Head of State', () => {
+            const localHolder = createBaseUser({
+                careerTrack: 'politician',
+                jobTitle: 'School Board Director',
+                jobSalary: 12000,
+                politicalCareer: {
+                    officeKey: 'school_board',
+                    officeTitle: 'School Board Director',
+                    officeCountry: 'United States',
+                    tier: 1,
+                    termYear: 5,
+                    termLength: 4,
+                    consecutiveTerms: 1,
+                    reelectionDue: true,
+                    reelectionOfficeKey: 'school_board',
+                    officesHeld: ['school_board'],
+                    highestTierReached: 1,
+                    highestOfficeTitle: 'School Board Director',
+                    activePolicies: { taxModifier: -0.05, happinessBonus: 2 },
+                    activeCampaign: null
+                }
+            });
+
+            const localAgeRes = GameLogic.processPoliticalAgeUp(localHolder, () => 0.5);
+            expect(localAgeRes.termExpired).toBe(true);
+            expect(localHolder.careerTrack).toBeNull();
+            expect(localHolder.jobTitle).toBeNull();
+            expect(localHolder.politicalCareer.officeKey).toBeNull();
+            expect(localHolder.politicalCareer.reelectionDue).toBe(false);
+            expect(localHolder.politicalCareer.activePolicies.taxModifier).toBe(0);
+            expect(localHolder.politicalCareer.officesHeld).toContain('school_board');
+            expect(localHolder.politicalCareer.highestTierReached).toBe(1);
+
+            const headHolder = createBaseUser({
+                careerTrack: 'politician',
+                jobTitle: 'President',
+                jobSalary: 400000,
+                isRetired: false,
+                retirementPension: 0,
+                politicalCareer: {
+                    officeKey: 'head_of_state',
+                    officeTitle: 'President',
+                    officeCountry: 'United States',
+                    tier: 6,
+                    termYear: 5,
+                    termLength: 4,
+                    consecutiveTerms: 1,
+                    reelectionDue: true,
+                    reelectionOfficeKey: 'head_of_state',
+                    officesHeld: ['mayor', 'head_of_state'],
+                    highestTierReached: 6,
+                    highestOfficeTitle: 'President',
+                    activePolicies: { taxModifier: 0.1, happinessBonus: 0 }
+                }
+            });
+
+            const headAgeRes = GameLogic.processPoliticalAgeUp(headHolder, () => 0.5);
+            expect(headAgeRes.termExpired).toBe(true);
+            expect(headHolder.politicalCareer.officeKey).toBeNull();
+            expect(headHolder.politicalCareer.retiredHeadOfState).toBe(true);
+            expect(headHolder.politicalCareer.headOfStatePensionGranted).toBe(true);
+            expect(headHolder.isRetired).toBe(true);
+            expect(headHolder.retiredFromJobTitle).toBe('President');
+            expect(headHolder.peakJobTitle).toBe('President');
+        });
+
+        test('moveCountry, initPrisonState, applySentencing felony, and attemptAthleteDraft vacate active office/campaign while keeping history', () => {
+            const makePoliticianState = (overrides = {}) => createBaseUser({
+                age: 38,
+                money: 500000,
+                country: 'United States',
+                city: 'Washington D.C.',
+                careerTrack: 'politician',
+                careerLevel: 3,
+                jobTitle: 'Mayor',
+                jobSalary: 140000,
+                politicalCareer: {
+                    officeKey: 'mayor',
+                    officeTitle: 'Mayor',
+                    officeCountry: 'United States',
+                    tier: 3,
+                    termYear: 2,
+                    termLength: 4,
+                    consecutiveTerms: 1,
+                    officesHeld: ['school_board', 'mayor'],
+                    highestTierReached: 3,
+                    highestOfficeTitle: 'Mayor',
+                    activePolicies: { taxModifier: 0.08, happinessBonus: 2 },
+                    activeCampaign: { officeKey: 'regional_exec', party: 'Independent', budget: 500000, pollSupport: 52 }
+                },
+                ...overrides
+            });
+
+            const mover = makePoliticianState();
+            const moveRes = GameLogic.moveCountry(mover, 'Canada', 'Toronto');
+            expect(moveRes.success).toBe(true);
+            expect(mover.politicalCareer.officeKey).toBeNull();
+            expect(mover.politicalCareer.activeCampaign).toBeNull();
+            expect(mover.politicalCareer.activePolicies.taxModifier).toBe(0);
+            expect(mover.politicalCareer.officesHeld).toEqual(['school_board', 'mayor']);
+            expect(mover.politicalCareer.highestTierReached).toBe(3);
+
+            const inmate = makePoliticianState();
+            GameLogic.initPrisonState(inmate, {
+                crime: { id: 'embezzlement', name: 'Embezzlement', category: 'white_collar' },
+                sentenceYears: 2,
+                fine: 10000
+            });
+            expect(inmate.inPrison).toBe(true);
+            expect(inmate.politicalCareer.officeKey).toBeNull();
+            expect(inmate.politicalCareer.activeCampaign).toBeNull();
+            expect(inmate.politicalCareer.activePolicies.taxModifier).toBe(0);
+            expect(inmate.politicalCareer.officesHeld).toEqual(['school_board', 'mayor']);
+
+            const probationFelon = makePoliticianState();
+            GameLogic.applySentencing(probationFelon, {
+                crime: { id: 'bribery', name: 'Bribery', category: 'white_collar' },
+                sentenceYears: 0,
+                fine: 2500
+            });
+            expect(probationFelon.careerTrack).toBeNull();
+            expect(probationFelon.politicalCareer.officeKey).toBeNull();
+            expect(probationFelon.politicalCareer.activeCampaign).toBeNull();
+            expect(probationFelon.politicalCareer.officesHeld).toEqual(['school_board', 'mayor']);
+
+            const draftedPol = makePoliticianState({
+                age: 21,
+                health: 95,
+                smarts: 90,
+                looks: 85,
+                skills: { athleticism: { xp: 100, certified: true }, leadership: { xp: 100, certified: true } }
+            });
+            jest.spyOn(Math, 'random').mockReturnValue(0.01);
+            const draftRes = GameLogic.attemptAthleteDraft(draftedPol, 'basketball');
+            expect(draftRes.drafted).toBe(true);
+            expect(draftedPol.careerTrack).toBe('pro_athlete');
+            expect(draftedPol.jobTitle).toBeTruthy();
+            expect(draftedPol.politicalCareer.officeKey).toBeNull();
+            expect(draftedPol.politicalCareer.activeCampaign).toBeNull();
+            expect(draftedPol.politicalCareer.officesHeld).toEqual(['school_board', 'mayor']);
+            expect(draftedPol.politicalCareer.highestTierReached).toBe(3);
+        });
+
+        test('re-employed former Head of State keeps $200k stipend in tax & cashflow engines and shows Tax Law sublabel', () => {
+            const formerHead = createBaseUser({
+                age: 54,
+                country: 'United States',
+                city: 'Washington D.C.',
+                careerTrack: 'corporate',
+                jobTitle: 'Senior Advisor',
+                jobSalary: 100000,
+                isRetired: false,
+                retirementPension: 200000,
+                politicalCareer: {
+                    officeKey: null,
+                    retiredHeadOfState: true,
+                    headOfStatePensionGranted: true,
+                    officesHeld: ['head_of_state'],
+                    highestTierReached: 6,
+                    highestOfficeTitle: 'President',
+                    activePolicies: { taxModifier: -0.1, happinessBonus: 0 }
+                }
+            });
+
+            const taxBreakdown = GameLogic.calculateAnnualTaxBreakdown(formerHead);
+            expect(taxBreakdown.taxableIncome).toBe(300000);
+
+            const fin = GameLogic.calculateFinancialBreakdown(formerHead);
+            const stipendItem = fin.cashflow.incomeItems.find(i => i.id === 'former_head_stipend');
+            expect(stipendItem).toBeDefined();
+            expect(stipendItem.annual).toBe(200000);
+
+            const taxExpenseItem = fin.cashflow.expenseItems.find(e => e.id === 'taxes');
+            expect(taxExpenseItem).toBeDefined();
+            expect(taxExpenseItem.sublabel).toContain('Tax Law -10%');
+        });
+
+        test('relocation fallback logs prior country name and out-of-office activeCampaign survives non-political job transitions', () => {
+            const relocatedHolder = createBaseUser({
+                country: 'United Kingdom',
+                careerTrack: 'politician',
+                jobTitle: 'Mayor',
+                jobSalary: 140000,
+                politicalCareer: {
+                    officeKey: 'mayor',
+                    officeTitle: 'Mayor',
+                    officeCountry: 'United States',
+                    tier: 3,
+                    termYear: 1,
+                    termLength: 4,
+                    officesHeld: ['mayor']
+                }
+            });
+            const relocAgeRes = GameLogic.processPoliticalAgeUp(relocatedHolder, () => 0.5);
+            expect(relocAgeRes.logs.some(l => l.msg.includes('from United States to United Kingdom'))).toBe(true);
+            expect(relocAgeRes.logs.some(l => l.msg.includes('from null'))).toBe(false);
+
+            state.verifiedPurchases = new Set(['politician_pack', 'mafia_syndicate']);
+            const activeCamp = { officeKey: 'mayor', officeTitle: 'Mayor', party: 'Independent', budget: 250000, pollSupport: 54 };
+            const citizenCandidate = createBaseUser({
+                age: 21,
+                health: 95,
+                smarts: 90,
+                looks: 85,
+                careerTrack: 'corporate',
+                jobTitle: 'Analyst',
+                jobSalary: 65000,
+                skills: { athleticism: { xp: 100, certified: true } },
+                politicalCareer: {
+                    officeKey: null,
+                    activeCampaign: { ...activeCamp }
+                }
+            });
+
+            jest.spyOn(Math, 'random').mockReturnValue(0.01);
+            const draftRes = GameLogic.attemptAthleteDraft(citizenCandidate, 'basketball');
+            expect(draftRes.drafted).toBe(true);
+            expect(citizenCandidate.politicalCareer.activeCampaign?.officeKey).toBe('mayor');
+
+            state.gameState.user = citizenCandidate;
+            jest.spyOn(UI, 'hideModal').mockImplementation(() => {});
+            jest.spyOn(UI, 'showModal').mockImplementation(() => {});
+
+            quitCareer();
+            expect(citizenCandidate.politicalCareer.activeCampaign?.officeKey).toBe('mayor');
+
+            confirmJoinSpecialCareer('mafia_syndicate');
+            expect(citizenCandidate.politicalCareer.activeCampaign?.officeKey).toBe('mayor');
+
+            const sittingHolder = createBaseUser({
+                careerTrack: 'politician',
+                jobTitle: 'City Councilor',
+                jobSalary: 45000,
+                politicalCareer: {
+                    officeKey: 'city_council',
+                    officeTitle: 'City Councilor',
+                    officeCountry: 'United States',
+                    tier: 2,
+                    activeCampaign: { ...activeCamp }
+                }
+            });
+            state.gameState.user = sittingHolder;
+            quitCareer();
+            expect(sittingHolder.politicalCareer.officeKey).toBeNull();
+            expect(sittingHolder.politicalCareer.activeCampaign).toBeNull();
         });
     });
 });

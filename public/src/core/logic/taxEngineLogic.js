@@ -151,6 +151,10 @@ export function calculateAnnualTaxBreakdown(user, options = {}) {
     const pensionAnnual = (user.isRetired && user.retirementPension > 0)
         ? Math.round(user.retirementPension)
         : 0;
+    const pol = user.politicalCareer;
+    const formerHeadStipend = (pol?.retiredHeadOfState && pol?.headOfStatePensionGranted && !user.isRetired && user.careerTrack !== 'politician')
+        ? 200000
+        : 0;
     const rentalAnnual = calculateTotalRentalIncome(assets, user) * 12;
 
     let dividendsAnnual = 0;
@@ -169,7 +173,7 @@ export function calculateAnnualTaxBreakdown(user, options = {}) {
         : 0;
     const savingsInterestAnnual = savingsBalance > 0 ? Math.floor(savingsBalance * 0.035) : 0;
 
-    const taxableIncome = jobAnnual + ceoAnnual + pensionAnnual + rentalAnnual + dividendsAnnual + savingsInterestAnnual;
+    const taxableIncome = jobAnnual + ceoAnnual + pensionAnnual + formerHeadStipend + rentalAnnual + dividendsAnnual + savingsInterestAnnual;
     const incomeTaxResult = calculateProgressiveIncomeTax(taxableIncome, country, policyMod);
     const propertyTax = calculateAnnualPropertyTax(assets, country, policyMod);
     const totalAnnualTax = incomeTaxResult.taxAmount + propertyTax;

@@ -31,7 +31,7 @@ export const openMeetPeopleModal = () => {
         return;
     }
 
-    const currentPref = user.attractionPreference || (user.gender === 'male' ? 'women' : 'men');
+    const currentPref = user.attractionPreference || (user.gender === 'male' ? 'women' : (user.gender === 'female' ? 'men' : 'everyone'));
     const nightOutTitle = user.age >= 18 ? "Night Out at Bar & Club" : "Hangout at Local Spot";
     const nightOutIcon = user.age >= 18 ? "fa-glass-cheers text-pink-400" : "fa-mug-hot text-amber-400";
 
@@ -174,7 +174,7 @@ export const renderLuxeMatchModal = () => {
         return;
     }
 
-    const currentPref = user.attractionPreference || (user.gender === 'male' ? 'women' : 'men');
+    const currentPref = user.attractionPreference || (user.gender === 'male' ? 'women' : (user.gender === 'female' ? 'men' : 'everyone'));
 
     const agePresets = ['18-25', '26-35', '36-45', '46-60', '60+'];
     const ageButtonsHtml = agePresets.map(preset => {

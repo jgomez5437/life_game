@@ -88,7 +88,7 @@ export function renderGodModeCheatsTab(user, feedbackMessage = '') {
     `;
 }
 
-export function renderGodModeEventsTab(user, searchQuery = activeEventSearchQuery, feedbackMessage = '') {
+function buildGodEventsRowsHtml(user, searchQuery = activeEventSearchQuery) {
     const q = String(searchQuery || '').trim().toLowerCase();
     const eventsList = Object.entries(LIFE_EVENTS || {})
         .filter(([key, evt]) => {
@@ -99,7 +99,7 @@ export function renderGodModeEventsTab(user, searchQuery = activeEventSearchQuer
         })
         .slice(0, 40);
 
-    const rowsHtml = eventsList.length === 0
+    return eventsList.length === 0
         ? `<div class="text-center py-6 text-xs text-slate-400">No matching life events found.</div>`
         : eventsList.map(([key, evt]) => {
             let previewTitle = evt.title || key;
@@ -126,6 +126,10 @@ export function renderGodModeEventsTab(user, searchQuery = activeEventSearchQuer
                 </div>
             `;
         }).join('');
+}
+
+export function renderGodModeEventsTab(user, searchQuery = activeEventSearchQuery, feedbackMessage = '') {
+    const rowsHtml = buildGodEventsRowsHtml(user, searchQuery);
 
     return `
         <div id="god-events-tab-content" class="space-y-3 text-left">
@@ -135,7 +139,7 @@ export function renderGodModeEventsTab(user, searchQuery = activeEventSearchQuer
                 <input type="text" id="god-events-search" value="${Utils.escapeHtml(searchQuery || '')}" data-action="godModeFilterEvents" placeholder="Search life events by name or keyword..." class="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-amber-500">
             </div>
 
-            <div class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
+            <div id="god-events-list" class="space-y-1.5 max-h-64 overflow-y-auto pr-1">
                 ${rowsHtml}
             </div>
         </div>
@@ -273,6 +277,11 @@ export function godModeMaxSkills() {
 
 export function godModeFilterEvents(query = '') {
     activeEventSearchQuery = String(query || '');
+    const listEl = typeof document !== 'undefined' ? document.getElementById('god-events-list') : null;
+    if (listEl && state.gameState?.user) {
+        listEl.innerHTML = buildGodEventsRowsHtml(state.gameState.user, activeEventSearchQuery);
+        return;
+    }
     updateGodCheatsUi('', 'events');
 }
 

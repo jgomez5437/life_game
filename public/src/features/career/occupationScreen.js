@@ -491,16 +491,20 @@ export const renderActivities = () => {
         const icon = user.careerTrack === 'pro_athlete' && user.athleteSport && PRO_SPORTS_LEAGUES[user.athleteSport]
             ? PRO_SPORTS_LEAGUES[user.athleteSport].icon
             : (specialTrack?.icon || 'fa-briefcase');
+        const isPolReelection = user.careerTrack === 'politician' && Boolean(user.politicalCareer?.reelectionDue);
         const label = specialTrack ? specialTrack.label : 'Career';
 
         activeCards += `
-            <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2">
+            <div class="bg-slate-800 p-3.5 rounded-xl border ${isPolReelection ? 'border-amber-500/60' : 'border-slate-700'} flex items-center justify-between gap-2">
                 <button type="button" data-action="renderCareerManager" class="flex items-center gap-3 min-w-0 flex-1 text-left hover:opacity-90">
                     <div class="w-10 h-10 rounded-xl bg-blue-900/50 flex items-center justify-center text-blue-400 shrink-0">
                         <i class="fas ${icon}"></i>
                     </div>
                     <div class="min-w-0">
-                        <div class="text-[10px] uppercase font-extrabold tracking-wider text-blue-400">${Utils.escapeHtml(label)}</div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[10px] uppercase font-extrabold tracking-wider text-blue-400">${Utils.escapeHtml(label)}</span>
+                            ${isPolReelection ? '<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Re-Election Due</span>' : ''}
+                        </div>
                         <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(user.jobTitle)}</h3>
                         <div class="text-xs text-green-400 font-semibold">${Utils.formatMoney(user.jobSalary)}/yr</div>
                     </div>
@@ -509,6 +513,24 @@ export const renderActivities = () => {
                     Browse
                 </button>
             </div>
+        `;
+    }
+
+    if (user.politicalCareer?.activeCampaign && user.careerTrack !== 'politician') {
+        const camp = user.politicalCareer.activeCampaign;
+        activeCards += `
+            <button type="button" data-action="openCampaignModalAction" class="w-full text-left bg-indigo-950/35 p-3.5 rounded-xl border border-indigo-500/50 hover:border-indigo-400 transition flex items-center justify-between gap-2">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-300 shrink-0">
+                        <i class="fas fa-poll"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-[10px] uppercase font-extrabold tracking-wider text-indigo-400">Active Political Campaign</div>
+                        <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(camp.officeTitle || 'Public Office')} (${camp.pollSupport ?? 40}% Polls)</h3>
+                    </div>
+                </div>
+                <i class="fas fa-chevron-right text-indigo-400 text-xs shrink-0"></i>
+            </button>
         `;
     }
 

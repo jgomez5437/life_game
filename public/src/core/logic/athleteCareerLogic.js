@@ -2,6 +2,7 @@ import { state } from '../state.js';
 import { SKILL_TRACKS, PRO_SPORTS_LEAGUES } from '../constants.js';
 import { clampStat, adjustStat, calculateScaledSalary } from './playerStatsLogic.js';
 import { getSkillState, getSkillXp } from './educationSkillsLogic.js';
+import { vacatePoliticalOffice } from './politicianCareerLogic.js';
 
 export function getSchoolSportsDraftBonus(user, sportKey) {
     if (!user || !sportKey) return 0;
@@ -253,6 +254,7 @@ export function attemptAthleteDraft(user, sportKey = 'football') {
         user.athleteMvps = user.athleteMvps || 0;
         user.athletePoorSeasons = 0;
         user.mafiaCrimesThisYear = 0;
+        if (user.politicalCareer?.officeKey) vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: false, grantRetirementIfHead: false });
         adjustStat(user, 'happiness', 30);
 
         const roundLabel = draftRound === 'round1' ? '1st Round' : draftRound === 'round2' ? '2nd Round' : 'Late Round';
@@ -335,6 +337,7 @@ export function attemptAthleteTryout(user, sportKey = 'football') {
         user.athleteMvps = user.athleteMvps || 0;
         user.athletePoorSeasons = 0;
         user.mafiaCrimesThisYear = 0;
+        if (user.politicalCareer?.officeKey) vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: false, grantRetirementIfHead: false });
         adjustStat(user, 'happiness', 20);
 
         return {

@@ -368,7 +368,10 @@ export function retire() {
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons = 0;
     user.mafiaCrimesThisYear = 0;
-    
+    if (user.politicalCareer?.officeKey && typeof GameLogic.vacatePoliticalOffice === 'function') {
+        GameLogic.vacatePoliticalOffice(user);
+    }
+
     UI.hideModal();
     addLog(`Retired from your position as ${oldJob}. You will now receive a pension of ${Utils.formatMoney(pension)}/yr.`, 'major');
     UI.updateHeader(user);
@@ -434,6 +437,7 @@ export function quitCareer() {
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons = 0;
     user.mafiaCrimesThisYear = 0;
+    if (user.politicalCareer?.officeKey && typeof GameLogic.vacatePoliticalOffice === 'function') GameLogic.vacatePoliticalOffice(user);
 
     UI.hideModal();
 

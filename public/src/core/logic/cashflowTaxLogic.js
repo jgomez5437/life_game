@@ -174,7 +174,7 @@ export function calculateFinancialBreakdown(user) {
         });
     }
 
-    // 1.3 Retirement Pension
+    // 1.3 Retirement Pension & Former Head of State Stipend
     const pensionAnnual = (user.isRetired && user.retirementPension > 0) ? Math.round(user.retirementPension) : 0;
     const pensionMonthly = pensionAnnual > 0 ? Math.floor(pensionAnnual / 12) : 0;
     if (user.isRetired || pensionAnnual > 0) {
@@ -187,6 +187,19 @@ export function calculateFinancialBreakdown(user) {
             monthly: pensionMonthly,
             annual: pensionAnnual,
             active: pensionAnnual > 0
+        });
+    }
+    const formerHeadStipend = (user.politicalCareer?.retiredHeadOfState && user.politicalCareer?.headOfStatePensionGranted && !user.isRetired && user.careerTrack !== 'politician') ? 200000 : 0;
+    if (formerHeadStipend > 0) {
+        incomeItems.push({
+            id: 'former_head_stipend',
+            label: 'Former Head of State Stipend',
+            sublabel: 'Lifetime Statesperson Benefit',
+            icon: 'fa-landmark',
+            color: 'text-amber-400',
+            monthly: Math.floor(formerHeadStipend / 12),
+            annual: formerHeadStipend,
+            active: true
         });
     }
 
@@ -296,6 +309,11 @@ export function calculateFinancialBreakdown(user) {
         if (taxBreakdown.incomeTax > 0) taxSubparts.push(`Income ${formatUsdBillionsPlus(taxBreakdown.incomeTax)}/yr`);
         if (taxBreakdown.propertyTax > 0) taxSubparts.push(`Property ${formatUsdBillionsPlus(taxBreakdown.propertyTax)}/yr`);
         if (taxBreakdown.effectiveRate > 0) taxSubparts.push(`${taxBreakdown.effectiveRate}% Eff.`);
+    }
+    const taxLawMod = Number(user.politicalCareer?.activePolicies?.taxModifier) || 0;
+    if (taxLawMod !== 0) {
+        const pct = Math.round(taxLawMod * 100);
+        taxSubparts.push(`Tax Law ${pct > 0 ? '+' : ''}${pct}%`);
     }
     expenseItems.push({
         id: 'taxes',

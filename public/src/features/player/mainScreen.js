@@ -488,6 +488,7 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
     }];
 
     checkPeriodicAchievements(newUserState);
+    resetLifeLogView();
 
     // Capture child's initial annual snapshot
     captureAnnualSnapshot(state.gameState);

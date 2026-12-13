@@ -1,4 +1,5 @@
 import { isAlive } from './playerStatsLogic.js';
+import { vacatePoliticalOffice } from './politicianCareerLogic.js';
 export * from './npcGeneratorLogic.js';
 export * from './childFamilyLogic.js';
 
@@ -609,6 +610,8 @@ export function moveCountry(user, targetCountry, targetCity) {
         user.athletePoorSeasons = 0;
         user.mafiaCrimesThisYear = 0;
     }
+
+    vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: false, grantRetirementIfHead: false });
 
     const jobMsg = hadJob ? ` You lost your job as ${oldJobTitle} and are now unemployed.` : '';
 
