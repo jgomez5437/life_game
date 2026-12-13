@@ -1,8 +1,22 @@
 import { Utils } from './utils.js';
 import { renderAvatar } from './avatarRenderer.js';
 import { state } from '../core/state.js';
-import { SoundManager } from '../core/soundManager.js';
-import { needsWorkAttention as checkWorkAttention, needsAssetsAttention as checkAssetsAttention } from '../core/recommendations.js';
+import {
+    captureFocusBeforeModal,
+    focusModalDialog,
+    restoreFocusAfterModal,
+    setModalBlockingState,
+    bindModalBackdropDismiss
+} from './modalA11y.js';
+import {
+    showStatDeltaImpl,
+    resetHeaderImpl,
+    updateBottomNavImpl,
+    renderLoadingScreenImpl,
+    scrollTabIntoViewImpl,
+    preserveTabScrollImpl,
+    hideBottomNavBarImpl
+} from './uiHelpers.js';
 
 const _elements = {
     get name() { return document.getElementById('header-name'); },
@@ -51,10 +65,6 @@ const _elements = {
 const _modalStack = [];
 let _currentModalConfig = null;
 
-// ─── Desktop Three-Column Layout Controller ──────────────────────────────────
-// On ≥1024px viewports the persistent side columns (#desktop-left-panel and
-// #desktop-right-panel) flank #game-container. Rendering lives in the lazily
-// loaded features/player/desktopPanels.js so mobile users never download it.
 export const DESKTOP_MEDIA_QUERY = '(min-width: 1024px)';
 const DESKTOP_BODY_CLASS = 'desktop-panels-active';
 let _desktopPanelsEnabled = false;
@@ -66,12 +76,8 @@ let _desktopMediaListenerBound = false;
 
 function _isDesktopViewport() {
     try {
-        return typeof window !== 'undefined'
-            && typeof window.matchMedia === 'function'
-            && !!window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
-    } catch (e) {
-        return false;
-    }
+        return typeof window !== 'undefined' && typeof window.matchMedia === 'function' && !!window.matchMedia(DESKTOP_MEDIA_QUERY).matches;
+    } catch { return false; }
 }
 
 function _loadDesktopPanelsModule() {
@@ -111,29 +117,11 @@ function _bindDesktopMediaListener() {
 }
 
 function _hideBottomNavBar() {
-    const bottomNav = _elements.bottomNav || document.getElementById('bottom-nav');
-    if (bottomNav) {
-        bottomNav.classList.add('hidden');
-    }
-    const tabs = [
-        _elements.navBtnAssets || document.getElementById('nav-btn-assets'),
-        _elements.navBtnWork || document.getElementById('nav-btn-work'),
-        _elements.navBtnCenter || document.getElementById('nav-btn-center'),
-        _elements.navBtnSocial || document.getElementById('nav-btn-social'),
-        _elements.navBtnMore || document.getElementById('nav-btn-more')
-    ];
-    tabs.forEach(btn => {
-        if (!btn) return;
-        btn.classList.remove('nav-tab-active', 'nav-tab-assets', 'nav-tab-work', 'nav-tab-home', 'nav-tab-social', 'nav-tab-more');
-        const icon = btn.querySelector('i');
-        if (icon) icon.classList.remove('nav-icon-bounce');
-        const dot = btn.querySelector('.nav-badge-dot');
-        if (dot) dot.remove();
-    });
+    hideBottomNavBarImpl(_elements);
 }
 
 function _pushCurrentModal() {
-    // Only push if a modal is currently visible
+    captureFocusBeforeModal();
     if (_elements.modalOverlay && !_elements.modalOverlay.classList.contains('hidden') && _currentModalConfig) {
         _modalStack.push({ ..._currentModalConfig });
     }
@@ -167,9 +155,12 @@ function _renderInfoModal(title, message, onClose = null) {
         };
     }
 
+    setModalBlockingState(false);
     if (_elements.modalOverlay) {
         _elements.modalOverlay.classList.remove('hidden');
         _elements.modalOverlay.classList.add('flex');
+        bindModalBackdropDismiss(_elements.modalOverlay, () => UI.hideModal());
+        focusModalDialog(_elements.modalOverlay);
     }
 }
 
@@ -213,9 +204,12 @@ function _renderConfirmModal(title, message, confirmText, onConfirm, cancelText 
         };
     }
 
+    setModalBlockingState(false);
     if (_elements.modalOverlay) {
         _elements.modalOverlay.classList.remove('hidden');
         _elements.modalOverlay.classList.add('flex');
+        bindModalBackdropDismiss(_elements.modalOverlay, () => UI.hideModal());
+        focusModalDialog(_elements.modalOverlay);
     }
 }
 
@@ -277,9 +271,16 @@ function _renderCustomModal(opts) {
         }
     }
 
+    setModalBlockingState(showCloseBtn === false);
     if (_elements.modalOverlay) {
         _elements.modalOverlay.classList.remove('hidden');
         _elements.modalOverlay.classList.add('flex');
+        bindModalBackdropDismiss(_elements.modalOverlay, () => {
+            const closeCb = _currentModalConfig?.options?.onClose;
+            UI.hideModal();
+            if (closeCb) closeCb();
+        });
+        focusModalDialog(_elements.modalOverlay);
     }
 }
 
@@ -290,6 +291,7 @@ function _restorePreviousModal() {
             _elements.modalOverlay.classList.add('hidden');
             _elements.modalOverlay.classList.remove('flex');
         }
+        restoreFocusAfterModal();
         return;
     }
     const prev = _modalStack.pop();
@@ -306,108 +308,12 @@ function _restorePreviousModal() {
 let _lastHeaderStats = null;
 
 export const UI = {
-    /**
-     * Spawns a transient floating badge indicator and pulse effect over a header stat pill or bank.
-     * @param {string|HTMLElement} target - 'health' | 'happiness' | 'smarts' | 'looks' | 'money' or DOM element
-     * @param {number} delta - Numerical change (+15, -10, +5200, etc.)
-     * @param {string} [customLabel] - Optional label (e.g. 'Smarts', 'Health', etc.)
-     * @param {string} [customEmoji] - Optional emoji (e.g. '🧠', '❤️', '💵')
-     * @param {boolean} [isMoney] - Whether this is a monetary change
-     */
     showStatDelta: (target, delta, customLabel = '', customEmoji = '', isMoney = false) => {
-        if (!delta || isNaN(delta) || delta === 0) return;
-
-        let container = null;
-        let defaultLabel = '';
-        let defaultEmoji = '';
-
-        const useDesktopTarget = typeof document !== 'undefined'
-            && document.body
-            && document.body.classList.contains(DESKTOP_BODY_CLASS)
-            && _isDesktopViewport();
-
-        if (typeof target === 'string') {
-            switch (target.toLowerCase()) {
-                case 'health':
-                    container = (useDesktopTarget && document.getElementById('desktop-stat-health')) || _elements.healthContainer;
-                    defaultLabel = 'Health';
-                    defaultEmoji = '❤️';
-                    break;
-                case 'happiness':
-                    container = (useDesktopTarget && document.getElementById('desktop-stat-happiness')) || _elements.happinessContainer;
-                    defaultLabel = 'Happiness';
-                    defaultEmoji = '😊';
-                    break;
-                case 'smarts':
-                    container = (useDesktopTarget && document.getElementById('desktop-stat-smarts')) || _elements.smartsContainer;
-                    defaultLabel = 'Smarts';
-                    defaultEmoji = '🧠';
-                    break;
-                case 'looks':
-                    container = (useDesktopTarget && document.getElementById('desktop-stat-looks')) || _elements.looksContainer;
-                    defaultLabel = 'Looks';
-                    defaultEmoji = '✨';
-                    break;
-                case 'money':
-                case 'bank':
-                    container = (useDesktopTarget && document.getElementById('desktop-profile-bank-wrap')) || _elements.bankWrapper || _elements.bank;
-                    defaultLabel = '';
-                    defaultEmoji = '💵';
-                    isMoney = true;
-                    break;
-                default:
-                    container = document.getElementById(target);
-            }
-        } else if (target && target.nodeType) {
-            container = target;
-        }
-
-        if (!container) return;
-
-        const isPositive = delta > 0;
-        const sign = isPositive ? '+' : '-';
-        const label = customLabel || defaultLabel;
-        const emoji = customEmoji || defaultEmoji;
-
-        let text = '';
-        if (isMoney) {
-            const formattedAbs = Utils.formatMoney(Math.abs(delta));
-            text = `${sign}${formattedAbs} ${emoji}`.trim();
-            SoundManager.play(isPositive ? 'cashGain' : 'cashSpend');
-        } else {
-            const absVal = Math.abs(delta);
-            const labelPart = label ? ` ${label}` : '';
-            const emojiPart = emoji ? ` ${emoji}` : '';
-            text = `${sign}${absVal}%${labelPart}${emojiPart}`.trim();
-        }
-
-        const badge = document.createElement('div');
-        badge.className = `floating-stat-delta ${isPositive ? 'delta-positive' : 'delta-negative'}`;
-        badge.textContent = text;
-
-        // Container pulse effect
-        const pulseClass = isPositive ? 'pill-pulse-pos' : 'pill-pulse-neg';
-        container.classList.remove('pill-pulse-pos', 'pill-pulse-neg');
-        if (container.offsetWidth !== undefined) {
-            void container.offsetWidth;
-        }
-        container.classList.add(pulseClass);
-        setTimeout(() => {
-            if (container) container.classList.remove(pulseClass);
-        }, 650);
-
-        // Append badge
-        container.appendChild(badge);
-
-        // Auto remove badge on animation end or fallback timeout
-        const removeBadge = () => {
-            if (badge && badge.parentNode) {
-                badge.parentNode.removeChild(badge);
-            }
-        };
-
-        badge.addEventListener('animationend', removeBadge, { once: true });
-        setTimeout(removeBadge, 1400);
+        showStatDeltaImpl(target, delta, customLabel, customEmoji, isMoney, {
+            elements: _elements,
+            desktopBodyClass: DESKTOP_BODY_CLASS,
+            isDesktopViewport: _isDesktopViewport
+        });
     },
 
     /**
@@ -607,83 +513,7 @@ export const UI = {
      */
     resetHeader: () => {
         _lastHeaderStats = null;
-        if (_elements.headerBrand) _elements.headerBrand.classList.remove('hidden');
-        if (_elements.headerMainRow) _elements.headerMainRow.classList.add('hidden');
-        if (_elements.statsRibbon) _elements.statsRibbon.classList.add('hidden');
-        if (_elements.userInfo) _elements.userInfo.classList.add('hidden');
-        if (_elements.bankWrapper) _elements.bankWrapper.classList.add('hidden');
-        if (_elements.storeBtn) _elements.storeBtn.classList.add('hidden');
-        if (_elements.settingsBtn) _elements.settingsBtn.classList.add('hidden');
-
-        if (_elements.name) {
-            _elements.name.innerHTML = '—';
-            _elements.name.textContent = '—';
-        }
-        if (_elements.age) {
-            _elements.age.innerText = '—';
-            _elements.age.textContent = '—';
-        }
-        if (_elements.healthText) {
-            _elements.healthText.innerText = '100%';
-            _elements.healthText.textContent = '100%';
-        }
-        if (_elements.healthBarFill) {
-            _elements.healthBarFill.style.width = '100%';
-        }
-        if (_elements.healthContainer) {
-            _elements.healthContainer.classList.remove('text-yellow-400', 'text-red-500');
-            _elements.healthContainer.classList.add('text-green-400');
-        }
-        if (_elements.happinessText) {
-            _elements.happinessText.innerText = '100%';
-            _elements.happinessText.textContent = '100%';
-        }
-        if (_elements.happinessBarFill) {
-            _elements.happinessBarFill.style.width = '100%';
-        }
-        if (_elements.happinessContainer) {
-            _elements.happinessContainer.classList.remove('text-yellow-400', 'text-red-500');
-            _elements.happinessContainer.classList.add('text-amber-400');
-        }
-        if (_elements.smartsText) {
-            _elements.smartsText.innerText = '50%';
-            _elements.smartsText.textContent = '50%';
-        }
-        if (_elements.smartsBarFill) {
-            _elements.smartsBarFill.style.width = '50%';
-        }
-        if (_elements.smartsContainer) {
-            _elements.smartsContainer.classList.remove('text-indigo-300', 'text-slate-400');
-            _elements.smartsContainer.classList.add('text-blue-400');
-        }
-        if (_elements.looksText) {
-            _elements.looksText.innerText = '50%';
-            _elements.looksText.textContent = '50%';
-        }
-        if (_elements.looksBarFill) {
-            _elements.looksBarFill.style.width = '50%';
-        }
-        if (_elements.looksContainer) {
-            _elements.looksContainer.classList.remove('text-purple-300', 'text-slate-400');
-            _elements.looksContainer.classList.add('text-pink-400');
-        }
-        if (_elements.bank) {
-            const zeroMoney = Utils.formatMoney(0);
-            _elements.bank.innerText = zeroMoney;
-            _elements.bank.textContent = zeroMoney;
-            _elements.bank.classList.remove('text-red-400');
-            _elements.bank.classList.add('text-green-400');
-        }
-        if (_elements.bankSublabel) {
-            _elements.bankSublabel.innerText = 'Bank';
-            _elements.bankSublabel.textContent = 'Bank';
-            _elements.bankSublabel.className = 'text-[10px] text-slate-400 uppercase tracking-wider font-semibold';
-        }
-        const avatarContainer = document.getElementById('avatar-container');
-        if (avatarContainer) {
-            avatarContainer.innerHTML = '<i class="fas fa-user text-slate-400 text-base"></i>';
-        }
-        UI.hideBottomNav();
+        resetHeaderImpl(_elements, UI);
     },
 
     /**
@@ -712,101 +542,10 @@ export const UI = {
      * @param {'home'|'assets'|'work'|'social'|'more'} activeTab
      */
     updateBottomNav: (activeTab = 'home') => {
-        // Guard 1: Never show bottom navigation if character is dead
-        if (state?.gameState?.user?.lifeStatus === 'Deceased') {
-            UI.hideBottomNav();
-            return;
-        }
-
-        // Guard 2: Never show bottom navigation if a funeral or teacher replacement is pending
-        if ((state?.gameState?.pendingFunerals && state.gameState.pendingFunerals.length > 0) ||
-            (state?.gameState?.pendingTeacherReplacements && state.gameState.pendingTeacherReplacements.length > 0)) {
-            UI.hideBottomNav();
-            return;
-        }
-
-        // Desktop side columns follow the same guards but ignore the bottom-nav preference
-        UI.updateDesktopPanels(activeTab);
-
-        const bottomNav = _elements.bottomNav || document.getElementById('bottom-nav');
-        if (!bottomNav) return;
-
-        // Guard 3: User preference check (hides only the mobile bar, desktop panels stay)
-        if (!UI.isBottomNavEnabled()) {
-            _hideBottomNavBar();
-            return;
-        }
-
-        if (bottomNav._lastActiveTab && bottomNav._lastActiveTab !== activeTab) {
-            SoundManager.play('uiClick');
-        }
-        bottomNav._lastActiveTab = activeTab;
-
-        bottomNav.classList.remove('hidden');
-
-        // Configure Dynamic Center Button (Age Up on Home, Home on Sub-Screens)
-        const centerBtn = _elements.navBtnCenter || document.getElementById('nav-btn-center');
-        if (centerBtn) {
-            if (activeTab === 'home') {
-                centerBtn.dataset.action = 'ageUp';
-                centerBtn.className = 'btn-age-up btn-primary text-white font-bold rounded-xl shadow-lg flex flex-col items-center justify-center transition hover:brightness-110';
-                centerBtn.innerHTML = '<i class="fas fa-arrow-up mb-1 text-lg sm:text-xl"></i><span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Age Up +</span>';
-                centerBtn.title = 'Age Up (+1 Year)';
-            } else {
-                centerBtn.dataset.action = 'renderLifeDashboard';
-                centerBtn.className = 'btn-nav text-slate-200 font-bold rounded-xl shadow-lg flex flex-col items-center justify-center hover:bg-slate-700 transition';
-                centerBtn.innerHTML = '<i class="fas fa-home mb-1 text-lg sm:text-xl text-emerald-400"></i><span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Home</span>';
-                centerBtn.title = 'Return to Dashboard & Life History';
-            }
-        }
-
-        const assetsBtn = _elements.navBtnAssets || document.getElementById('nav-btn-assets');
-        const workBtn = _elements.navBtnWork || document.getElementById('nav-btn-work');
-        const socialBtn = _elements.navBtnSocial || document.getElementById('nav-btn-social');
-        const moreBtn = _elements.navBtnMore || document.getElementById('nav-btn-more');
-
-        // Contextual Notification Badge Dots
-        const user = state?.gameState?.user;
-        const setBadge = (btn, show) => {
-            if (!btn) return;
-            const existing = btn.querySelector('.nav-badge-dot');
-            if (show && !existing) {
-                const dot = document.createElement('span');
-                dot.className = 'nav-badge-dot';
-                btn.appendChild(dot);
-            } else if (!show && existing) {
-                existing.remove();
-            }
-        };
-
-        const needsWorkAttention = !!(user && activeTab !== 'work' && checkWorkAttention(user));
-        const needsAssetsAttention = !!(user && activeTab !== 'assets' && checkAssetsAttention(user));
-
-        setBadge(workBtn, needsWorkAttention);
-        setBadge(assetsBtn, needsAssetsAttention);
-
-        // Tab mapping for active styles
-        const tabs = [
-            { key: 'assets', btn: assetsBtn, tabClass: 'nav-tab-assets' },
-            { key: 'work', btn: workBtn, tabClass: 'nav-tab-work' },
-            { key: 'home', btn: centerBtn, tabClass: 'nav-tab-home' },
-            { key: 'social', btn: socialBtn, tabClass: 'nav-tab-social' },
-            { key: 'more', btn: moreBtn, tabClass: 'nav-tab-more' }
-        ];
-
-        tabs.forEach(t => {
-            if (!t.btn) return;
-            t.btn.classList.remove('nav-tab-active', 'nav-tab-assets', 'nav-tab-work', 'nav-tab-home', 'nav-tab-social', 'nav-tab-more');
-            const icon = t.btn.querySelector('i');
-            if (icon) icon.classList.remove('nav-icon-bounce');
-
-            if (t.key === activeTab) {
-                t.btn.classList.add('nav-tab-active', t.tabClass);
-                if (icon) {
-                    void icon.offsetWidth;
-                    icon.classList.add('nav-icon-bounce');
-                }
-            }
+        updateBottomNavImpl(activeTab, {
+            elements: _elements,
+            hideBottomNavBar: _hideBottomNavBar,
+            UI
         });
     },
 
@@ -1038,110 +777,18 @@ export const UI = {
             _elements.modalOverlay.classList.add('hidden');
             _elements.modalOverlay.classList.remove('flex');
         }
+        restoreFocusAfterModal();
     },
 
-    /**
-     * Renders a centered loading screen with animated spinner and custom messages.
-     * @param {string} [title="Loading..."]
-     * @param {string} [subtitle="Please wait a moment..."]
-     */
     renderLoadingScreen: (title = "Loading...", subtitle = "Please wait a moment...") => {
-        UI.resetHeader();
-        const html = `
-        <div class="h-full flex flex-col items-center justify-center fade-in text-center p-6 select-none">
-            <div class="mb-6 relative">
-                <div class="absolute inset-0 bg-blue-500 blur-2xl opacity-25 rounded-full"></div>
-                <i class="fas fa-globe-americas text-7xl text-blue-400 relative z-10 animate-pulse"></i>
-            </div>
-            <i class="fas fa-circle-notch fa-spin text-4xl text-blue-400 mb-4"></i>
-            <h2 class="text-xl font-bold text-white mb-1 tracking-wide">${title}</h2>
-            <p class="text-slate-400 text-sm max-w-xs leading-relaxed">${subtitle}</p>
-        </div>
-        `;
-        UI.renderScreen(html);
+        renderLoadingScreenImpl(UI, title, subtitle);
     },
 
-    /**
-     * Centers or scrolls an active tab element into view inside a horizontally scrollable container.
-     * @param {string|HTMLElement} container - The container element or its ID
-     * @param {string|HTMLElement} activeElement - The active tab element or its CSS selector
-     * @param {Object} [options={}] - Options { behavior: 'smooth'|'auto', align: 'center'|'nearest' }
-     */
     scrollTabIntoView: (container, activeElement, options = {}) => {
-        const containerEl = typeof container === 'string' ? document.getElementById(container) : container;
-        if (!containerEl) return;
-
-        const el = typeof activeElement === 'string' ? containerEl.querySelector(activeElement) : activeElement;
-        if (!el) return;
-
-        const behavior = options.behavior || 'smooth';
-        const align = options.align || 'center';
-
-        // Check if layout metrics exist (browser DOM vs test DOM)
-        if (typeof el.getBoundingClientRect === 'function' && typeof containerEl.getBoundingClientRect === 'function') {
-            const containerRect = containerEl.getBoundingClientRect();
-            const elRect = el.getBoundingClientRect();
-
-            if (containerRect.width > 0 && elRect.width > 0) {
-                if (align === 'center') {
-                    // Center the active tab horizontally within container
-                    const targetScrollLeft = (el.offsetLeft - containerEl.offsetLeft) - (containerEl.clientWidth / 2) + (el.clientWidth / 2);
-                    if (typeof containerEl.scrollTo === 'function') {
-                        containerEl.scrollTo({
-                            left: Math.max(0, targetScrollLeft),
-                            behavior: behavior
-                        });
-                    } else {
-                        containerEl.scrollLeft = Math.max(0, targetScrollLeft);
-                    }
-                    return;
-                } else if (align === 'nearest') {
-                    if (elRect.left < containerRect.left) {
-                        const diff = containerRect.left - elRect.left;
-                        containerEl.scrollLeft = Math.max(0, containerEl.scrollLeft - diff);
-                    } else if (elRect.right > containerRect.right) {
-                        const diff = elRect.right - containerRect.right;
-                        containerEl.scrollLeft = containerEl.scrollLeft + diff;
-                    }
-                    return;
-                }
-            }
-        }
-
-        // Fallback using offsetLeft / offsetWidth
-        if (el.offsetLeft !== undefined && containerEl.clientWidth > 0) {
-            const targetOffset = el.offsetLeft - (containerEl.clientWidth / 2) + ((el.offsetWidth || 0) / 2);
-            containerEl.scrollLeft = Math.max(0, targetOffset);
-            return;
-        }
-
-        // Native standard scrollIntoView fallback
-        if (typeof el.scrollIntoView === 'function') {
-            try {
-                el.scrollIntoView({ behavior, block: 'nearest', inline: 'center' });
-            } catch (e) {
-                // Ignore unsupported scrollIntoView option errors in older environments
-            }
-        }
+        scrollTabIntoViewImpl(container, activeElement, options);
     },
 
-    /**
-     * Preserves scroll position across re-renders, and ensures active tab is locked/centered in view.
-     * @param {string|HTMLElement} container - The container element or its ID
-     * @param {string|HTMLElement} [activeElement] - The active tab element or its CSS selector
-     * @param {number} [savedScrollLeft] - Optional previous scrollLeft captured before re-render
-     */
     preserveTabScroll: (container, activeElement = null, savedScrollLeft = null) => {
-        const containerEl = typeof container === 'string' ? document.getElementById(container) : container;
-        if (!containerEl) return;
-
-        if (typeof savedScrollLeft === 'number' && savedScrollLeft > 0) {
-            containerEl.scrollLeft = savedScrollLeft;
-        }
-
-        if (activeElement) {
-            // Check if active tab is visible; if not or if switching tabs, scroll it into view
-            UI.scrollTabIntoView(containerEl, activeElement, { behavior: 'auto', align: 'center' });
-        }
+        preserveTabScrollImpl(container, activeElement, savedScrollLeft, UI.scrollTabIntoView);
     }
 };

@@ -5,6 +5,7 @@
  */
 
 const SFX_STORAGE_KEY = 'life_game_sfx';
+const SFX_VOLUME_KEY = 'life_game_sfx_volume';
 const MAX_HISTORY_LENGTH = 50;
 
 let _audioCtx = null;
@@ -24,7 +25,10 @@ const PRIMARY_CUES = new Set([
     'casinoLose',
     'jackpot',
     'death',
-    'arrest'
+    'arrest',
+    'promotion',
+    'timeWarp',
+    'gavel'
 ]);
 
 /**
@@ -39,6 +43,39 @@ export function isSfxEnabled() {
     } catch (e) {
         return true;
     }
+}
+
+/**
+ * Returns the master SFX volume scalar in [0, 1] (default: 1.0).
+ * @returns {number}
+ */
+export function getVolume() {
+    try {
+        if (typeof localStorage === 'undefined') return 1.0;
+        const raw = localStorage.getItem(SFX_VOLUME_KEY);
+        if (raw === null || raw === '') return 1.0;
+        const num = Number(raw);
+        if (!Number.isFinite(num)) return 1.0;
+        return Math.max(0, Math.min(1, num));
+    } catch (e) {
+        return 1.0;
+    }
+}
+
+/**
+ * Sets and persists the master SFX volume scalar in [0, 1].
+ * @param {number} vol
+ * @returns {number}
+ */
+export function setVolume(vol) {
+    const parsed = Number(vol);
+    const clamped = Number.isFinite(parsed) ? Math.max(0, Math.min(1, parsed)) : 1.0;
+    try {
+        if (typeof localStorage !== 'undefined') {
+            localStorage.setItem(SFX_VOLUME_KEY, String(clamped));
+        }
+    } catch (e) {}
+    return clamped;
 }
 
 /**
@@ -78,6 +115,9 @@ function _scheduleTone(ctx, {
     gain = 0.12
 }) {
     if (!ctx || typeof ctx.createOscillator !== 'function' || typeof ctx.createGain !== 'function') return;
+    const masterVolume = getVolume();
+    const scaledGain = gain * masterVolume;
+    if (scaledGain <= 0.0001) return;
     try {
         const now = (typeof ctx.currentTime === 'number' ? ctx.currentTime : 0) + delay;
         const osc = ctx.createOscillator();
@@ -95,7 +135,7 @@ function _scheduleTone(ctx, {
             const attack = Math.min(0.015, duration * 0.2);
             gainNode.gain.setValueAtTime(0.0001, now);
             if (typeof gainNode.gain.linearRampToValueAtTime === 'function') {
-                gainNode.gain.linearRampToValueAtTime(gain, now + attack);
+                gainNode.gain.linearRampToValueAtTime(scaledGain, now + attack);
             }
             if (typeof gainNode.gain.exponentialRampToValueAtTime === 'function') {
                 gainNode.gain.exponentialRampToValueAtTime(0.0001, now + duration);
@@ -228,6 +268,36 @@ const SOUND_PRESETS = {
         _scheduleTone(ctx, { freq: 523.25, type: 'triangle', delay: 0.055, duration: 0.06, gain: 0.13 }); // C5
         _scheduleTone(ctx, { freq: 659.25, type: 'triangle', delay: 0.11, duration: 0.06, gain: 0.13 });  // E5
         _scheduleTone(ctx, { freq: 783.99, type: 'sine', delay: 0.165, duration: 0.12, gain: 0.15 });     // G5
+    },
+
+    promotion: (ctx) => {
+        _scheduleTone(ctx, { freq: 523.25, type: 'triangle', delay: 0, duration: 0.08, gain: 0.13 });
+        _scheduleTone(ctx, { freq: 659.25, type: 'triangle', delay: 0.07, duration: 0.08, gain: 0.14 });
+        _scheduleTone(ctx, { freq: 1046.50, type: 'sine', delay: 0.14, duration: 0.18, gain: 0.16 });
+    },
+
+    study: (ctx) => {
+        _scheduleTone(ctx, { freq: 440.00, type: 'sine', delay: 0, duration: 0.07, gain: 0.10 });
+        _scheduleTone(ctx, { freq: 587.33, type: 'sine', delay: 0.06, duration: 0.11, gain: 0.11 });
+    },
+
+    trade: (ctx) => {
+        _scheduleTone(ctx, { freq: 783.99, type: 'sine', delay: 0, duration: 0.06, gain: 0.11 });
+        _scheduleTone(ctx, { freq: 1174.66, type: 'sine', delay: 0.05, duration: 0.11, gain: 0.12 });
+    },
+
+    crime: (ctx) => {
+        _scheduleTone(ctx, { freq: 311.13, endFreq: 220, type: 'sawtooth', delay: 0, duration: 0.14, gain: 0.09 });
+    },
+
+    timeWarp: (ctx) => {
+        _scheduleTone(ctx, { freq: 392, endFreq: 880, type: 'sine', delay: 0, duration: 0.18, gain: 0.14 });
+        _scheduleTone(ctx, { freq: 880, endFreq: 523.25, type: 'triangle', delay: 0.16, duration: 0.22, gain: 0.13 });
+    },
+
+    gavel: (ctx) => {
+        _scheduleTone(ctx, { freq: 196, endFreq: 98, type: 'triangle', delay: 0, duration: 0.09, gain: 0.16 });
+        _scheduleTone(ctx, { freq: 196, endFreq: 98, type: 'triangle', delay: 0.13, duration: 0.11, gain: 0.16 });
     }
 };
 
@@ -294,6 +364,8 @@ export function resetSoundManager() {
 
 export const SoundManager = {
     isSfxEnabled,
+    getVolume,
+    setVolume,
     play: playSound,
     playSound,
     getLastPlayedSound,

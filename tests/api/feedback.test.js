@@ -92,17 +92,32 @@ describe('POST /api/feedback Endpoint & Validation', () => {
         expect(res._getStatusCode()).toBe(405);
     });
 
-    test('rejects unauthenticated requests with 401', async () => {
-        const { req, res } = createMockReqRes({
+    test('accepts guest feedback without auth header and enforces strict per-IP rate limit', async () => {
+        const dbSpy = jest.fn(async () => ({ id: 99, createdAt: '2026-12-13T12:00:00Z' }));
+        setTestFeedbackDb(dbSpy);
+        for (let i = 0; i < 3; i++) {
+            const { req, res } = createMockReqRes({
+                method: 'POST',
+                headers: { 'x-real-ip': '203.0.113.55' },
+                body: { message: 'Add a politician career track!' }
+            });
+            await feedbackHandler(req, res);
+            expect(res._getStatusCode()).toBe(200);
+        }
+        expect(dbSpy).toHaveBeenCalledTimes(3);
+        expect(dbSpy.mock.calls[0][0].authUserId).toBe('guest');
+
+        // 4th guest request from same IP hits strict 3/15min limit
+        const { req: req4, res: res4 } = createMockReqRes({
             method: 'POST',
-            body: { message: 'Add a pet adoption feature!' }
+            headers: { 'x-real-ip': '203.0.113.55' },
+            body: { message: 'One too many guest submissions' }
         });
-        await feedbackHandler(req, res);
-        expect(res._getStatusCode()).toBe(401);
-        expect(res._getJsonBody().error).toContain('Authentication required');
+        await feedbackHandler(req4, res4);
+        expect(res4._getStatusCode()).toBe(429);
     });
 
-    test('rejects guest auth identifier with 401', async () => {
+    test('rejects invalid or spoofed Bearer guest token with 401', async () => {
         const { req, res } = createMockReqRes({
             method: 'POST',
             headers: { authorization: 'Bearer guest_token' },

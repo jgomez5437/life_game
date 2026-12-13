@@ -6,6 +6,8 @@ import { renderLifeDashboard } from '../player/mainScreen.js';
 import { logout, getAuthToken } from '../../auth/auth.js';
 import { getAchievementProgress } from '../../core/achievementManager.js';
 import { SoundManager } from '../../core/soundManager.js';
+import { exportActiveSlotJson, importSlotJson } from '../../core/saveSlotManager.js';
+import { openQuickGuide } from '../../ui/quickGuideModal.js';
 
 const APP_VERSION = '1.7.2';
 const MIN_FEEDBACK_LENGTH = 5;
@@ -17,6 +19,7 @@ export function openSettingsModal() {
     const modeBadgeColor = isCloud ? 'bg-emerald-950/60 text-emerald-400 border-emerald-500/50' : 'bg-amber-950/60 text-amber-400 border-amber-500/50';
     
     const sfxEnabled = localStorage.getItem('life_game_sfx') !== 'false';
+    const sfxVolumePct = Math.round((typeof SoundManager.getVolume === 'function' ? SoundManager.getVolume() : 1.0) * 100);
     const compactMode = localStorage.getItem('life_game_compact') === 'true';
     const bottomNavEnabled = localStorage.getItem('life_game_bottom_nav') !== 'false';
     const currentTheme = localStorage.getItem('life_game_theme') || 'dark';
@@ -44,10 +47,19 @@ export function openSettingsModal() {
                     </button>
                 </div>
 
-                <div class="mt-3 pt-2.5 border-t border-slate-700/70">
+                <div class="mt-3 pt-2.5 border-t border-slate-700/70 space-y-2">
                     <button type="button" data-action="openSaveSlotManager" class="w-full bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs py-2 px-3 rounded-lg transition flex items-center justify-center gap-1.5">
                         <i class="fas fa-layer-group text-cyan-400"></i> Save &amp; Load Slots
                     </button>
+                    <div class="grid grid-cols-2 gap-1.5">
+                        <button type="button" data-action="exportSaveJson" class="bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs py-2 px-2.5 rounded-lg transition flex items-center justify-center gap-1.5">
+                            <i class="fas fa-file-export text-emerald-400"></i> Export JSON
+                        </button>
+                        <button type="button" data-action="triggerImportSaveJson" class="bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs py-2 px-2.5 rounded-lg transition flex items-center justify-center gap-1.5">
+                            <i class="fas fa-file-import text-cyan-400"></i> Import JSON
+                        </button>
+                        <input type="file" id="import-save-file-input" accept=".json,application/json" class="hidden">
+                    </div>
                 </div>
 
                 ${!isCloud ? `
@@ -133,6 +145,14 @@ export function openSettingsModal() {
                     </button>
                 </div>
 
+                <div class="py-1 border-t border-slate-700/60 pt-2 space-y-1">
+                    <div class="flex items-center justify-between text-xs">
+                        <label for="settings-sfx-volume" class="font-bold text-slate-200">Master SFX Volume</label>
+                        <span id="settings-sfx-volume-label" class="font-mono font-bold text-emerald-400">${sfxVolumePct}%</span>
+                    </div>
+                    <input type="range" id="settings-sfx-volume" min="0" max="100" step="5" value="${sfxVolumePct}" data-action="setSfxVolume" data-live-target="settings-sfx-volume-label" data-live-suffix="%">
+                </div>
+
                 <div class="flex justify-between items-center py-1 border-t border-slate-700/60 pt-2">
                     <div>
                         <div class="font-bold text-white text-sm">Compact View</div>
@@ -144,17 +164,19 @@ export function openSettingsModal() {
                 </div>
             </div>
 
-            <!-- Action Footer -->
-            <div class="grid ${isCloud ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
-                ${isCloud ? `
-                <button type="button" data-action="openFeedbackModal" id="btn-settings-feedback" class="bg-indigo-600 hover:bg-indigo-500 border border-indigo-400/40 text-white font-bold py-2.5 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
-                    <i class="fas fa-paper-plane"></i>
-                    <span>Submit Feedback</span>
+            <!-- Help & Action Footer -->
+            <div class="grid grid-cols-3 gap-2">
+                <button type="button" data-action="openQuickGuide" id="btn-settings-guide" class="bg-slate-800 hover:bg-slate-700 border border-slate-600 text-slate-200 font-bold py-2.5 px-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
+                    <i class="fas fa-book-open text-cyan-400"></i>
+                    <span>Guide</span>
                 </button>
-                ` : ''}
-                <button type="button" data-action="promptResetGame" class="bg-red-900/40 hover:bg-red-800/60 border border-red-700/50 text-red-300 font-bold py-2.5 px-3 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
+                <button type="button" data-action="openFeedbackModal" id="btn-settings-feedback" class="bg-indigo-600 hover:bg-indigo-500 border border-indigo-400/40 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5 shadow-sm">
+                    <i class="fas fa-paper-plane"></i>
+                    <span>Feedback</span>
+                </button>
+                <button type="button" data-action="promptResetGame" class="bg-red-900/40 hover:bg-red-800/60 border border-red-700/50 text-red-300 font-bold py-2.5 px-2 rounded-xl text-xs transition flex items-center justify-center gap-1.5">
                     <i class="fas fa-rotate-right"></i>
-                    <span>Start New Life</span>
+                    <span>New Life</span>
                 </button>
             </div>
 
@@ -453,25 +475,35 @@ export function selectFeedbackCategory(category = 'general') {
 }
 
 export function openFeedbackModal() {
-    if (!state.userAuthId) {
-        UI.showModal(
-            "Sign In Required",
-            "Please sign in to your account to submit feedback or feature requests."
-        );
-        return;
-    }
-
+    const isSignedIn = Boolean(state.userAuthId);
     const accountLabel = Utils.escapeHtml(
-        state.userEmail || state.gameState?.user?.username || 'Signed-in Player'
+        isSignedIn
+            ? (state.userEmail || state.gameState?.user?.username || 'Signed-in Player')
+            : 'Guest Player (Local Mode)'
     );
+
+    const guestEmailFieldHtml = !isSignedIn ? `
+            <div class="space-y-1">
+                <label for="feedback-guest-email" class="text-xs font-bold text-slate-300">Reply Email (Optional)</label>
+                <input
+                    type="email"
+                    id="feedback-guest-email"
+                    maxlength="120"
+                    placeholder="you@example.com"
+                    class="w-full rounded-xl bg-slate-900 border border-slate-700 text-slate-100 placeholder-slate-500 text-xs px-3 py-2 focus:outline-none focus:border-blue-500"
+                />
+            </div>
+    ` : '';
 
     const content = `
         <div class="space-y-3 text-left">
             <div class="bg-slate-900/80 px-3 py-2 rounded-xl border border-slate-700 flex items-center gap-2 text-xs">
-                <i class="fas fa-user-check text-emerald-400 shrink-0"></i>
+                <i class="fas ${isSignedIn ? 'fa-user-check text-emerald-400' : 'fa-user text-amber-400'} shrink-0"></i>
                 <span class="text-slate-400 shrink-0">Sending as:</span>
                 <span class="text-slate-200 font-semibold truncate">${accountLabel}</span>
             </div>
+
+            ${guestEmailFieldHtml}
 
             <div class="space-y-1.5">
                 <div class="text-xs font-bold text-slate-300">Topic</div>
@@ -539,19 +571,16 @@ export function openFeedbackModal() {
 }
 
 export async function submitFeedback() {
-    if (!state.userAuthId) {
-        showFeedbackError("You must be signed in to submit feedback.");
-        return;
-    }
-
     const textarea = document.getElementById('feedback-message-input');
     const categoryInput = document.getElementById('feedback-category-input');
+    const guestEmailInput = document.getElementById('feedback-guest-email');
     const submitBtn = document.getElementById('btn-submit-feedback');
 
     if (!textarea) return;
 
     const message = textarea.value.trim();
     const category = categoryInput?.value || 'general';
+    const isSignedIn = Boolean(state.userAuthId);
 
     if (message.length < MIN_FEEDBACK_LENGTH) {
         showFeedbackError(`Please enter at least ${MIN_FEEDBACK_LENGTH} characters before submitting.`);
@@ -572,40 +601,44 @@ export async function submitFeedback() {
     }
 
     try {
-        let authToken = await getAuthToken();
-        if (!authToken) {
-            authToken = await getAuthToken(true);
+        const headers = { 'Content-Type': 'application/json' };
+        let authToken = null;
+        if (isSignedIn) {
+            authToken = await getAuthToken();
+            if (!authToken) {
+                authToken = await getAuthToken(true);
+            }
+            if (!authToken) {
+                showFeedbackError("Your session could not be verified. Please sign in again.");
+                return;
+            }
+            headers['Authorization'] = `Bearer ${authToken}`;
         }
-        if (!authToken) {
-            showFeedbackError("Your session could not be verified. Please sign in again.");
-            return;
-        }
+
+        const resolvedEmail = isSignedIn
+            ? (state.userEmail || null)
+            : (guestEmailInput?.value?.trim() || null);
 
         const payload = JSON.stringify({
             category,
             message,
-            email: state.userEmail || null,
+            email: resolvedEmail,
             appVersion: APP_VERSION
         });
 
         let response = await fetch('/api/feedback', {
             method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${authToken}`
-            },
+            headers,
             body: payload
         });
 
-        if (response.status === 401) {
+        if (response.status === 401 && isSignedIn) {
             const refreshedToken = await getAuthToken(true);
             if (refreshedToken) {
+                headers['Authorization'] = `Bearer ${refreshedToken}`;
                 response = await fetch('/api/feedback', {
                     method: 'POST',
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${refreshedToken}`
-                    },
+                    headers,
                     body: payload
                 });
             }
@@ -636,3 +669,55 @@ export async function submitFeedback() {
         }
     }
 }
+
+export function setSfxVolume(rawPercent) {
+    const parsed = Number(rawPercent);
+    const pct = Number.isFinite(parsed) ? Math.max(0, Math.min(100, Math.round(parsed))) : 100;
+    if (typeof SoundManager.setVolume === 'function') {
+        SoundManager.setVolume(pct / 100);
+    }
+    const labelEl = document.getElementById('settings-sfx-volume-label');
+    if (labelEl) {
+        labelEl.textContent = `${pct}%`;
+    }
+}
+
+export function exportSaveJson() {
+    const json = exportActiveSlotJson();
+    if (!json) {
+        UI.showModal("Export Unavailable", "No active character save is currently loaded.");
+        return null;
+    }
+    UI.showModal("Backup Exported", "Your active character save backup (.json) has been generated.");
+    return json;
+}
+
+export function triggerImportSaveJson() {
+    const input = document.getElementById('import-save-file-input');
+    if (input && typeof input.click === 'function') {
+        input.value = '';
+        input.click();
+    }
+}
+
+export async function handleImportSaveFile(fileOrJson) {
+    let rawText = '';
+    if (typeof fileOrJson === 'string') {
+        rawText = fileOrJson;
+    } else if (fileOrJson && typeof fileOrJson.text === 'function') {
+        rawText = await fileOrJson.text();
+    }
+    const res = importSlotJson(rawText);
+    if (!res.success) {
+        UI.showModal("Import Failed", Utils.escapeHtml(res.message || 'Could not import save file.'));
+        return res;
+    }
+    UI.closeAllModals();
+    if (typeof renderLifeDashboard === 'function') {
+        renderLifeDashboard();
+    }
+    UI.showModal("Save Restored", Utils.escapeHtml(res.message || 'Character save restored cleanly!'));
+    return res;
+}
+
+export { openQuickGuide };

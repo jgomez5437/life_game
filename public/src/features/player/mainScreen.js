@@ -26,7 +26,26 @@ import {
     handlePregnancy,
     handleAppearanceAging
 } from './ageUpHandlers.js';
-export { refreshClassmates };
+import {
+    capturePreAgeSnapshot,
+    attachYearSummary,
+    renderLifeLogSection,
+    renderMobileNextStepsBar,
+    renderOnboardingTipHtml,
+    resetLifeLogView,
+    setLifeLogFilter,
+    setLifeLogSearch,
+    expandEarlierLifeLogs,
+    dismissMobileNextSteps
+} from './lifeLogRenderer.js';
+export {
+    refreshClassmates,
+    resetLifeLogView,
+    setLifeLogFilter,
+    setLifeLogSearch,
+    expandEarlierLifeLogs,
+    dismissMobileNextSteps
+};
 const get = id => document.getElementById(id);
 
 function checkSchoolActionTaken(user) {
@@ -76,6 +95,9 @@ export async function ageUp() {
                 return;
             }
 
+            const preSnap = capturePreAgeSnapshot(user);
+            user.lastAnnualTaxPaid = 0;
+
             user.age++;
             SoundManager.play('ageUp');
             const prisonRes = GameLogic.processPrisonAgeUp(user);
@@ -92,10 +114,12 @@ export async function ageUp() {
             checkActionTaken(user);
             if (prisonRes.released) {
                 addLog(prisonRes.message, 'good');
+                attachYearSummary(currentState, user.age, preSnap, user);
                 UI.showModal("Released from Prison", prisonRes.message);
                 renderLifeDashboard();
             } else {
                 addLog(prisonRes.message, 'neutral');
+                attachYearSummary(currentState, user.age, preSnap, user);
                 loadModuleWithRecovery('prison', m => {
                     if (prisonRes.newCellmate) {
                         m.renderNewCellmateModal(prisonRes.newCellmate);
@@ -120,6 +144,8 @@ export async function ageUp() {
         }
 
         // 2. The Core Update
+        const preSnap = capturePreAgeSnapshot(user);
+        user.lastAnnualTaxPaid = 0;
         user.age++;
         SoundManager.play('ageUp');
 
@@ -163,6 +189,7 @@ export async function ageUp() {
         if (!currentAgeLog || currentAgeLog.events.length === 0) {
             addLog("You didn't do much all year.", 'neutral');
         }
+        attachYearSummary(currentState, user.age, preSnap, user);
 
         // 5. Cleanup & Render
         checkSchoolActionTaken(user);
@@ -583,50 +610,7 @@ export function renderLifeDashboard(maybeGameState) {
         </div>
     `;
 
-    // Generate the Life Log HTML 
-    const logHtml = (currentState.lifeLog || []).map(l => {
-        const safeAge = Number.isFinite(Number(l.age)) ? Math.floor(Number(l.age)) : 0;
-        const isCurrentYear = safeAge === user.age;
-        const badgeClasses = isCurrentYear
-            ? `active-age-badge bg-gradient-to-r from-indigo-600 to-blue-600 text-white border-indigo-400/80 shadow-md shadow-indigo-500/25`
-            : `bg-slate-800 text-blue-100 border-slate-600 shadow-sm`;
-        return `
-        <div class="${isCompact ? 'mb-2.5' : 'mb-4'} ${isCurrentYear ? 'current-age-log-card' : ''} group" data-log-age="${safeAge}">
-            <div class="flex items-center ${isCompact ? 'mb-1' : 'mb-2'}">
-                <div class="${badgeClasses} ${isCompact ? 'text-[9px] px-2 py-0.5' : 'text-[10px] px-3 py-1'} uppercase font-bold rounded-full border z-10 flex items-center">
-                    <span>Age ${safeAge}</span>
-                    ${isCurrentYear ? '<span class="ml-1.5 text-[8px] tracking-widest opacity-90">• Now</span>' : ''}
-                </div>
-                <div class="h-px bg-gradient-to-r from-slate-700 to-transparent flex-grow ml-2"></div>
-            </div>
-
-            <div class="${isCompact ? 'pl-2.5 border-l border-slate-700/50 ml-2.5 space-y-0.5 pb-0' : 'pl-3.5 border-l border-slate-700/50 ml-3.5 space-y-1.5 pb-0.5'}">
-                ${(l.events || []).map(e => {
-                    const rawColor = typeof e.color === 'string' ? e.color : '';
-                    const colorStr = rawColor.replace(/[^a-zA-Z0-9_\-\s/]/g, '').trim();
-                    const isGood = colorStr.includes('green') || colorStr.includes('emerald');
-                    const isBad = colorStr.includes('red') || colorStr.includes('rose');
-                    const isMajor = colorStr.includes('yellow') || colorStr.includes('amber');
-                    const dotClass = isMajor
-                        ? 'bg-amber-400 ring-2 ring-amber-400/30'
-                        : isGood
-                            ? 'bg-emerald-400'
-                            : isBad
-                                ? 'bg-rose-400'
-                                : 'bg-slate-500';
-                    return `
-                    <div class="flex items-start gap-2 ${colorStr} ${isCompact ? 'text-xs py-0 leading-snug' : 'text-sm py-0.5'} transition-transform duration-200 hover:translate-x-1">
-                        <span class="timeline-dot ${dotClass}"></span>
-                        <span class="flex-1">${Utils.escapeHtml(e.msg)}</span>
-                    </div>
-                    `;
-                }).join('')}
-            </div>
-        </div>
-        `;
-    }).join('');
-
-    //Define Action Variables
+    // Define VIP Pill & Inline Bottom Nav
     const isVip = hasPurchasedPack('vip_supporter');
     const vipPillHtml = isVip ? `
         <button type="button" data-action="renderVipLoungeModal" title="Open VIP Lounge" class="absolute top-2 sm:top-2.5 right-3 z-10 inline-flex items-center gap-1 bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-[10px] uppercase px-2 py-0.5 rounded-full border border-amber-300 shadow-sm hover:brightness-105 transition shrink-0">
@@ -634,7 +618,6 @@ export function renderLifeDashboard(maybeGameState) {
         </button>
     ` : '';
 
-    //Define the Final HTML String
     const isBottomNav = UI.isBottomNavEnabled ? UI.isBottomNavEnabled() : localStorage.getItem('life_game_bottom_nav') !== 'false';
     const inlineNavHtml = !isBottomNav ? `
         <div class="mobile-inline-nav grid grid-cols-5 gap-1.5 sm:gap-2 pt-2 h-16 sm:h-18 shrink-0">
@@ -676,19 +659,17 @@ export function renderLifeDashboard(maybeGameState) {
         </div>
     ` : '';
 
+    const onboardingTipHtml = renderOnboardingTipHtml(user);
+    const mobileNextStepsHtml = renderMobileNextStepsBar(user);
+    const lifeLogCardHtml = renderLifeLogSection(currentState, user, isVip, isCompact, vipPillHtml, !isBottomNav ? 'mb-2' : '');
+
     const dashboardHTML = `
         <div class="flex flex-col h-full max-w-lg mx-auto">
             ${snapshotStripHtml}
+            ${onboardingTipHtml}
+            ${mobileNextStepsHtml}
             ${medicalBannerHtml}
-            <div id="life-history-card" class="relative flex-1 min-h-0 flex flex-col overflow-hidden ${!isBottomNav ? 'mb-2' : ''} bg-slate-800/50 rounded-xl border border-slate-700/50">
-                <h3 id="life-history-header" class="font-bold text-slate-300 px-4 py-2.5 sm:py-3 border-b border-slate-700/50 shrink-0 ${isVip ? 'pr-32' : ''}">Life History</h3>
-                ${vipPillHtml}
-                <div id="life-history-scroll" class="flex-1 overflow-y-auto p-4">
-                    <div class="space-y-2">
-                        ${logHtml.length > 0 ? logHtml : '<div class="text-slate-600 text-sm italic">Life has just begun...</div>'}
-                    </div>
-                </div>
-            </div>
+            ${lifeLogCardHtml}
             ${inlineNavHtml}
         </div>
     `;

@@ -26,10 +26,12 @@ export function updateOriginSummary() {
 
     const selectedCountry = get('inp-country') ? get('inp-country').value : 'United States';
     const selectedCity = get('inp-city') ? get('inp-city').value : 'New York';
-    const genderLabel = selectedGender === 'female' ? 'Female' : 'Male';
+    const genderLabel = selectedGender === 'female' ? 'Female' : (selectedGender === 'non-binary' ? 'Non-Binary' : 'Male');
     const genderIcon = selectedGender === 'female'
         ? '<i class="fas fa-venus text-pink-400 text-[11px]"></i>'
-        : '<i class="fas fa-mars text-blue-400 text-[11px]"></i>';
+        : (selectedGender === 'non-binary'
+            ? '<i class="fas fa-transgender text-purple-400 text-[11px]"></i>'
+            : '<i class="fas fa-mars text-blue-400 text-[11px]"></i>');
 
     const currInfo = (typeof Utils !== 'undefined' && typeof Utils.getCurrencyInfo === 'function')
         ? Utils.getCurrencyInfo(selectedCity)
@@ -107,54 +109,8 @@ export function getCompletionTabs() {
     return tabs;
 }
 
-export const APPEARANCE_CATEGORIES = [
-    { id: 'face', label: 'Face', icon: 'fa-user' },
-    { id: 'hair', label: 'Hair', icon: 'fa-scissors' },
-    { id: 'eyes', label: 'Eyes', icon: 'fa-eye' },
-    { id: 'style', label: 'Style', icon: 'fa-glasses' }
-];
-
-export const APPEARANCE_SECTIONS = [
-    {
-        category: 'face',
-        title: 'Face',
-        fields: [
-            { key: 'skinTone', label: 'Skin Tone', type: 'color', options: AvatarLogic.SKIN_TONES, hexMap: AvatarLogic.SKIN_TONE_HEX },
-            { key: 'faceShape', label: 'Face Shape', type: 'style', options: AvatarLogic.FACE_SHAPES },
-            { key: 'noseShape', label: 'Nose Shape', type: 'style', options: AvatarLogic.NOSE_SHAPES }
-        ]
-    },
-    {
-        category: 'hair',
-        title: 'Hair',
-        fields: [
-            { key: 'hairStyle', label: 'Hairstyle', type: 'style', options: AvatarLogic.HAIR_STYLES },
-            { key: 'hairColorBase', label: 'Hair Color', type: 'color', options: AvatarLogic.HAIR_COLORS, hexMap: AvatarLogic.HAIR_COLOR_HEX }
-        ]
-    },
-    {
-        category: 'eyes',
-        title: 'Eyes',
-        fields: [
-            { key: 'eyeShape', label: 'Eye Shape', type: 'style', options: AvatarLogic.EYE_SHAPES },
-            { key: 'eyeColor', label: 'Eye Color', type: 'color', options: AvatarLogic.EYE_COLORS, hexMap: AvatarLogic.EYE_COLOR_HEX },
-            { key: 'eyebrowStyle', label: 'Eyebrows', type: 'style', options: AvatarLogic.EYEBROW_STYLES },
-            { key: 'eyelashStyle', label: 'Eyelashes', type: 'style', options: AvatarLogic.EYELASH_STYLES, genderLimit: 'female' }
-        ]
-    },
-    {
-        category: 'style',
-        title: 'Style & Details',
-        fields: [
-            { key: 'facialHairStyle', label: 'Facial Hair', type: 'style', options: AvatarLogic.FACIAL_HAIR_STYLES, genderLimit: 'male' },
-            { key: 'facialHairColor', label: 'Beard Color', type: 'color', options: AvatarLogic.FACIAL_HAIR_COLORS, hexMap: AvatarLogic.HAIR_COLOR_HEX, genderLimit: 'male', dependsOn: 'facialHairStyle' },
-            { key: 'glassesStyle', label: 'Glasses', type: 'style', options: AvatarLogic.GLASSES_STYLES },
-            { key: 'glassesColor', label: 'Glasses Color', type: 'color', options: AvatarLogic.GLASSES_COLORS, hexMap: AvatarLogic.GLASSES_COLOR_HEX, dependsOn: 'glassesStyle' },
-            { key: 'lipstickColor', label: 'Lipstick', type: 'color', options: AvatarLogic.LIPSTICK_COLORS, hexMap: AvatarLogic.LIPSTICK_COLOR_HEX, genderLimit: 'female' },
-            { key: 'blushColor', label: 'Blush', type: 'color', options: AvatarLogic.BLUSH_COLORS, hexMap: AvatarLogic.BLUSH_COLOR_HEX, genderLimit: 'female' }
-        ]
-    }
-];
+import { APPEARANCE_CATEGORIES, APPEARANCE_SECTIONS } from './charAppearanceConfig.js';
+export { APPEARANCE_CATEGORIES, APPEARANCE_SECTIONS };
 
 function labelize(value) {
     if (!value) return '';
@@ -256,7 +212,7 @@ export function randomizeSection(identifier) {
     const section = APPEARANCE_SECTIONS.find(s => s.category === identifier || s.title === identifier);
     if (!section || !draftAppearance) return;
     section.fields.forEach(f => {
-        if (f.genderLimit && f.genderLimit !== selectedGender) return;
+        if (f.genderLimit && selectedGender !== 'non-binary' && f.genderLimit !== selectedGender) return;
         let options = f.options;
         if (f.key === 'hairStyle' && selectedGender === 'female') {
             options = AvatarLogic.FEMALE_HAIR_STYLES;
@@ -280,10 +236,9 @@ export function randomizeAllTraits() {
 }
 
 export function randomizePlayerName() {
-    const isMale = selectedGender === 'male';
     const first = (typeof GameLogic !== 'undefined' && typeof GameLogic.getRandomFirstName === 'function')
-        ? GameLogic.getRandomFirstName(isMale ? 'male' : 'female')
-        : (isMale ? 'James' : 'Emma');
+        ? GameLogic.getRandomFirstName(selectedGender)
+        : (selectedGender === 'male' ? 'James' : 'Emma');
     const last = (typeof GameLogic !== 'undefined' && typeof GameLogic.getRandomLastName === 'function')
         ? GameLogic.getRandomLastName()
         : 'Smith';
@@ -295,6 +250,31 @@ export function randomizePlayerName() {
     if (desktopNameBadge) {
         desktopNameBadge.innerText = `${first} ${last}`;
     }
+}
+
+export function randomizeAllCharacter() {
+    const genders = ['male', 'female', 'non-binary'];
+    const randomGender = genders[Math.floor(Math.random() * genders.length)];
+    selectGender(randomGender);
+
+    if (Array.isArray(COUNTRIES_DATA) && COUNTRIES_DATA.length > 0) {
+        const countryObj = COUNTRIES_DATA[Math.floor(Math.random() * COUNTRIES_DATA.length)];
+        const countrySelect = get('inp-country');
+        if (countrySelect) {
+            countrySelect.value = countryObj.name;
+        }
+        updateCityDropdown(countryObj.name);
+        const cities = Array.isArray(countryObj.cities) && countryObj.cities.length > 0 ? countryObj.cities : ['New York'];
+        const chosenCity = cities[Math.floor(Math.random() * cities.length)];
+        const citySelect = get('inp-city');
+        if (citySelect) {
+            citySelect.value = chosenCity;
+        }
+        updateLocationEconBadge(chosenCity);
+    }
+
+    randomizePlayerName();
+    randomizeAllTraits();
 }
 
 function renderFieldControl(f) {
@@ -384,7 +364,7 @@ function renderAppearancePanels() {
             <div id="panel-${catId}" class="${isHidden ? 'hidden' : ''}">
                 <div class="divide-y divide-slate-700/60">
                     ${section.fields.filter(f => {
-                        if (f.genderLimit && f.genderLimit !== selectedGender) return false;
+                        if (f.genderLimit && selectedGender !== 'non-binary' && f.genderLimit !== selectedGender) return false;
                         if (f.dependsOn && draftAppearance[f.dependsOn] === 'none') return false;
                         return true;
                     }).map(f => renderFieldControl(f)).join('')}
@@ -439,7 +419,11 @@ export const renderCharCreation = () => {
                         </button>
                         <button type="button" data-action="randomizeAllTraits" class="px-2.5 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-700 active:scale-95 text-slate-200 hover:text-white border border-slate-700 text-[11px] font-semibold transition flex items-center gap-1.5" title="Randomize Appearance">
                             <i class="fas fa-dice text-blue-400 text-xs"></i>
-                            <span>Randomize</span>
+                            <span>Randomize Look</span>
+                        </button>
+                        <button type="button" data-action="randomizeAllCharacter" class="px-2.5 py-1.5 rounded-lg bg-indigo-900/60 hover:bg-indigo-800/80 active:scale-95 text-indigo-200 hover:text-white border border-indigo-500/40 text-[11px] font-semibold transition flex items-center gap-1.5" title="Randomize Name, Origin & Appearance">
+                            <i class="fas fa-shuffle text-indigo-300 text-xs"></i>
+                            <span>Randomize All</span>
                         </button>
                     </div>
                 </div>
@@ -475,12 +459,15 @@ export const renderCharCreation = () => {
                     <!-- Gender Selector -->
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1.5">Gender</label>
-                        <div class="grid grid-cols-2 gap-2">
-                            <button type="button" data-action="selectGender" data-args="&apos;male&apos;" id="btn-male" class="py-2.5 px-3 rounded-xl border border-blue-500 bg-blue-900/30 text-blue-200 font-semibold text-sm flex items-center justify-center gap-2 transition">
+                        <div class="grid grid-cols-3 gap-2">
+                            <button type="button" data-action="selectGender" data-args="&apos;male&apos;" id="btn-male" class="py-2.5 px-2 rounded-xl border border-blue-500 bg-blue-900/30 text-blue-200 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition">
                                 <i class="fas fa-mars text-blue-400"></i> Male
                             </button>
-                            <button type="button" data-action="selectGender" data-args="&apos;female&apos;" id="btn-female" class="py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900 text-slate-400 font-semibold text-sm flex items-center justify-center gap-2 transition hover:border-slate-600">
+                            <button type="button" data-action="selectGender" data-args="&apos;female&apos;" id="btn-female" class="py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-900 text-slate-400 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition hover:border-slate-600">
                                 <i class="fas fa-venus text-pink-400"></i> Female
+                            </button>
+                            <button type="button" data-action="selectGender" data-args="&apos;non-binary&apos;" id="btn-nonbinary" class="py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-900 text-slate-400 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition hover:border-slate-600">
+                                <i class="fas fa-transgender text-purple-400"></i> Non-Binary
                             </button>
                         </div>
                     </div>
@@ -585,25 +572,23 @@ export function selectGender(g) {
     if (draftAppearance) {
         if (g === 'female') {
             draftAppearance.facialHairStyle = 'none';
-            if (draftAppearance.hairStyle === 'bald') {
-                draftAppearance.hairStyle = 'shortCrop';
-            }
+            if (draftAppearance.hairStyle === 'bald') draftAppearance.hairStyle = 'shortCrop';
         } else if (g === 'male') {
             draftAppearance.lipstickColor = 'none';
             draftAppearance.blushColor = 'none';
         }
     }
-    const btnMale = get('btn-male');
-    const btnFemale = get('btn-female');
-    if (btnMale && btnFemale) {
-        if (g === 'male') {
-            btnMale.className = "py-2.5 px-3 rounded-xl border border-blue-500 bg-blue-900/30 text-blue-200 font-semibold text-sm flex items-center justify-center gap-2 transition";
-            btnFemale.className = "py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900 text-slate-400 font-semibold text-sm flex items-center justify-center gap-2 transition hover:border-slate-600";
-        } else {
-            btnMale.className = "py-2.5 px-3 rounded-xl border border-slate-700 bg-slate-900 text-slate-400 font-semibold text-sm flex items-center justify-center gap-2 transition hover:border-slate-600";
-            btnFemale.className = "py-2.5 px-3 rounded-xl border border-pink-500 bg-pink-900/30 text-pink-200 font-semibold text-sm flex items-center justify-center gap-2 transition";
-        }
-    }
+    const baseBtn = 'py-2.5 px-2 rounded-xl border font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition';
+    const inactiveBtn = `${baseBtn} border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-600`;
+    const activeStyles = {
+        male: `${baseBtn} border-blue-500 bg-blue-900/30 text-blue-200`,
+        female: `${baseBtn} border-pink-500 bg-pink-900/30 text-pink-200`,
+        'non-binary': `${baseBtn} border-purple-500 bg-purple-900/30 text-purple-200`
+    };
+    const btnMap = { male: get('btn-male'), female: get('btn-female'), 'non-binary': get('btn-nonbinary') };
+    Object.entries(btnMap).forEach(([key, el]) => {
+        if (el) el.className = key === g ? activeStyles[key] : inactiveBtn;
+    });
     updateOriginSummary();
     updateAvatarPreview();
     renderAppearancePanels();

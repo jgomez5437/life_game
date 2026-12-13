@@ -80,6 +80,7 @@ export const pickTraitOption = lazy('charCreation', 'pickTraitOption');
 export const randomizePlayerName = lazy('charCreation', 'randomizePlayerName');
 export const cyclePreviewAge = lazy('charCreation', 'cyclePreviewAge');
 export const updateLocationEconBadge = lazy('charCreation', 'updateLocationEconBadge');
+export const randomizeAllCharacter = lazy('charCreation', 'randomizeAllCharacter');
 
 // Main Screen
 export const ageUp = lazy('mainScreen', 'ageUp');
@@ -88,6 +89,10 @@ export const renderLifeDashboard = lazy('mainScreen', 'renderLifeDashboard');
 export const addLog = lazy('mainScreen', 'addLog');
 export const renderDeathScreen = lazy('mainScreen', 'renderDeathScreen');
 export const showFullEulogy = lazy('mainScreen', 'showFullEulogy');
+export const setLifeLogFilter = lazy('mainScreen', 'setLifeLogFilter');
+export const setLifeLogSearch = lazy('mainScreen', 'setLifeLogSearch');
+export const expandEarlierLifeLogs = lazy('mainScreen', 'expandEarlierLifeLogs');
+export const dismissMobileNextSteps = lazy('mainScreen', 'dismissMobileNextSteps');
 
 // Player Overview
 export const openPlayerOverviewModal = lazy('playerOverview', 'openPlayerOverviewModal');
@@ -258,6 +263,7 @@ export const toggleSkillExpand = lazy('skills', 'toggleSkillExpand');
 export const collapseSkills = lazy('skills', 'collapseSkills');
 export const closeSkillsModal = lazy('more', 'closeSkillsModal');
 export const practiceSkill = lazy('skills', 'practiceSkill');
+export const quickTrainLastSkill = lazy('skills', 'quickTrainLastSkill');
 export const enrollSkillCourse = lazy('skills', 'enrollSkillCourse');
 export const askParentInstrumentPermission = lazy('skills', 'askParentInstrumentPermission');
 export const takeInstrumentLesson = lazy('skills', 'takeInstrumentLesson');
@@ -305,6 +311,10 @@ export const promptResetGame = lazy('settings', 'promptResetGame');
 export const promptSignOut = lazy('settings', 'promptSignOut');
 export const handleSignOut = lazy('settings', 'handleSignOut');
 export const toggleSettingSFX = lazy('settings', 'toggleSettingSFX');
+export const setSfxVolume = lazy('settings', 'setSfxVolume');
+export const exportSaveJson = lazy('settings', 'exportSaveJson');
+export const triggerImportSaveJson = lazy('settings', 'triggerImportSaveJson');
+export const handleImportSaveFile = lazy('settings', 'handleImportSaveFile');
 export const toggleSettingCompact = lazy('settings', 'toggleSettingCompact');
 export const toggleSettingBottomNav = lazy('settings', 'toggleSettingBottomNav');
 export const toggleSettingTheme = lazy('settings', 'toggleSettingTheme');

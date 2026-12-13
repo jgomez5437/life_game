@@ -246,26 +246,28 @@ describe('Settings Screen & Sign Out Functionality', () => {
         expect(loginIcon.className).toContain('fa-moon');
     });
 
-    test('Submit Feedback button is hidden for guest users and visible for signed-in users', () => {
+    test('Submit Feedback, Master SFX Volume, Quick Guide, and Backup controls appear for both guest and signed-in users', () => {
         state.userAuthId = null;
         openSettingsModal();
         const guestContent = document.getElementById('modal-content').innerHTML;
-        expect(guestContent).not.toContain('data-action="openFeedbackModal"');
-        expect(guestContent).not.toContain('Submit Feedback');
+        expect(guestContent).toContain('data-action="openFeedbackModal"');
+        expect(guestContent).toContain('data-action="exportSaveJson"');
+        expect(guestContent).toContain('id="settings-sfx-volume"');
+        expect(guestContent).toContain('data-action="openQuickGuide"');
 
         state.userAuthId = 'auth0|signed_in_user';
         state.userEmail = 'signedin@example.com';
         openSettingsModal();
         const authContent = document.getElementById('modal-content').innerHTML;
         expect(authContent).toContain('data-action="openFeedbackModal"');
-        expect(authContent).toContain('Submit Feedback');
     });
 
-    test('openFeedbackModal requires authentication and renders free-form form when signed in', () => {
+    test('openFeedbackModal renders guest email field when guest and signed-in email banner when signed in', () => {
         state.userAuthId = null;
         openFeedbackModal();
-        expect(document.getElementById('modal-title').textContent).toBe('Sign In Required');
-        expect(document.getElementById('feedback-message-input')).toBeNull();
+        expect(document.getElementById('modal-title').textContent).toBe('Submit Feedback');
+        expect(document.getElementById('feedback-message-input')).not.toBeNull();
+        expect(document.getElementById('feedback-guest-email')).not.toBeNull();
 
         state.userAuthId = 'auth0|signed_in_user';
         state.userEmail = 'signedin@example.com';

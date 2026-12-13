@@ -3,6 +3,7 @@ import { UI } from '../ui/ui.js';
 import { Utils } from '../ui/utils.js';
 import { renderAvatar } from '../ui/avatarRenderer.js';
 import { getUnlockedAchievements, hydrateAccountAchievements } from './achievementManager.js';
+import { runExportActiveSlotJson, runImportSlotJson } from './saveJsonIo.js';
 import {
     deepClone,
     sanitizeGameState,
@@ -773,4 +774,12 @@ export function renderSaveSlotManagerModal() {
         cancelText: null,
         showCloseBtn: true
     });
+}
+
+export function exportActiveSlotJson() {
+    return runExportActiveSlotJson(state.gameState);
+}
+
+export function importSlotJson(rawJsonString) {
+    return runImportSlotJson(rawJsonString, state, { saveToSlot, hydrateAccountAchievements, UI });
 }

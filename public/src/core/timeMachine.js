@@ -4,6 +4,7 @@ import { Utils } from '../ui/utils.js';
 import { GameLogic } from './gameLogic.js';
 import { deepClone, sanitizeGameState, migrateState, saveToSlot } from './saveSlotManager.js';
 import { getUnlockedAchievements } from './achievementManager.js';
+import { SoundManager } from './soundManager.js';
 
 const buyPack = async (...args) => (await import('../features/store/storeScreen.js')).buyPack(...args);
 
@@ -152,6 +153,7 @@ export function rewindToAge(targetAge) {
         }).catch(() => {});
     }
 
+    SoundManager.play('timeWarp');
     UI.showModal("Time Rewound!", `Successfully traveled back in time to Age ${targetAge}!`);
 }
 
@@ -399,6 +401,7 @@ export function reincarnateFromAncestor(ancestorIdOrIndex = 0) {
     state.gameState = migrated;
     captureAnnualSnapshot(state.gameState);
     saveToSlot(currentSlotId, newUser.username);
+    SoundManager.play('timeWarp');
 
     if (typeof UI !== 'undefined') {
         if (typeof UI.closeAllModals === 'function') UI.closeAllModals();

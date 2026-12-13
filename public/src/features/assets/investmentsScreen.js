@@ -4,6 +4,7 @@ import { saveGame } from '../../core/main.js';
 import { Utils } from '../../ui/utils.js';
 import { UI } from '../../ui/ui.js';
 import { checkPeriodicAchievements } from '../../core/achievementManager.js';
+import { SoundManager } from '../../core/soundManager.js';
 
 const get = id => document.getElementById(id);
 let activeTab = 'stocks'; // 'stocks' | 'portfolio' | 'savings' | 'blogs'
@@ -494,6 +495,7 @@ function finishInvestmentTransaction(result, { successTitle, failTitle, successC
     const user = state.gameState.user;
     UI.closeAllModals();
     if (result.success) {
+        SoundManager.play('trade');
         checkPeriodicAchievements(user);
         UI.updateHeader(user);
         saveGame();
