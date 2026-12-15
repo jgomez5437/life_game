@@ -557,6 +557,7 @@ export const UI = {
      * (used for login, character creation, death screen, funerals, and prison).
      */
     hideBottomNav: () => {
+        hideToast({ immediate: true });
         _hideBottomNavBar();
         UI.setDesktopPanelsActive(false);
     },

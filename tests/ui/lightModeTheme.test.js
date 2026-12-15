@@ -147,6 +147,8 @@ describe('Light Mode Theme & UI Contrast Verification', () => {
             expect(cssContent).toContain('#ui-toast-host');
             expect(cssContent).toContain('#bottom-nav:not(.hidden) ~ #ui-toast-host');
             expect(cssContent).toContain('body.desktop-panels-active #ui-toast-host');
+            expect(cssContent).toContain('left: calc(50% - 20px)');
+            expect(cssContent).toContain('calc(100vw - 680px - 2rem)');
             expect(cssContent).toContain('body.light-mode .ui-toast-good');
             expect(cssContent).toContain('body.light-mode .ui-toast-bad');
             expect(cssContent).toContain('body.light-mode .ui-toast-neutral');

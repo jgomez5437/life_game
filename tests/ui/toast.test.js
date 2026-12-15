@@ -195,7 +195,7 @@ describe('Floating Bottom Toast (UI.showToast / UI.hideToast)', () => {
         document.removeEventListener('click', routerHandler);
     });
 
-    test('UI.resetHeader and UI.showModal dismiss any active toast cleanly', () => {
+    test('UI.resetHeader, UI.showModal, and UI.hideBottomNav dismiss any active toast cleanly', () => {
         UI.showToast({ text: 'Will be cleared by modal', tone: 'good' });
         expect(isToastVisible()).toBe(true);
 
@@ -208,5 +208,43 @@ describe('Floating Bottom Toast (UI.showToast / UI.hideToast)', () => {
 
         UI.resetHeader();
         expect(isToastVisible()).toBe(false);
+
+        UI.showToast({ text: 'Will be cleared by hideBottomNav', tone: 'good' });
+        expect(isToastVisible()).toBe(true);
+        UI.hideBottomNav();
+        expect(isToastVisible()).toBe(false);
+    });
+
+    test('touch tap dismisses immediately on non-clickable areas without blocking scroll or triggering ghost clicks on toast', () => {
+        const makeTouchEvent = (type, touches) => {
+            const ev = new Event(type, { bubbles: true, cancelable: true });
+            Object.defineProperty(ev, 'touches', { value: touches });
+            return ev;
+        };
+
+        // 1. Touch scroll (>= 10px movement) must NOT dismiss the toast
+        UI.showToast({ text: 'Keep open during scroll', tone: 'good' });
+        document.body.dispatchEvent(makeTouchEvent('touchstart', [{ clientX: 100, clientY: 400 }]));
+        document.body.dispatchEvent(makeTouchEvent('touchmove', [{ clientX: 100, clientY: 360 }]));
+        document.body.dispatchEvent(makeTouchEvent('touchend', []));
+        expect(isToastVisible()).toBe(true);
+
+        // 2. Single tap on empty body (< 10px movement) dismisses immediately without preventDefault
+        const tapEnd = makeTouchEvent('touchend', []);
+        document.body.dispatchEvent(makeTouchEvent('touchstart', [{ clientX: 120, clientY: 200 }]));
+        document.body.dispatchEvent(tapEnd);
+        expect(isToastVisible()).toBe(false);
+        expect(tapEnd.defaultPrevented).toBe(false);
+
+        // 3. Single tap directly on the toast dismisses AND prevents ghost click underneath
+        UI.showToast({ text: 'Tap toast directly', tone: 'neutral' });
+        const toast = document.querySelector('#ui-toast-host .ui-toast');
+        expect(toast).not.toBeNull();
+        const toastTapEnd = makeTouchEvent('touchend', []);
+        toast.dispatchEvent(makeTouchEvent('touchstart', [{ clientX: 150, clientY: 500 }]));
+        toast.dispatchEvent(toastTapEnd);
+        expect(isToastVisible()).toBe(false);
+        expect(toastTapEnd.defaultPrevented).toBe(true);
     });
 });
+

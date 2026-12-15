@@ -695,6 +695,8 @@ document.addEventListener('keydown', (e) => {
         if (typeof UI !== 'undefined' && UI.isModalOpen?.() && isNonBlockingModalOpen()) {
             e.preventDefault();
             UI.hideModal();
+        } else if (typeof UI !== 'undefined' && typeof UI.hideToast === 'function') {
+            UI.hideToast({ immediate: true });
         }
         return;
     }
@@ -720,6 +722,9 @@ document.addEventListener('keydown', (e) => {
         const actionName = TAB_SHORTCUTS[e.key];
         if (typeof routeHandlers[actionName] === 'function') {
             e.preventDefault();
+            if (typeof UI !== 'undefined' && typeof UI.hideToast === 'function') {
+                UI.hideToast({ immediate: true });
+            }
             routeHandlers[actionName]();
         }
     }

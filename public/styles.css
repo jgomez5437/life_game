@@ -2305,6 +2305,15 @@ body.obsidian-emerald-mode.desktop-panels-active .desktop-panel .desktop-rec-btn
 @media (min-width: 1024px) {
     body.desktop-panels-active #ui-toast-host {
         bottom: 1.5rem;
+        left: calc(50% - 20px);
+        width: min(calc(100vw - 680px - 2rem), 30rem);
+    }
+}
+
+@media (min-width: 1536px) {
+    body.desktop-panels-active #ui-toast-host {
+        left: calc(50% - 20px);
+        width: min(calc(100vw - 760px - 2rem), 32rem);
     }
 }
 

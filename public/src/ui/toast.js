@@ -1,5 +1,6 @@
 const DEFAULT_DURATION_MS = 3000;
 const FADE_OUT_MS = 180;
+const TOUCH_MOVE_THRESHOLD_PX = 10;
 
 const TONE_ICONS = {
     good: 'fa-circle-check',
@@ -13,6 +14,7 @@ let _fadeTimer = null;
 let _removeTimer = null;
 let _leaveRemoveTimer = null;
 let _dismissListenerActive = false;
+let _touchState = null;
 
 function _clearTimers() {
     if (_fadeTimer !== null) {
@@ -30,8 +32,13 @@ function _clearTimers() {
 }
 
 function _detachGlobalClickDismiss() {
+    _touchState = null;
     if (_dismissListenerActive && typeof document !== 'undefined') {
         document.removeEventListener('click', _handleGlobalDismissClick, true);
+        document.removeEventListener('touchstart', _handleGlobalTouchStart, true);
+        document.removeEventListener('touchmove', _handleGlobalTouchMove, true);
+        document.removeEventListener('touchend', _handleGlobalTouchEnd, true);
+        document.removeEventListener('touchcancel', _handleGlobalTouchCancel, true);
         _dismissListenerActive = false;
     }
 }
@@ -42,6 +49,47 @@ function _handleGlobalDismissClick(e) {
         if (typeof e.preventDefault === 'function') e.preventDefault();
     }
     hideToast({ immediate: true });
+}
+
+function _handleGlobalTouchStart(e) {
+    if (!e || !e.touches || e.touches.length !== 1) {
+        _touchState = null;
+        return;
+    }
+    const t = e.touches[0];
+    _touchState = {
+        x: t.clientX,
+        y: t.clientY,
+        moved: false,
+        insideToast: Boolean(_activeToastEl && e.target && _activeToastEl.contains(e.target))
+    };
+}
+
+function _handleGlobalTouchMove(e) {
+    if (!_touchState || !e || !e.touches || e.touches.length !== 1) {
+        _touchState = null;
+        return;
+    }
+    const dx = e.touches[0].clientX - _touchState.x;
+    const dy = e.touches[0].clientY - _touchState.y;
+    if ((dx * dx + dy * dy) >= (TOUCH_MOVE_THRESHOLD_PX * TOUCH_MOVE_THRESHOLD_PX)) {
+        _touchState.moved = true;
+    }
+}
+
+function _handleGlobalTouchEnd(e) {
+    const tap = _touchState;
+    _touchState = null;
+    if (!tap || tap.moved) return;
+    if (tap.insideToast && e) {
+        if (typeof e.preventDefault === 'function') e.preventDefault();
+        if (typeof e.stopPropagation === 'function') e.stopPropagation();
+    }
+    hideToast({ immediate: true });
+}
+
+function _handleGlobalTouchCancel() {
+    _touchState = null;
 }
 
 function _getOrCreateToastHost() {
@@ -148,6 +196,10 @@ export function showToast(optionsOrText) {
     _activeToastEl = toastEl;
 
     document.addEventListener('click', _handleGlobalDismissClick, true);
+    document.addEventListener('touchstart', _handleGlobalTouchStart, { capture: true, passive: true });
+    document.addEventListener('touchmove', _handleGlobalTouchMove, { capture: true, passive: true });
+    document.addEventListener('touchend', _handleGlobalTouchEnd, { capture: true, passive: false });
+    document.addEventListener('touchcancel', _handleGlobalTouchCancel, { capture: true, passive: true });
     _dismissListenerActive = true;
 
     if (Number.isFinite(durationMs) && durationMs > 0) {
