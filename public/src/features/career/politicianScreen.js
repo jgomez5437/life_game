@@ -4,6 +4,7 @@ import { AchievementManager } from '../../core/achievementManager.js';
 import { SoundManager } from '../../core/soundManager.js';
 import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
+import { renderAvatar } from '../../ui/avatarRenderer.js';
 import { saveGame } from '../../core/main.js';
 import { addLog } from '../player/mainScreen.js';
 import { renderActivities } from './occupationScreen.js';
@@ -12,6 +13,10 @@ import {
     showPoliticianEntryModal,
     showCampaignHqModal
 } from './politicianCampaignModal.js';
+import {
+    buildAgendaSummaryCardHtml,
+    showPoliticalAgendaModal
+} from './politicianAgendaModal.js';
 
 let _selectedParty = 'Independent';
 let _pendingPoliticalBanner = null;
@@ -28,10 +33,11 @@ function getGameContainer() {
 
 function syncAfterPoliticalChange() {
     const user = state.gameState?.user;
-    if (!user) return;
+    if (!user) return null;
     AchievementManager.checkPeriodicAchievements(user);
     UI.updateHeader(user);
     if (typeof saveGame === 'function') saveGame();
+    return state.gameState?.user || user;
 }
 
 export function openPoliticianHub() {
@@ -69,8 +75,8 @@ export function startPoliticalRun(officeKey) {
 
     SoundManager.play('gavel');
     addLog(res.message, 'good');
-    syncAfterPoliticalChange();
-    showCampaignHqModal(user, res.message);
+    const liveUser = syncAfterPoliticalChange() || user;
+    showCampaignHqModal(liveUser, res.message);
 }
 
 export function openCampaignModalAction() {
@@ -88,7 +94,8 @@ export function politicalFundraise(mode) {
     if (res.ok) {
         SoundManager.play('coin');
         addLog(res.message, mode === 'pac' ? 'neutral' : 'good');
-        syncAfterPoliticalChange();
+        const liveUser = syncAfterPoliticalChange() || user;
+        return showCampaignHqModal(liveUser, res.message);
     }
     showCampaignHqModal(user, res.message);
 }
@@ -101,7 +108,36 @@ export function politicalCampaignAction(activityType) {
     if (res.ok) {
         SoundManager.play('click');
         addLog(res.message, 'good');
-        syncAfterPoliticalChange();
+        const liveUser = syncAfterPoliticalChange() || user;
+        return showCampaignHqModal(liveUser, res.message);
+    }
+    showCampaignHqModal(user, res.message);
+}
+
+export function politicalOppoResearch() {
+    if (!requirePoliticianPack()) return;
+    const user = state.gameState?.user;
+    if (!user) return;
+    const res = GameLogic.runOppositionResearch(user);
+    if (res.ok) {
+        SoundManager.play('study');
+        addLog(res.message, 'neutral');
+        const liveUser = syncAfterPoliticalChange() || user;
+        return showCampaignHqModal(liveUser, res.message);
+    }
+    showCampaignHqModal(user, res.message);
+}
+
+export function politicalAttackAd() {
+    if (!requirePoliticianPack()) return;
+    const user = state.gameState?.user;
+    if (!user) return;
+    const res = GameLogic.runAttackAd(user);
+    if (res.ok) {
+        SoundManager.play('click');
+        addLog(res.message, res.backfired ? 'bad' : 'neutral');
+        const liveUser = syncAfterPoliticalChange() || user;
+        return showCampaignHqModal(liveUser, res.message);
     }
     showCampaignHqModal(user, res.message);
 }
@@ -114,7 +150,8 @@ export function politicalDebateAnswer(choiceIndex) {
     if (res.ok) {
         SoundManager.play(res.supportDelta >= 0 ? 'milestone' : 'click');
         addLog(res.message, res.supportDelta >= 0 ? 'good' : 'bad');
-        syncAfterPoliticalChange();
+        const liveUser = syncAfterPoliticalChange() || user;
+        return showCampaignHqModal(liveUser, res.message);
     }
     showCampaignHqModal(user, res.message);
 }
@@ -137,6 +174,25 @@ export function politicalResolveElection() {
         return;
     }
 
+    const tallyHtml = res.rival ? `
+        <div class="grid grid-cols-2 gap-2 text-left pt-1">
+            <div class="bg-slate-800/80 border border-slate-700 rounded-xl p-2 flex items-center gap-2 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-slate-700 overflow-hidden shrink-0">${renderAvatar(user)}</div>
+                <div class="min-w-0">
+                    <div class="text-[11px] font-bold text-white truncate">${Utils.escapeHtml(user.username || user.name || 'You')}</div>
+                    <div class="text-xs font-black text-rose-400">${res.voteShare}%</div>
+                </div>
+            </div>
+            <div class="bg-slate-800/80 border border-emerald-500/40 rounded-xl p-2 flex items-center gap-2 min-w-0">
+                <div class="w-9 h-9 rounded-full bg-slate-700 overflow-hidden shrink-0">${renderAvatar(res.rival)}</div>
+                <div class="min-w-0">
+                    <div class="text-[11px] font-bold text-white truncate">${Utils.escapeHtml(res.rivalName || res.rival.name)}</div>
+                    <div class="text-xs font-black text-emerald-400">${res.rivalVoteShare}%</div>
+                </div>
+            </div>
+        </div>
+    ` : '';
+
     UI.showCustomModal({
         title: 'Election Results',
         content: `
@@ -146,6 +202,7 @@ export function politicalResolveElection() {
                 </div>
                 <h4 class="text-base font-extrabold text-white">${Utils.escapeHtml(res.officeTitle)} Race</h4>
                 <div class="text-2xl font-black text-rose-400">${res.voteShare}% Vote Share</div>
+                ${tallyHtml}
                 <p class="text-xs text-slate-300 leading-relaxed">${Utils.escapeHtml(res.message)}</p>
             </div>
         `,
@@ -205,32 +262,49 @@ export function politicalDiplomaticSummit(summitId) {
     renderPoliticianManager();
 }
 
-export function politicalAcceptBribe() {
+export function openPoliticalAgendaModal() {
     if (!requirePoliticianPack()) return;
     const user = state.gameState?.user;
     if (!user) return;
-    const res = GameLogic.acceptBackroomBribe(user);
-    if (!res.ok) {
-        _pendingPoliticalBanner = { tone: 'bad', text: res.message };
-        return renderPoliticianManager();
+    showPoliticalAgendaModal(user);
+}
+
+export function politicalSetCategoryHours(categoryKey, hours) {
+    if (!requirePoliticianPack()) return;
+    const user = state.gameState?.user;
+    if (!user) return;
+    const res = GameLogic.setPoliticalCategoryHours(user, categoryKey, Number(hours));
+    if (res.ok) {
+        const liveUser = syncAfterPoliticalChange() || user;
+        showPoliticalAgendaModal(liveUser);
+        if (document.getElementById('politician-manager-view')) {
+            renderPoliticianManager();
+        }
     }
+}
 
-    SoundManager.play(res.impeached ? 'gavel' : 'crime');
-    addLog(res.message, res.impeached ? 'bad' : 'neutral');
-    syncAfterPoliticalChange();
+export function politicalAdjustCategoryHours(categoryKey, delta) {
+    if (!requirePoliticianPack()) return;
+    const user = state.gameState?.user;
+    if (!user) return;
+    const pol = GameLogic.ensurePoliticalCareer(user);
+    const current = Number(pol?.weeklyAgenda?.[categoryKey]) || 0;
+    politicalSetCategoryHours(categoryKey, current + Number(delta));
+}
 
-    if (res.impeached) {
-        UI.showCustomModal({
-            title: 'Impeached From Office',
-            content: `<div class="space-y-2 text-center py-2"><i class="fas fa-gavel text-3xl text-rose-400"></i><p class="text-xs text-slate-200 leading-relaxed">${Utils.escapeHtml(res.message)}</p></div>`,
-            showCloseBtn: true
-        });
-        renderActivities();
-        return;
+export function politicalApplyAgendaPreset(preset) {
+    if (!requirePoliticianPack()) return;
+    const user = state.gameState?.user;
+    if (!user) return;
+    const res = GameLogic.applyPoliticalAgendaPreset(user, preset);
+    if (res.ok) {
+        SoundManager.play('click');
+        const liveUser = syncAfterPoliticalChange() || user;
+        showPoliticalAgendaModal(liveUser);
+        if (document.getElementById('politician-manager-view')) {
+            renderPoliticianManager();
+        }
     }
-
-    _pendingPoliticalBanner = { tone: 'warn', text: res.message };
-    renderPoliticianManager();
 }
 
 export function politicalResignOffice() {
@@ -270,18 +344,37 @@ export function politicalSpeakingTour() {
     const user = state.gameState?.user;
     if (!user) return;
     const res = GameLogic.giveRetiredSpeakingTour(user);
+    let liveUser = user;
     if (res.ok) {
         SoundManager.play('coin');
         addLog(res.message, 'good');
-        syncAfterPoliticalChange();
+        liveUser = syncAfterPoliticalChange() || user;
     }
     if (document.getElementById('politician-entry-modal')) {
-        showPoliticianEntryModal(user, _selectedParty, res.message);
-    } else if (user.careerTrack === 'politician') {
+        showPoliticianEntryModal(liveUser, _selectedParty, res.message);
+    } else if (liveUser.careerTrack === 'politician') {
         _pendingPoliticalBanner = { tone: res.ok ? 'good' : 'bad', text: res.message };
         renderPoliticianManager();
     } else {
         UI.showModal('Global Speaking Tour', `<p class="text-xs text-slate-200">${Utils.escapeHtml(res.message)}</p>`);
+    }
+}
+
+export function politicalPostOfficeGig(gigId) {
+    if (!requirePoliticianPack()) return;
+    const user = state.gameState?.user;
+    if (!user) return;
+    const res = GameLogic.performPostOfficeGig(user, gigId);
+    let liveUser = user;
+    if (res.ok) {
+        SoundManager.play('coin');
+        addLog(res.message, 'good');
+        liveUser = syncAfterPoliticalChange() || user;
+    }
+    if (document.getElementById('politician-entry-modal')) {
+        showPoliticianEntryModal(liveUser, _selectedParty, res.message);
+    } else {
+        UI.showModal('Post-Office Career', `<p class="text-xs text-slate-200">${Utils.escapeHtml(res.message)}</p>`);
     }
 }
 
@@ -296,8 +389,11 @@ export function renderPoliticianManager() {
         return openPoliticianHub();
     }
 
+    const meta = GameLogic.getOfficeJurisdictionMeta(pol.officeKey, user);
     const actionsLeft = Math.max(0, 3 - (pol.actionsThisYear || 0));
-    const bills = (GameLogic.POLITICAL_BILLS || []).filter(b => b.minTier <= pol.tier);
+    const bills = (GameLogic.POLITICAL_BILLS || []).filter(
+        b => b.minTier <= pol.tier && (!b.maxTier || pol.tier <= b.maxTier)
+    );
     const summits = (GameLogic.DIPLOMATIC_SUMMITS || []).filter(s => s.minTier <= pol.tier);
     const banner = _pendingPoliticalBanner;
     _pendingPoliticalBanner = null;
@@ -320,7 +416,7 @@ export function renderPoliticianManager() {
                 <div class="min-w-0">
                     <div class="flex items-center gap-1.5 flex-wrap">
                         <h4 class="text-xs font-bold text-white">${Utils.escapeHtml(b.title)}</h4>
-                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Tier ${b.minTier}+</span>
+                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 border border-slate-700">Tier ${b.minTier}${b.maxTier ? `–${b.maxTier}` : '+'}</span>
                     </div>
                     <p class="text-[11px] text-slate-400 mt-0.5 leading-snug">${Utils.escapeHtml(b.description)}</p>
                 </div>
@@ -333,7 +429,7 @@ export function renderPoliticianManager() {
 
     const summitsHtml = pol.tier >= 5 ? `
         <div class="space-y-2">
-            <div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-400 px-1">Diplomatic Summits</div>
+            <div class="text-[11px] font-extrabold uppercase tracking-wider text-sky-400 px-1">${Utils.escapeHtml(meta.summitHeader)}</div>
             ${summits.map(s => `
                 <button type="button" data-action="politicalDiplomaticSummit" data-args="&apos;${s.id}&apos;" ${actionsLeft <= 0 ? 'disabled' : ''} class="w-full text-left bg-slate-900/70 hover:bg-slate-800 border border-slate-700 rounded-xl p-3 flex items-center justify-between gap-2 disabled:opacity-40 transition">
                     <div class="min-w-0">
@@ -348,7 +444,7 @@ export function renderPoliticianManager() {
 
     UI.updateBottomNav('work');
     container.innerHTML = `
-        <div class="fade-in flex flex-col h-full max-w-lg mx-auto">
+        <div id="politician-manager-view" class="fade-in flex flex-col h-full max-w-lg mx-auto">
             <div class="mb-2.5 flex items-center justify-between gap-2">
                 <button type="button" data-action="renderActivities" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
                     <i class="fas fa-arrow-left"></i> Back to Work
@@ -378,9 +474,9 @@ export function renderPoliticianManager() {
                 <div class="bg-slate-800/90 border border-slate-700 rounded-2xl p-4 space-y-3">
                     <div class="flex items-start justify-between gap-2">
                         <div>
-                            <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">Tier ${pol.tier} • ${Utils.escapeHtml(pol.party)}</div>
+                            <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">Tier ${pol.tier} • ${Utils.escapeHtml(meta.scopeTag)} • ${Utils.escapeHtml(pol.party)}</div>
                             <h2 class="text-xl font-black text-white">${Utils.escapeHtml(pol.officeTitle || user.jobTitle)}</h2>
-                            <div class="text-xs text-slate-400">${Utils.escapeHtml(user.country || 'United States')} • Term Year ${pol.termYear}/${pol.termLength} • Salary ${Utils.formatMoney(user.jobSalary)}/yr</div>
+                            <div class="text-xs text-slate-400">${Utils.escapeHtml(meta.locationLabel)} • Term Year ${pol.termYear}/${pol.termLength} • Salary ${Utils.formatMoney(user.jobSalary)}/yr</div>
                         </div>
                         <div class="text-right shrink-0">
                             <div class="text-xs font-bold text-emerald-400">${actionsLeft}/3</div>
@@ -406,6 +502,8 @@ export function renderPoliticianManager() {
                     </div>
                 </div>
 
+                ${buildAgendaSummaryCardHtml(user, pol)}
+
                 <div class="space-y-2">
                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 px-1">Public &amp; Press Events</div>
                     <div class="grid grid-cols-3 gap-2">
@@ -428,20 +526,19 @@ export function renderPoliticianManager() {
                 </div>
 
                 <div class="space-y-2">
-                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-400 px-1">Sponsor Legislation (${bills.length} Available)</div>
+                    <div class="text-[11px] font-extrabold uppercase tracking-wider text-indigo-400 px-1">${Utils.escapeHtml(meta.legislationHeader)} (${bills.length} Available)</div>
                     ${billsHtml}
                 </div>
 
                 ${summitsHtml}
 
-                <div class="grid grid-cols-2 gap-2 pt-1">
-                    <button type="button" data-action="politicalAcceptBribe" ${actionsLeft <= 0 ? 'disabled' : ''} class="p-2.5 rounded-xl bg-rose-950/40 hover:bg-rose-900/50 border border-rose-500/40 text-left disabled:opacity-40 transition">
-                        <div class="text-xs font-bold text-rose-300"><i class="fas fa-user-secret mr-1"></i>Backroom Bribe</div>
-                        <div class="text-[10px] text-rose-200/80">Big Cash • Impeachment Risk!</div>
-                    </button>
-                    <button type="button" data-action="politicalResignOffice" class="p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left transition">
-                        <div class="text-xs font-bold text-slate-200"><i class="fas fa-door-open mr-1 text-slate-400"></i>Step Down</div>
-                        <div class="text-[10px] text-slate-400">Resign or Retire</div>
+                <div class="pt-1">
+                    <button type="button" data-action="politicalResignOffice" class="w-full p-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-slate-700 text-left flex items-center justify-between transition">
+                        <div>
+                            <div class="text-xs font-bold text-slate-200"><i class="fas fa-door-open mr-1.5 text-slate-400"></i>Step Down</div>
+                            <div class="text-[10px] text-slate-400">Resign or Retire from Office</div>
+                        </div>
+                        <i class="fas fa-chevron-right text-slate-500 text-xs"></i>
                     </button>
                 </div>
             </div>

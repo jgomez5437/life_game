@@ -1,6 +1,7 @@
 import { GameLogic } from '../../core/gameLogic.js';
 import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
+import { renderAvatar } from '../../ui/avatarRenderer.js';
 
 export function buildPoliticianEntryModalHtml(user, selectedParty = 'Independent', feedbackBanner = '') {
     const pol = GameLogic.ensurePoliticalCareer(user);
@@ -30,11 +31,41 @@ export function buildPoliticianEntryModalHtml(user, selectedParty = 'Independent
         </div>
     ` : '';
 
+    const postOfficeGigs = (!pol?.officeKey && user?.careerTrack !== 'politician' && (pol?.highestTierReached || 0) >= 3)
+        ? (GameLogic.getAvailablePostOfficeGigs(user) || [])
+        : [];
+    const postOfficeHtml = postOfficeGigs.length > 0 ? `
+        <div class="bg-slate-900/75 border border-indigo-500/40 rounded-xl p-3 space-y-2 text-left">
+            <div class="flex items-center justify-between">
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400">Former Public Official Opportunities</span>
+                <span class="text-[10px] text-slate-400">Peak: Tier ${pol.highestTierReached}</span>
+            </div>
+            <div class="space-y-1.5">
+                ${postOfficeGigs.map(gig => `
+                    <div class="bg-slate-800/70 border border-slate-700/80 rounded-lg p-2.5 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <div class="text-xs font-bold text-white flex items-center gap-1.5">
+                                <i class="fas ${Utils.escapeHtml(gig.icon || 'fa-briefcase')} text-indigo-400"></i>
+                                <span class="truncate">${Utils.escapeHtml(gig.title)}</span>
+                            </div>
+                            <div class="text-[10px] text-slate-400">${Utils.escapeHtml(gig.summary)}</div>
+                            <div class="text-[10px] font-semibold text-emerald-400 mt-0.5">Est. ${Utils.formatMoney(gig.estMin)}–${Utils.formatMoney(gig.estMax)}</div>
+                        </div>
+                        <button type="button" data-action="politicalPostOfficeGig" data-args="&apos;${Utils.escapeHtml(gig.id)}&apos;" ${gig.available ? '' : 'disabled'} class="px-2.5 py-1.5 rounded-lg text-[11px] font-bold shrink-0 transition ${gig.available ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed border border-slate-700'}">
+                            ${gig.available ? 'Accept' : 'Done'}
+                        </button>
+                    </div>
+                `).join('')}
+            </div>
+        </div>
+    ` : '';
+
     const officesHtml = offices.map(office => {
         const elig = GameLogic.getPoliticalEligibility(user, office.key);
+        const meta = GameLogic.getOfficeJurisdictionMeta(office.key, user);
         const isCurrent = pol?.officeKey === office.key && !pol?.reelectionDue;
         const isReelection = pol?.officeKey === office.key && pol?.reelectionDue;
-        const badgeText = isReelection ? 'Re-Election Due' : (isCurrent ? 'Current Office' : `Tier ${office.tier} • ${office.isLocal ? 'Local' : 'National'}`);
+        const badgeText = isReelection ? 'Re-Election Due' : (isCurrent ? 'Current Office' : `Tier ${office.tier} • ${meta.scopeTag}`);
         const disabled = (!elig.eligible || !elig.canAffordFiling || isCurrent) ? 'disabled' : '';
         const btnLabel = isReelection
             ? 'Run Re-Election'
@@ -79,13 +110,14 @@ export function buildPoliticianEntryModalHtml(user, selectedParty = 'Independent
             ` : ''}
             <div class="bg-slate-900/60 border border-slate-700/70 rounded-xl p-3 space-y-2">
                 <div class="flex items-center justify-between text-xs">
-                    <span class="font-bold text-slate-200"><i class="fas fa-globe mr-1.5 text-sky-400"></i>Country: ${Utils.escapeHtml(country)}</span>
+                    <span class="font-bold text-slate-200"><i class="fas fa-globe mr-1.5 text-sky-400"></i>Location: ${Utils.escapeHtml(user?.city ? `${user.city}, ${country}` : country)}</span>
                     <span class="text-slate-400">Bank: <strong class="text-emerald-400">${Utils.formatMoney(user?.money || 0)}</strong></span>
                 </div>
                 <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Select Party Affiliation</div>
                 <div class="flex flex-wrap gap-1.5">${partyPills}</div>
             </div>
             ${retiredTourCard}
+            ${postOfficeHtml}
             <div class="space-y-2">${officesHtml}</div>
         </div>
     `;
@@ -99,18 +131,67 @@ export function buildCampaignModalHtml(user, feedbackBanner = '') {
     const fundraisesLeft = Math.max(0, (camp.maxFundraises || 3) - (camp.fundraisesUsed || 0));
     const activitiesLeft = Math.max(0, (camp.maxActivities || 4) - (camp.activitiesUsed || 0));
     const debateQ = GameLogic.getActiveDebateQuestion(user);
+    const meta = GameLogic.getOfficeJurisdictionMeta(camp.officeKey, user);
     const pollBarColor = camp.pollSupport >= 55 ? 'bg-emerald-500' : (camp.pollSupport >= 45 ? 'bg-amber-400' : 'bg-rose-500');
+
+    const rival = camp.rival || null;
+    const oppoCost = Math.max(1500, Math.round((camp.recommendedWarChest || 15000) * 0.12));
+    const attackAdCost = Math.max(2000, Math.round((camp.recommendedWarChest || 15000) * 0.18));
+    const adsLeft = rival ? Math.max(0, (rival.maxAttackAds || 2) - (rival.attackAdsUsed || 0)) : 0;
+    const undecidedPct = rival ? Math.max(0, 100 - (camp.pollSupport || 0) - (rival.pollSupport || 0)) : Math.max(0, 100 - (camp.pollSupport || 0));
+
+    const rivalHtml = rival ? `
+        <div class="bg-slate-900/75 border border-slate-700/80 rounded-xl p-3 space-y-2.5">
+            <div class="flex items-center justify-between text-[11px]">
+                <span class="font-extrabold uppercase tracking-wider text-rose-400">Head-to-Head Matchup</span>
+                <span class="text-slate-400">${undecidedPct}% Undecided</span>
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <div class="bg-slate-800/80 border border-emerald-500/30 rounded-lg p-2 flex items-center gap-2 min-w-0">
+                    <div class="w-10 h-10 rounded-full bg-slate-700 overflow-hidden shrink-0 border border-emerald-400/50">${renderAvatar(user)}</div>
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold text-white truncate">${Utils.escapeHtml(user?.username || user?.name || 'You')}</div>
+                        <div class="text-[10px] text-slate-400 truncate">${Utils.escapeHtml(camp.party)}</div>
+                        <div class="text-xs font-black text-emerald-400">${camp.pollSupport}%</div>
+                    </div>
+                </div>
+                <div class="bg-slate-800/80 border border-rose-500/30 rounded-lg p-2 flex items-center gap-2 min-w-0">
+                    <div class="w-10 h-10 rounded-full bg-slate-700 overflow-hidden shrink-0 border border-rose-400/50">${renderAvatar(rival)}</div>
+                    <div class="min-w-0">
+                        <div class="text-xs font-bold text-white truncate">${Utils.escapeHtml(rival.name)}</div>
+                        <div class="text-[10px] text-slate-400 truncate">${Utils.escapeHtml(rival.party)} · Age ${rival.age}</div>
+                        <div class="text-xs font-black text-rose-400">${rival.pollSupport}%</div>
+                    </div>
+                </div>
+            </div>
+            <div class="text-[11px] rounded-lg px-2.5 py-1.5 ${rival.weaknessDiscovered ? 'bg-amber-950/40 border border-amber-500/40 text-amber-200' : 'bg-slate-800/70 border border-slate-700 text-slate-400'}">
+                ${rival.weaknessDiscovered
+                    ? `<i class="fas fa-crosshairs text-amber-400 mr-1"></i><strong>Intel:</strong> ${Utils.escapeHtml(rival.weaknessLabel)} (Targeted ads active!)`
+                    : `<i class="fas fa-user-secret mr-1"></i>${Utils.escapeHtml(rival.tagline)} · Vulnerability unknown`}
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+                <button type="button" data-action="politicalOppoResearch" ${rival.researchUsed ? 'disabled' : ''} class="p-2 rounded-lg border text-left transition ${rival.researchUsed ? 'bg-slate-800/50 border-slate-800 text-slate-500 cursor-not-allowed' : 'bg-indigo-950/40 border-indigo-500/40 hover:bg-indigo-900/50 text-white'}">
+                    <div class="text-xs font-bold"><i class="fas fa-search text-indigo-400 mr-1"></i>Oppo Research</div>
+                    <div class="text-[10px] text-slate-300">${rival.researchUsed ? 'Intel Uncovered' : `${Utils.formatMoney(oppoCost)} · Find Weakness`}</div>
+                </button>
+                <button type="button" data-action="politicalAttackAd" ${adsLeft <= 0 ? 'disabled' : ''} class="p-2 rounded-lg border text-left transition ${adsLeft <= 0 ? 'bg-slate-800/50 border-slate-800 text-slate-500 cursor-not-allowed' : 'bg-rose-950/35 border-rose-500/40 hover:bg-rose-900/45 text-white'}">
+                    <div class="text-xs font-bold"><i class="fas fa-bullhorn text-rose-400 mr-1"></i>Attack Ad (${adsLeft})</div>
+                    <div class="text-[10px] text-slate-300">${Utils.formatMoney(attackAdCost)} · ${rival.weaknessDiscovered ? 'Targeted Hit' : 'Blind +Heat Risk'}</div>
+                </button>
+            </div>
+        </div>
+    ` : '';
 
     const debateHtml = camp.debateDone ? `
         <div class="bg-emerald-950/40 border border-emerald-500/40 rounded-xl p-3 text-xs text-emerald-200 flex items-center gap-2">
             <i class="fas fa-check-circle text-emerald-400"></i>
-            <span>Live Televised Debate complete! Net debate impact: <strong>${camp.debateScore >= 0 ? '+' : ''}${camp.debateScore}%</strong> polling.</span>
+            <span>Candidate Debate complete! Net debate impact: <strong>${camp.debateScore >= 0 ? '+' : ''}${camp.debateScore}%</strong> polling.</span>
         </div>
     ` : debateQ ? `
         <div class="bg-slate-900/90 border border-indigo-500/40 rounded-xl p-3 space-y-2">
             <div class="flex items-center justify-between">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400">Live Debate • Question ${camp.debateIndex + 1} of ${camp.debateQuestions.length}</span>
-                <span class="text-[10px] text-slate-400"><i class="fas fa-microphone mr-1"></i>Broadcast Live</span>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-indigo-400">Debate • Question ${camp.debateIndex + 1} of ${camp.debateQuestions.length}</span>
+                <span class="text-[10px] text-slate-400"><i class="fas fa-microphone mr-1"></i>${(camp.tier || 1) <= 2 ? 'Community Forum' : 'Broadcast Live'}</span>
             </div>
             <p class="text-xs font-semibold text-white leading-snug">${Utils.escapeHtml(debateQ.prompt)}</p>
             <div class="space-y-1.5">
@@ -136,7 +217,7 @@ export function buildCampaignModalHtml(user, feedbackBanner = '') {
                     <div>
                         <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-400">Active Election Campaign</div>
                         <h4 class="text-base font-extrabold text-white">${Utils.escapeHtml(camp.officeTitle)}</h4>
-                        <div class="text-[11px] text-slate-400">${Utils.escapeHtml(camp.party)} • Tier ${camp.tier}</div>
+                        <div class="text-[11px] text-slate-400">${Utils.escapeHtml(camp.party)} • Tier ${camp.tier} (${Utils.escapeHtml(meta.scopeTag)}) • ${Utils.escapeHtml(meta.locationLabel)}</div>
                     </div>
                     <div class="text-right">
                         <div class="text-lg font-black ${camp.pollSupport >= 50 ? 'text-emerald-400' : 'text-amber-300'}">${camp.pollSupport}%</div>
@@ -157,6 +238,8 @@ export function buildCampaignModalHtml(user, feedbackBanner = '') {
                     </div>
                 </div>
             </div>
+
+            ${rivalHtml}
 
             <div class="bg-slate-900/60 border border-slate-700/70 rounded-xl p-3 space-y-2">
                 <div class="flex items-center justify-between text-[11px]">

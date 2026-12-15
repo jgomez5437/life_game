@@ -81,6 +81,8 @@ export async function handleFinances(user) {
     }
 
     // 2. Job Salary + annual adjustments
+    let processedPoliticalAgeUp = false;
+    let politicalRetiredWithSalaryThisTurn = false;
     if (user.jobTitle) {
         user.yearsInCareer = (user.yearsInCareer || 0) + 1;
         
@@ -316,9 +318,13 @@ export async function handleFinances(user) {
             user.careerActionTaken = false;
             user.raiseRequestedThisYear = false;
         } else if (user.careerTrack === 'politician') {
+            processedPoliticalAgeUp = true;
             const polResult = typeof GameLogic.processPoliticalAgeUp === 'function'
                 ? GameLogic.processPoliticalAgeUp(user)
                 : { logs: [] };
+            if (polResult?.termLimited) {
+                politicalRetiredWithSalaryThisTurn = true;
+            }
             (polResult?.logs || []).forEach(entry => {
                 if (entry?.msg) addLog(entry.msg, entry.type || 'good');
             });
@@ -433,12 +439,12 @@ export async function handleFinances(user) {
         }
     }
 
-    if (user.isRetired && user.retirementPension > 0) {
+    if (user.isRetired && user.retirementPension > 0 && !politicalRetiredWithSalaryThisTurn) {
         user.money += user.retirementPension;
         addLog(`Received your pension of ${Utils.formatMoney(user.retirementPension)}.`, 'good');
     }
 
-    if (user.politicalCareer && user.careerTrack !== 'politician') {
+    if (!processedPoliticalAgeUp && user.politicalCareer && user.careerTrack !== 'politician') {
         const retiredPolRes = typeof GameLogic.processPoliticalAgeUp === 'function'
             ? GameLogic.processPoliticalAgeUp(user)
             : { logs: [] };

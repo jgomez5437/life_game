@@ -211,10 +211,11 @@ export function generateProceduralEulogy(user, lifeLog = [], cause = null) {
         }
     } else if (isPolitician) {
         const officeLabel = highestOfficeTitle || jobTitle || formerJobTitle || 'public official';
+        const polScopeLoc = highestPoliticalTier <= 3 ? city : country;
         const billsClause = politicalBillsPassed > 0 ? `, enacting ${politicalBillsPassed} consequential legislative bill${politicalBillsPassed === 1 ? '' : 's'}` : '';
         if (politicalImpeached) {
             sentence2 = pick([
-                `Rising through public campaigns to serve as ${officeLabel} in ${country}, ${name} made headlines across history${billsClause} before explosive political scandal culminated in a dramatic impeachment.`,
+                `Rising through public campaigns to serve as ${officeLabel} in ${polScopeLoc}, ${name} made headlines across civic history${billsClause} before explosive political scandal culminated in a dramatic impeachment.`,
                 `Entering the political arena as ${officeLabel}, ${pronouns.sub} commanded fierce debates and stormy legislative battles until high-profile controversy ended ${pronouns.pos} tenure via impeachment.`
             ]);
         } else if (highestPoliticalTier >= 6 || retiredHeadOfState) {
@@ -224,8 +225,8 @@ export function generateProceduralEulogy(user, lifeLog = [], cause = null) {
             ]);
         } else {
             sentence2 = pick([
-                `Dedicated to civic leadership, ${name} earned voters' trust at the ballot box to serve ${country} as ${officeLabel}${billsClause}.`,
-                `From spirited campaign rallies to live debates, ${pronouns.sub} rose to serve as ${officeLabel} in ${city}, dedicating ${pronouns.pos} public chapter to representing everyday citizens.`
+                `Dedicated to civic leadership, ${name} earned voters' trust at the ballot box to serve ${polScopeLoc} as ${officeLabel}${billsClause}.`,
+                `From spirited campaign rallies to live debates, ${pronouns.sub} rose to serve as ${officeLabel} in ${polScopeLoc}, dedicating ${pronouns.pos} public chapter to representing everyday citizens.`
             ]);
         }
     } else if (isMafia) {

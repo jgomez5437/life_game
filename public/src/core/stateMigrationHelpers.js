@@ -190,6 +190,29 @@ export function sanitizePoliticalCareer(rawPol, toNum, toStr, toBool) {
     const rawCamp = (rawPol.activeCampaign && typeof rawPol.activeCampaign === 'object' && !Array.isArray(rawPol.activeCampaign))
         ? rawPol.activeCampaign
         : null;
+    const rawRival = (rawCamp?.rival && typeof rawCamp.rival === 'object' && !Array.isArray(rawCamp.rival))
+        ? rawCamp.rival
+        : null;
+    const rival = rawRival ? {
+        id: toStr(rawRival.id, 'rival_saved'),
+        name: toStr(rawRival.name, 'Challenger'),
+        gender: toStr(rawRival.gender, 'female'),
+        age: toNum(rawRival.age, 42, 21, 95),
+        party: toStr(rawRival.party, 'Independent'),
+        tagline: toStr(rawRival.tagline, 'Civic Challenger'),
+        pollSupport: toNum(rawRival.pollSupport, 45, 0, 100),
+        weaknessKey: toStr(rawRival.weaknessKey, 'tax_dodge'),
+        weaknessLabel: toStr(rawRival.weaknessLabel, 'Offshore tax shelter leaks'),
+        weaknessAdAngle: toStr(rawRival.weaknessAdAngle, 'exposed hidden tax-shelter filings'),
+        weaknessDiscovered: toBool(rawRival.weaknessDiscovered, false),
+        researchUsed: toBool(rawRival.researchUsed, false),
+        attackAdsUsed: toNum(rawRival.attackAdsUsed, 0, 0, 5),
+        maxAttackAds: toNum(rawRival.maxAttackAds, 2, 1, 5),
+        appearance: (rawRival.appearance && typeof rawRival.appearance === 'object' && !Array.isArray(rawRival.appearance))
+            ? rawRival.appearance
+            : null
+    } : null;
+
     const activeCampaign = rawCamp ? {
         officeKey: toStr(rawCamp.officeKey, 'school_board'),
         officeTitle: toStr(rawCamp.officeTitle, 'Public Official'),
@@ -208,11 +231,23 @@ export function sanitizePoliticalCareer(rawPol, toNum, toStr, toBool) {
         fundraisesUsed: toNum(rawCamp.fundraisesUsed, 0, 0, 10),
         maxFundraises: toNum(rawCamp.maxFundraises, 3, 1, 10),
         pacDonations: toNum(rawCamp.pacDonations, 0, 0),
-        grassrootsDonations: toNum(rawCamp.grassrootsDonations, 0, 0)
+        grassrootsDonations: toNum(rawCamp.grassrootsDonations, 0, 0),
+        rival
     } : null;
 
+    const officeKey = rawPol.officeKey ? toStr(rawPol.officeKey, null) : null;
+    let weeklyAgenda = null;
+    if (officeKey && rawPol.weeklyAgenda && typeof rawPol.weeklyAgenda === 'object' && !Array.isArray(rawPol.weeklyAgenda)) {
+        weeklyAgenda = {};
+        for (const [k, v] of Object.entries(rawPol.weeklyAgenda)) {
+            if (typeof k === 'string' && /^[a-z0-9_]{1,40}$/.test(k)) {
+                weeklyAgenda[k] = toNum(v, 0, 0, 24);
+            }
+        }
+    }
+
     return {
-        officeKey: rawPol.officeKey ? toStr(rawPol.officeKey, null) : null,
+        officeKey,
         officeTitle: rawPol.officeTitle ? toStr(rawPol.officeTitle, null) : null,
         officeCountry: rawPol.officeCountry ? toStr(rawPol.officeCountry, null) : null,
         tier: toNum(rawPol.tier, 0, 0, 10),
@@ -232,6 +267,14 @@ export function sanitizePoliticalCareer(rawPol, toNum, toStr, toBool) {
             healthSubsidy: Math.max(0, Math.min(0.75, Number(rawPols.healthSubsidy) || 0)),
             businessBoom: Math.max(-0.10, Math.min(0.25, Number(rawPols.businessBoom) || 0))
         },
+        weeklyAgenda,
+        bribesAccepted: toNum(rawPol.bribesAccepted, 0, 0, 1000),
+        bribesRefused: toNum(rawPol.bribesRefused, 0, 0, 1000),
+        overworkYearsInTerm: toNum(rawPol.overworkYearsInTerm, 0, 0, 20),
+        overworkTermCompleted: toBool(rawPol.overworkTermCompleted, false),
+        teflonWins: toNum(rawPol.teflonWins, 0, 0, 50),
+        postOfficeGigsThisYear: toNum(rawPol.postOfficeGigsThisYear, 0, 0, 10),
+        memoirPublishedTier: toNum(rawPol.memoirPublishedTier, 0, 0, 6),
         retiredHeadOfState: toBool(rawPol.retiredHeadOfState, false),
         headOfStatePensionGranted: toBool(rawPol.headOfStatePensionGranted, false),
         speakingToursThisYear: toNum(rawPol.speakingToursThisYear, 0, 0, 10),

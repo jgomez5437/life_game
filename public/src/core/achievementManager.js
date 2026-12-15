@@ -499,6 +499,21 @@ export function getSingleAchievementProgress(achievementId, user = state.gameSta
             const current = (hasLocal ? 1 : 0) + (hasNational ? 1 : 0);
             return { current, target: 2, percent: clampPct(current, 2), label: `${current} / 2 Steps (Local & National Office)` };
         }
+        case 'clean_hands': {
+            const pol = user.politicalCareer;
+            const accepted = Number(pol?.bribesAccepted) || 0;
+            const refused = Math.min(5, Number(pol?.bribesRefused) || 0);
+            if (accepted > 0) {
+                return { current: 0, target: 5, percent: 0, label: 'Bribe Accepted — Disqualified' };
+            }
+            return { current: refused, target: 5, percent: clampPct(refused, 5), label: `${refused} / 5 Bribes Refused` };
+        }
+        case 'workaholic_statesperson': {
+            const pol = user.politicalCareer;
+            const termLen = Math.max(1, Number(pol?.termLength) || 2);
+            const years = pol?.overworkTermCompleted ? termLen : Math.min(termLen, Number(pol?.overworkYearsInTerm) || 0);
+            return { current: years, target: termLen, percent: clampPct(years, termLen), label: `${years} / ${termLen} 65h+ Years in Term` };
+        }
         default:
             return null;
     }
@@ -603,7 +618,7 @@ export function checkPeriodicAchievements(user) {
         unlockAchievement('yard_kingpin', user);
     }
 
-    // 18-21. Politician & Head of State achievements
+    // 18-24. Politician & Head of State achievements
     const pol = user.politicalCareer;
     if (pol && typeof pol === 'object') {
         if (pol.highestTierReached >= 6 || pol.officeKey === 'head_of_state' || pol.retiredHeadOfState) {
@@ -620,6 +635,15 @@ export function checkPeriodicAchievements(user) {
         }
         if (pol.impeached) {
             unlockAchievement('impeached', user);
+        }
+        if ((pol.bribesRefused || 0) >= 5 && (pol.bribesAccepted || 0) === 0) {
+            unlockAchievement('clean_hands', user);
+        }
+        if (pol.overworkTermCompleted) {
+            unlockAchievement('workaholic_statesperson', user);
+        }
+        if ((pol.teflonWins || 0) >= 1) {
+            unlockAchievement('teflon_politician', user);
         }
     }
 }

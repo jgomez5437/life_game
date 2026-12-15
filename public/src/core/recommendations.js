@@ -382,6 +382,9 @@ export function buildRecommendations(user) {
     // ── Politician & Head of State ───────────────────────────────────────────
     if (user.careerTrack === 'politician') {
         const pol = user.politicalCareer || {};
+        const agendaTotal = pol.weeklyAgenda && typeof pol.weeklyAgenda === 'object'
+            ? Object.values(pol.weeklyAgenda).reduce((sum, v) => sum + Math.max(0, Number(v) || 0), 0)
+            : 40;
         if (pol.reelectionDue) {
             push({
                 id: 'politician-reelection', kind: 'alert', tone: 'warn', icon: 'fa-landmark',
@@ -396,11 +399,18 @@ export function buildRecommendations(user) {
                 subtitle: 'Cool scandal heat with Ethics bills or press conferences!',
                 action: 'renderCareerManager', args: [], actionLabel: 'Respond'
             });
+        } else if (agendaTotal > 48 && (user.health ?? 100) < 65) {
+            push({
+                id: 'politician-burnout', kind: 'alert', tone: 'warn', icon: 'fa-heartbeat',
+                title: `Overwork Health Strain (${agendaTotal} hrs/wk)`,
+                subtitle: 'Heavy policy hours are draining your health. Dial back your Weekly Agenda!',
+                action: 'openPoliticalAgendaModal', args: [], actionLabel: 'Schedule'
+            });
         } else {
             push({
                 id: 'politician-office', kind: 'progress', tone: 'good', icon: 'fa-landmark',
                 title: `${pol.officeTitle || user.jobTitle || 'Public Office'} · Year ${pol.termYear || 1}/${pol.termLength || 2}`,
-                subtitle: `Approval: ${pol.approvalRating ?? 55}% · Governance Actions: ${pol.actionsThisYear || 0}/3`,
+                subtitle: `Approval: ${pol.approvalRating ?? 55}% · Agenda: ${agendaTotal}h/wk · Actions: ${pol.actionsThisYear || 0}/3`,
                 progress: Math.min(100, Math.round(((pol.termYear || 1) / Math.max(1, pol.termLength || 2)) * 100)),
                 action: 'renderCareerManager', args: [], actionLabel: 'Office'
             });
@@ -408,13 +418,20 @@ export function buildRecommendations(user) {
         return recs;
     }
 
-    // ── Former Head of State Speaking Tour ───────────────────────────────────
+    // ── Former Head of State Speaking Tour & Tier 3+ Alumni Opportunities ──────
     if (user.politicalCareer?.retiredHeadOfState && (user.politicalCareer.speakingToursThisYear || 0) < 1) {
         push({
             id: 'politician-speaking-tour', kind: 'cta', tone: 'good', icon: 'fa-microphone',
             title: 'Book Former Head of State Speaking Tour',
             subtitle: 'Earn $150,000–$400,000 in annual keynote honorariums.',
             action: 'openPoliticianHub', args: [], actionLabel: 'Tour'
+        });
+    } else if (user.politicalCareer && !user.politicalCareer.officeKey && (user.politicalCareer.highestTierReached || 0) >= 3 && (user.politicalCareer.postOfficeGigsThisYear || 0) < 1) {
+        push({
+            id: 'politician-post-office', kind: 'cta', tone: 'good', icon: 'fa-book',
+            title: 'Former Official Post-Office Perks',
+            subtitle: 'Explore memoirs, media analyst commentary, or advisory board seats.',
+            action: 'openPoliticianHub', args: [], actionLabel: 'Explore'
         });
     }
 

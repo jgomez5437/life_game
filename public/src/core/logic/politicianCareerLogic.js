@@ -15,8 +15,19 @@ import {
     DEBATE_QUESTIONS,
     DIPLOMATIC_SUMMITS,
     getPoliticalOfficeByKey,
-    getLocalizedOfficeTitle
+    getLocalizedOfficeTitle,
+    getOfficeJurisdictionMeta
 } from './politicianCareerData.js';
+import {
+    createDefaultWeeklyAgenda,
+    ensureWeeklyAgenda,
+    applyWeeklyAgendaOnAgeUp
+} from './politicianAgendaLogic.js';
+import {
+    generateElectionRival,
+    applyRivalCampaignSwing,
+    giveRetiredSpeakingTour
+} from './politicianRivalAndPostOfficeLogic.js';
 
 const LOCAL_OFFICE_KEYS = ['school_board', 'city_council', 'mayor'];
 const NATIONAL_OFFICE_KEYS = ['legislator', 'regional_exec', 'head_of_state'];
@@ -28,11 +39,7 @@ function clamp(val, min, max) {
 }
 
 function resetActivePolicies(pol) {
-    pol.activePolicies = {
-        taxModifier: 0,
-        healthSubsidy: 0,
-        businessBoom: 0
-    };
+    pol.activePolicies = { taxModifier: 0, healthSubsidy: 0, businessBoom: 0 };
 }
 
 export function vacatePoliticalOffice(user, options = {}) {
@@ -54,9 +61,14 @@ export function vacatePoliticalOffice(user, options = {}) {
     pol.reelectionDue = false;
     pol.reelectionOfficeKey = null;
     pol.actionsThisYear = 0;
+    pol.weeklyAgenda = null;
+    pol.overworkYearsInTerm = 0;
     resetActivePolicies(pol);
     if (clearCampaign) pol.activeCampaign = null;
     if (resetConsecutive) pol.consecutiveTerms = 0;
+    if (user.lifeEventFlags?.pendingPoliticalBribe) {
+        delete user.lifeEventFlags.pendingPoliticalBribe;
+    }
     if (clearJobFields && user.careerTrack === 'politician') {
         user.careerTrack = null;
         user.jobTitle = null;
@@ -114,6 +126,14 @@ export function ensurePoliticalCareer(user) {
     pol.landslideWins = Number(pol.landslideWins) || 0;
     pol.summitsAttended = Number(pol.summitsAttended) || 0;
     pol.headOfStateTerms = Number(pol.headOfStateTerms) || 0;
+    pol.bribesAccepted = Number(pol.bribesAccepted) || 0;
+    pol.bribesRefused = Number(pol.bribesRefused) || 0;
+    pol.overworkYearsInTerm = Number(pol.overworkYearsInTerm) || 0;
+    pol.overworkTermCompleted = Boolean(pol.overworkTermCompleted);
+    pol.teflonWins = Number(pol.teflonWins) || 0;
+    pol.postOfficeGigsThisYear = Number(pol.postOfficeGigsThisYear) || 0;
+    pol.memoirPublishedTier = Number(pol.memoirPublishedTier) || 0;
+    ensureWeeklyAgenda(pol);
     if (pol.activeCampaign && typeof pol.activeCampaign !== 'object') {
         pol.activeCampaign = null;
     }
@@ -200,8 +220,11 @@ export function getPoliticalEligibility(user, officeKey) {
     };
 }
 
-function pickDebateQuestionIds(count = 3, rng = Math.random) {
-    const pool = DEBATE_QUESTIONS.map(q => q.id);
+function pickDebateQuestionIds(count = 3, rng = Math.random, officeTier = 3) {
+    const scoped = DEBATE_QUESTIONS.filter(
+        q => (!q.minTier || officeTier >= q.minTier) && (!q.maxTier || officeTier <= q.maxTier)
+    );
+    const pool = (scoped.length >= count ? scoped : DEBATE_QUESTIONS).map(q => q.id);
     const picked = [];
     while (picked.length < count && pool.length > 0) {
         const idx = Math.floor(rng() * pool.length);
@@ -212,27 +235,22 @@ function pickDebateQuestionIds(count = 3, rng = Math.random) {
 
 export function startPoliticalCampaign(user, officeKey, party = 'Independent', rng = Math.random) {
     const elig = getPoliticalEligibility(user, officeKey);
-    if (!elig.eligible) {
-        return { ok: false, message: elig.reasons[0] || 'Ineligible for this office.' };
-    }
+    if (!elig.eligible) return { ok: false, message: elig.reasons[0] || 'Ineligible for this office.' };
     if ((user.money || 0) < elig.filingFee) {
         return { ok: false, message: `You need $${elig.filingFee.toLocaleString()} for the campaign filing fee.` };
     }
-
     const pol = ensurePoliticalCareer(user);
-    if (pol.activeCampaign) {
-        return { ok: false, message: 'You already have an active election campaign underway.' };
-    }
+    if (pol.activeCampaign) return { ok: false, message: 'You already have an active election campaign underway.' };
 
     const validParty = POLITICAL_PARTIES.find(p => p.key === party)?.key || 'Independent';
     user.money -= elig.filingFee;
     pol.party = validParty;
-
     const existingWarChest = pol.campaignWarChest || 0;
     pol.campaignWarChest = 0;
 
     const initialSupport = clamp(Math.round(38 + elig.qualificationBonus - elig.felonyPenalty), 14, 72);
-    const debateQuestions = pickDebateQuestionIds(3, rng);
+    const debateQuestions = pickDebateQuestionIds(3, rng, elig.office.tier);
+    const rival = generateElectionRival(elig.office, validParty, initialSupport, rng);
 
     pol.activeCampaign = {
         officeKey: elig.office.key,
@@ -252,13 +270,14 @@ export function startPoliticalCampaign(user, officeKey, party = 'Independent', r
         fundraisesUsed: 0,
         maxFundraises: 3,
         pacDonations: 0,
-        grassrootsDonations: 0
+        grassrootsDonations: 0,
+        rival
     };
 
     return {
         ok: true,
         campaign: pol.activeCampaign,
-        message: `Launched ${validParty} campaign for ${elig.localizedTitle}! Filing fee: $${elig.filingFee.toLocaleString()}.`
+        message: `Launched ${validParty} campaign for ${elig.localizedTitle} against ${rival.name}! Filing fee: $${elig.filingFee.toLocaleString()}.`
     };
 }
 
@@ -280,6 +299,7 @@ export function fundraiseForCampaign(user, mode = 'grassroots', rng = Math.rando
         camp.budget += raised;
         camp.pacDonations += raised;
         camp.pollSupport = clamp(camp.pollSupport + 2, 10, 92);
+        applyRivalCampaignSwing(camp, 0);
         pol.scandalHeat = clamp(pol.scandalHeat + heatGain, 0, 100);
         return {
             ok: true,
@@ -294,6 +314,7 @@ export function fundraiseForCampaign(user, mode = 'grassroots', rng = Math.rando
     camp.budget += raised;
     camp.grassrootsDonations += raised;
     camp.pollSupport = clamp(camp.pollSupport + 3, 10, 92);
+    applyRivalCampaignSwing(camp, 0);
     return {
         ok: true,
         mode: 'grassroots',
@@ -326,10 +347,9 @@ export function runCampaignActivity(user, activityType = 'rally') {
     camp.budget -= spec.cost;
     camp.activitiesUsed += 1;
     camp.pollSupport = clamp(camp.pollSupport + spec.pollGain, 10, 92);
+    applyRivalCampaignSwing(camp, spec.pollGain >= 8 ? -3 : (spec.pollGain >= 5 ? -2 : -1));
     pol.approvalRating = clamp(pol.approvalRating + spec.approvalGain, 0, 100);
-    if (spec.heatDrop > 0) {
-        pol.scandalHeat = clamp(pol.scandalHeat - spec.heatDrop, 0, 100);
-    }
+    if (spec.heatDrop > 0) pol.scandalHeat = clamp(pol.scandalHeat - spec.heatDrop, 0, 100);
     adjustStat(user, 'happiness', 2);
 
     return {
@@ -363,6 +383,7 @@ export function answerDebateQuestion(user, choiceIndex) {
     const totalSupportDelta = choice.supportDelta + leadershipBonus + smartsBonus;
 
     camp.pollSupport = clamp(camp.pollSupport + totalSupportDelta, 10, 92);
+    applyRivalCampaignSwing(camp, totalSupportDelta > 0 ? -2 : (totalSupportDelta < 0 ? 2 : 0));
     camp.debateScore += totalSupportDelta;
     pol.approvalRating = clamp(pol.approvalRating + (choice.approvalDelta || 0), 0, 100);
     camp.debateIndex += 1;
@@ -406,15 +427,19 @@ export function resolveElectionDay(user, rng = Math.random) {
     const warBonus = Math.round((warRatio - 0.35) * 6);
     const debateBonus = camp.debateScore >= 12 ? 3 : camp.debateScore >= 6 ? 1 : camp.debateScore < 0 ? -3 : 0;
     const scandalDrag = Math.round((pol.scandalHeat || 0) * 0.22);
+    const rivalPressure = camp.rival ? clamp(Math.round(((camp.rival.pollSupport ?? 48) - 48) * 0.25), -6, 6) : 0;
     const variance = (rng() - 0.5) * 8;
 
-    const rawVote = camp.pollSupport + warBonus + debateBonus - scandalDrag + variance;
+    const rawVote = camp.pollSupport + warBonus + debateBonus - scandalDrag - rivalPressure + variance;
     const voteShare = Math.round(clamp(rawVote, 12.0, 88.0) * 10) / 10;
+    const rivalVoteShare = Math.round((100 - voteShare) * 10) / 10;
     const won = voteShare >= 50.1;
     const landslide = won && voteShare >= 65.0;
 
     const leftoverWarChest = Math.max(0, Math.round(camp.budget * 0.25));
     const wasReelection = Boolean(pol.reelectionDue && pol.officeKey === office.key);
+    const rival = camp.rival || null;
+    const meta = getOfficeJurisdictionMeta(office.key, user);
 
     pol.activeCampaign = null;
     pol.campaignWarChest = Math.min(10000000, (pol.campaignWarChest || 0) + leftoverWarChest);
@@ -425,16 +450,11 @@ export function resolveElectionDay(user, rng = Math.random) {
 
         pol.consecutiveTerms = wasReelection ? (pol.consecutiveTerms + 1) : 1;
         pol.termsServed += 1;
-        if (office.key === 'head_of_state') {
-            pol.headOfStateTerms += 1;
-        }
-        if (landslide) {
-            pol.landslideWins += 1;
-        }
+        if (office.key === 'head_of_state') pol.headOfStateTerms += 1;
+        if (landslide) pol.landslideWins += 1;
+        if (wasReelection && (pol.scandalHeat || 0) >= 50) pol.teflonWins += 1;
 
-        if (!pol.officesHeld.includes(office.key)) {
-            pol.officesHeld.push(office.key);
-        }
+        if (!pol.officesHeld.includes(office.key)) pol.officesHeld.push(office.key);
         if (office.tier >= pol.highestTierReached) {
             pol.highestTierReached = office.tier;
             pol.highestOfficeTitle = localizedTitle;
@@ -449,8 +469,14 @@ export function resolveElectionDay(user, rng = Math.random) {
         pol.reelectionDue = false;
         pol.reelectionOfficeKey = null;
         pol.actionsThisYear = 0;
+        pol.overworkYearsInTerm = 0;
         pol.approvalRating = clamp(Math.round(voteShare), 48, 86);
         pol.retiredHeadOfState = false;
+        if (!wasReelection || !pol.weeklyAgenda) {
+            pol.weeklyAgenda = createDefaultWeeklyAgenda(office.key);
+        } else {
+            ensureWeeklyAgenda(pol);
+        }
 
         user.careerTrack = 'politician';
         user.careerLevel = office.tier - 1;
@@ -472,49 +498,43 @@ export function resolveElectionDay(user, rng = Math.random) {
         }
         adjustStat(user, 'happiness', landslide ? 20 : 12);
 
+        const rivalNote = rival ? ` against ${rival.name} (${rivalVoteShare}%)` : '';
         return {
             ok: true,
             won: true,
             landslide,
             voteShare,
+            rivalVoteShare,
+            rivalName: rival?.name || null,
+            rivalParty: rival?.party || null,
+            rival,
             officeKey: office.key,
             officeTitle: localizedTitle,
             salary: officeSalary,
             unlockedLocalToNational: LOCAL_OFFICE_KEYS.some(k => pol.officesHeld.includes(k)) && NATIONAL_OFFICE_KEYS.some(k => pol.officesHeld.includes(k)),
-            message: `${landslide ? 'LANDSLIDE VICTORY!' : 'Election Victory!'} Won ${localizedTitle} in ${user.country || 'your nation'} with ${voteShare}% of the vote! Salary: $${officeSalary.toLocaleString()}/yr.`
+            message: `${landslide ? 'LANDSLIDE VICTORY!' : 'Election Victory!'} Won ${localizedTitle} ${meta.electionPlace} with ${voteShare}% of the vote${rivalNote}! Salary: $${officeSalary.toLocaleString()}/yr.`
         };
     }
 
-    // Election loss
     adjustStat(user, 'happiness', -10);
     if (wasReelection) {
         const lostHeadOfState = pol.officeKey === 'head_of_state';
         vacateOfficeFields(user, pol);
-        if (lostHeadOfState) {
-            grantHeadOfStateRetirement(user, pol);
-        }
+        if (lostHeadOfState) grantHeadOfStateRetirement(user, pol);
         pol.consecutiveTerms = 0;
         return {
-            ok: true,
-            won: false,
-            landslide: false,
-            voteShare,
-            officeKey: office.key,
-            officeTitle: localizedTitle,
-            salary: 0,
-            message: `Defeated in your ${localizedTitle} re-election bid (${voteShare}% of the vote). You have stepped down from office.`
+            ok: true, won: false, landslide: false, voteShare, rivalVoteShare,
+            rivalName: rival?.name || null, rivalParty: rival?.party || null, rival,
+            officeKey: office.key, officeTitle: localizedTitle, salary: 0,
+            message: `Defeated in your ${localizedTitle} re-election bid (${voteShare}% vs ${rivalVoteShare}%). You have stepped down from office.`
         };
     }
 
     return {
-        ok: true,
-        won: false,
-        landslide: false,
-        voteShare,
-        officeKey: office.key,
-        officeTitle: localizedTitle,
-        salary: 0,
-        message: `Lost the race for ${localizedTitle} with ${voteShare}% of the vote. Build higher approval or raise more funds and try again!`
+        ok: true, won: false, landslide: false, voteShare, rivalVoteShare,
+        rivalName: rival?.name || null, rivalParty: rival?.party || null, rival,
+        officeKey: office.key, officeTitle: localizedTitle, salary: 0,
+        message: `Lost the race for ${localizedTitle} ${meta.electionPlace} with ${voteShare}% of the vote${rival ? ` to ${rival.name} (${rivalVoteShare}%)` : ''}. Build higher approval or raise more funds and try again!`
     };
 }
 
@@ -529,8 +549,12 @@ export function proposeLegislation(user, billId, rng = Math.random) {
     const bill = POLITICAL_BILLS.find(b => b.id === billId);
     if (!bill) return { ok: false, message: 'Bill not found.' };
     if (pol.tier < bill.minTier) return { ok: false, message: `Requires Office Tier ${bill.minTier} or higher.` };
+    if (bill.maxTier && pol.tier > bill.maxTier) {
+        return { ok: false, message: "This local measure is outside your current office's jurisdiction." };
+    }
     if (pol.billsPassed.includes(bill.id)) return { ok: false, message: 'This bill has already been enacted.' };
 
+    const meta = getOfficeJurisdictionMeta(pol.officeKey, user);
     pol.actionsThisYear += 1;
     const leadershipBonus = getLeadershipXp(user) >= 40 ? 0.08 : 0;
     const passChance = clamp(0.48 + ((pol.approvalRating - 50) * 0.006) + (((user.smarts ?? 50) - 50) * 0.004) + leadershipBonus, 0.25, 0.96);
@@ -541,7 +565,7 @@ export function proposeLegislation(user, billId, rng = Math.random) {
             ok: true,
             passed: false,
             bill,
-            message: `Opposition blocked the ${bill.title} in chamber voting. (-2 Approval)`
+            message: `Opposition blocked the ${bill.title} in ${meta.blockedBody}. (-2 Approval)`
         };
     }
 
@@ -558,7 +582,7 @@ export function proposeLegislation(user, billId, rng = Math.random) {
         passed: true,
         bill,
         activePolicies: { ...pol.activePolicies },
-        message: `Enacted ${bill.title}! Active laws updated across the nation.`
+        message: `Enacted ${bill.title}! ${meta.enactedPhrase}`
     };
 }
 
@@ -571,24 +595,25 @@ export function holdTownHallOrPress(user, mode = 'town_hall') {
         return { ok: false, message: 'Governance limit reached (3 official actions per year).' };
     }
 
+    const meta = getOfficeJurisdictionMeta(pol.officeKey, user);
     pol.actionsThisYear += 1;
     if (mode === 'press_conference') {
         pol.approvalRating = clamp(pol.approvalRating + 4, 0, 100);
         pol.scandalHeat = clamp(pol.scandalHeat - 8, 0, 100);
-        return { ok: true, message: 'Addressed reporters directly at a televised Press Conference. (+4 Approval, -8 Scandal Heat)' };
+        return { ok: true, message: `Addressed reporters directly at a ${meta.pressLabel}. (+4 Approval, -8 Scandal Heat)` };
     }
     if (mode === 'charity_gala') {
         const chestGain = 15000 * pol.tier;
         pol.campaignWarChest += chestGain;
         pol.approvalRating = clamp(pol.approvalRating + 3, 0, 100);
         adjustStat(user, 'happiness', 4);
-        return { ok: true, message: `Hosted a Civic Charity Gala raising $${chestGain.toLocaleString()} for future campaigns! (+3 Approval, +4 Happiness)` };
+        return { ok: true, message: `Hosted a ${meta.galaLabel} raising $${chestGain.toLocaleString()} for future campaigns! (+3 Approval, +4 Happiness)` };
     }
 
     pol.approvalRating = clamp(pol.approvalRating + 7, 0, 100);
     pol.scandalHeat = clamp(pol.scandalHeat - 3, 0, 100);
     adjustStat(user, 'happiness', 3);
-    return { ok: true, message: 'Held a packed Town Hall listening directly to voters! (+7 Approval, -3 Scandal Heat)' };
+    return { ok: true, message: `Held a packed ${meta.townHallLabel} listening directly to voters! (+7 Approval, -3 Scandal Heat)` };
 }
 
 export function attendDiplomaticSummit(user, summitId = 'g20_economic_forum') {
@@ -616,25 +641,24 @@ export function attendDiplomaticSummit(user, summitId = 'g20_economic_forum') {
     adjustStat(user, 'smarts', summit.smartsDelta);
     adjustStat(user, 'happiness', summit.happinessDelta);
 
+    const placeLabel = pol.tier === 5 ? `your region of ${user.country || 'your nation'}` : (user.country || 'your nation');
     return {
         ok: true,
         summit,
-        message: `Represented ${user.country || 'your nation'} at the ${summit.title}! (+${summit.approvalDelta} Approval, +${summit.smartsDelta} Smarts)`
+        message: `Represented ${placeLabel} at the ${summit.title}! (+${summit.approvalDelta} Approval, +${summit.smartsDelta} Smarts)`
     };
 }
 
 export function triggerImpeachmentCheck(user, rng = Math.random) {
     const pol = ensurePoliticalCareer(user);
-    if (!pol || !pol.officeKey || pol.scandalHeat < 75) {
-        return { impeached: false };
-    }
+    if (!pol || !pol.officeKey || pol.scandalHeat < 75) return { impeached: false };
 
     const chance = clamp(0.45 + ((pol.scandalHeat - 75) * 0.02), 0.45, 0.95);
-    if (rng() >= chance) {
-        return { impeached: false, warned: true };
-    }
+    if (rng() >= chance) return { impeached: false, warned: true };
 
     const removedTitle = pol.officeTitle || getLocalizedOfficeTitle(pol.officeKey, user.country);
+    const meta = getOfficeJurisdictionMeta(pol.officeKey, user);
+    const bodyTitle = meta.impeachBody.charAt(0).toUpperCase() + meta.impeachBody.slice(1);
     pol.impeached = true;
     pol.impeachedCount += 1;
     pol.consecutiveTerms = 0;
@@ -645,7 +669,7 @@ export function triggerImpeachmentCheck(user, rng = Math.random) {
     return {
         impeached: true,
         removedTitle,
-        message: `IMPEACHED! Legislature voted to remove you as ${removedTitle} following explosive corruption scandals! (-30 Happiness)`
+        message: `IMPEACHED! ${bodyTitle} voted to remove you as ${removedTitle} following explosive corruption scandals! (-30 Happiness)`
     };
 }
 
@@ -659,6 +683,7 @@ export function acceptBackroomBribe(user, rng = Math.random) {
     }
 
     pol.actionsThisYear += 1;
+    pol.bribesAccepted += 1;
     const payoutByTier = [0, 50000, 95000, 180000, 420000, 750000, 1500000];
     const payout = Math.round((payoutByTier[pol.tier] || 50000) * (0.85 + rng() * 0.35));
     const heatSpike = Math.round(28 + rng() * 14);
@@ -697,27 +722,13 @@ export function resignOrRetireFromOffice(user) {
     return { ok: true, retiredHeadOfState: false, message: `Resigned cleanly from your post as ${formerTitle}.` };
 }
 
-export function giveRetiredSpeakingTour(user, rng = Math.random) {
-    const pol = ensurePoliticalCareer(user);
-    if (!pol || !pol.retiredHeadOfState) return { ok: false, message: 'Paid global speaking tours are exclusive to former Heads of State.' };
-    if (pol.speakingToursThisYear >= 1) return { ok: false, message: 'You already headlined a paid speaking tour this year.' };
-    const fee = Math.round(150000 + rng() * 250000);
-    user.money = (user.money || 0) + fee;
-    pol.speakingToursThisYear += 1;
-    adjustStat(user, 'happiness', 5);
-    return {
-        ok: true,
-        fee,
-        message: `Delivered keynote speeches worldwide as former Head of State, earning $${fee.toLocaleString()}! (+5 Happiness)`
-    };
-}
-
 export function processPoliticalAgeUp(user, rng = Math.random) {
     if (!user || !isAlive(user)) return { logs: [], impeached: false, termLimited: false, reelectionDue: false };
     const pol = ensurePoliticalCareer(user);
     const logs = [];
     pol.actionsThisYear = 0;
     pol.speakingToursThisYear = 0;
+    pol.postOfficeGigsThisYear = 0;
 
     if (pol.retiredHeadOfState && !user.isRetired && pol.headOfStatePensionGranted && user.careerTrack !== 'politician') {
         const pensionAmount = getPoliticalOfficeByKey('head_of_state')?.pension || 200000;
@@ -752,6 +763,11 @@ export function processPoliticalAgeUp(user, rng = Math.random) {
     user.yearsInRole = (user.yearsInRole || 0) + 1;
     logs.push({ msg: `Served as ${pol.officeTitle || user.jobTitle} and earned $${salary.toLocaleString()}.`, type: 'good' });
 
+    const office = getPoliticalOfficeByKey(pol.officeKey);
+    const termLen = office?.termLength || pol.termLength || 4;
+    const agendaRes = applyWeeklyAgendaOnAgeUp(user, pol, termLen);
+    if (agendaRes?.logs?.length) logs.push(...agendaRes.logs);
+
     pol.scandalHeat = clamp(pol.scandalHeat - 4, 0, 100);
     if (pol.scandalHeat >= 75) {
         const imp = triggerImpeachmentCheck(user, rng);
@@ -763,8 +779,6 @@ export function processPoliticalAgeUp(user, rng = Math.random) {
     }
 
     pol.termYear += 1;
-    const office = getPoliticalOfficeByKey(pol.officeKey);
-    const termLen = office?.termLength || pol.termLength || 4;
     if (pol.termYear > termLen) {
         if (pol.officeKey === 'head_of_state' && pol.consecutiveTerms >= (office?.maxConsecutiveTerms || 2)) {
             const formerTitle = pol.officeTitle || getLocalizedOfficeTitle('head_of_state', user.country);
@@ -780,4 +794,4 @@ export function processPoliticalAgeUp(user, rng = Math.random) {
     return { logs, impeached: false, termLimited: false, reelectionDue: false };
 }
 
-export { POLITICAL_OFFICES, POLITICAL_PARTIES, POLITICAL_BILLS, DEBATE_QUESTIONS, DIPLOMATIC_SUMMITS };
+export { POLITICAL_OFFICES, POLITICAL_PARTIES, POLITICAL_BILLS, DEBATE_QUESTIONS, DIPLOMATIC_SUMMITS, giveRetiredSpeakingTour };
