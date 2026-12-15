@@ -59,9 +59,9 @@ describe('AchievementManager Core Engine', () => {
         jest.clearAllMocks();
     });
 
-    test('ACHIEVEMENTS_CATALOG contains 25 achievements with valid properties', () => {
+    test('ACHIEVEMENTS_CATALOG contains 28 achievements with valid properties', () => {
         expect(ACHIEVEMENTS_CATALOG).toBeDefined();
-        expect(ACHIEVEMENTS_CATALOG.length).toBe(25);
+        expect(ACHIEVEMENTS_CATALOG.length).toBe(28);
 
         const uniqueIds = new Set();
         ACHIEVEMENTS_CATALOG.forEach(ach => {
@@ -82,7 +82,7 @@ describe('AchievementManager Core Engine', () => {
         });
     });
 
-    test('catalog contains all 21 standard and wild achievements', () => {
+    test('catalog contains all 28 standard and wild achievements', () => {
         const expectedIds = [
             'centenarian',
             'unicorn_tycoon',
@@ -108,7 +108,10 @@ describe('AchievementManager Core Engine', () => {
             'head_of_state',
             'landslide_victory',
             'local_to_national',
-            'impeached'
+            'impeached',
+            'clean_hands',
+            'workaholic_statesperson',
+            'teflon_politician'
         ];
 
         const catalogIds = ACHIEVEMENTS_CATALOG.map(a => a.id);
@@ -116,9 +119,9 @@ describe('AchievementManager Core Engine', () => {
             expect(catalogIds).toContain(id);
         });
 
-        // Verify wild achievements are flagged (7 total including Yard Kingpin and Political Scandal)
+        // Verify wild achievements are flagged (8 total including Teflon Politician)
         const wildAchievements = ACHIEVEMENTS_CATALOG.filter(a => a.isWild);
-        expect(wildAchievements.length).toBe(7);
+        expect(wildAchievements.length).toBe(8);
         expect(wildAchievements.some(a => a.id === 'supermax_houdini')).toBe(true);
         expect(wildAchievements.some(a => a.id === 'junk_food_immortal')).toBe(true);
         expect(wildAchievements.some(a => a.id === 'gold_digger')).toBe(true);
@@ -126,6 +129,7 @@ describe('AchievementManager Core Engine', () => {
         expect(wildAchievements.some(a => a.id === 'living_on_the_edge')).toBe(true);
         expect(wildAchievements.some(a => a.id === 'yard_kingpin')).toBe(true);
         expect(wildAchievements.some(a => a.id === 'impeached')).toBe(true);
+        expect(wildAchievements.some(a => a.id === 'teflon_politician')).toBe(true);
     });
 
     test('getUnlockedAchievements and isAchievementUnlocked start empty and track unlocks', () => {
@@ -189,7 +193,7 @@ describe('AchievementManager Core Engine', () => {
 
     test('getAchievementProgress calculates correct unlockedCount and percentage', () => {
         expect(getAchievementProgress()).toEqual({
-            total: 25,
+            total: 28,
             unlockedCount: 0,
             percentage: 0
         });
@@ -199,9 +203,9 @@ describe('AchievementManager Core Engine', () => {
         unlockAchievement('mega_jackpot', state.gameState.user);
 
         const progress = getAchievementProgress();
-        expect(progress.total).toBe(25);
+        expect(progress.total).toBe(28);
         expect(progress.unlockedCount).toBe(3);
-        expect(progress.percentage).toBe(12); // 3 / 25 = 12%
+        expect(progress.percentage).toBe(11); // 3 / 28 = 11%
     });
 
     test('checkPeriodicAchievements unlocks centenarian when age >= 100', () => {

@@ -23,6 +23,8 @@ import * as crimePrison from './logic/crimePrisonLogic.js';
 import * as athleteCareer from './logic/athleteCareerLogic.js';
 import * as politicianData from './logic/politicianCareerData.js';
 import * as politicianCareer from './logic/politicianCareerLogic.js';
+import * as politicianAgenda from './logic/politicianAgendaLogic.js';
+import * as politicianRivalPost from './logic/politicianRivalAndPostOfficeLogic.js';
 
 export {
     isAlive,
@@ -43,14 +45,46 @@ export {
 export {
     POLITICAL_OFFICES,
     COUNTRY_POLITICAL_TITLES,
+    OFFICE_JURISDICTIONS,
     getCountryPoliticalTitles,
     getLocalizedOfficeTitle,
     getPoliticalOfficeByKey,
+    getOfficeJurisdictionMeta,
     POLITICAL_PARTIES,
     POLITICAL_BILLS,
     DEBATE_QUESTIONS,
     DIPLOMATIC_SUMMITS
 } from './logic/politicianCareerData.js';
+
+export {
+    POLITICAL_AGENDA_CATEGORIES,
+    OFFICE_AGENDA_CATEGORIES,
+    MAX_CATEGORY_HOURS,
+    MAX_TOTAL_AGENDA_HOURS,
+    getAgendaCategoriesForOffice,
+    createDefaultWeeklyAgenda,
+    getTotalAgendaHours,
+    ensureWeeklyAgenda,
+    setPoliticalCategoryHours,
+    applyPoliticalAgendaPreset,
+    evaluateWeeklyAgendaImpact,
+    POLITICAL_BRIBE_PARTIES,
+    generatePoliticalBribeOffer
+} from './logic/politicianAgendaLogic.js';
+
+export function resolvePoliticalBribeOffer(user, offer, choiceId, rng = Math.random) {
+    return politicianAgenda.resolvePoliticalBribeOffer(user, offer, choiceId, rng, politicianCareer.triggerImpeachmentCheck);
+}
+
+export {
+    RIVAL_WEAKNESSES,
+    generateElectionRival,
+    runOppositionResearch,
+    runAttackAd,
+    POST_OFFICE_GIGS,
+    getAvailablePostOfficeGigs,
+    performPostOfficeGig
+} from './logic/politicianRivalAndPostOfficeLogic.js';
 
 export {
     ensurePoliticalCareer,
@@ -349,13 +383,37 @@ export const GameLogic = {
     // Politician & Head of State Career
     POLITICAL_OFFICES: politicianData.POLITICAL_OFFICES,
     COUNTRY_POLITICAL_TITLES: politicianData.COUNTRY_POLITICAL_TITLES,
+    OFFICE_JURISDICTIONS: politicianData.OFFICE_JURISDICTIONS,
     getCountryPoliticalTitles: politicianData.getCountryPoliticalTitles,
     getLocalizedOfficeTitle: politicianData.getLocalizedOfficeTitle,
     getPoliticalOfficeByKey: politicianData.getPoliticalOfficeByKey,
+    getOfficeJurisdictionMeta: politicianData.getOfficeJurisdictionMeta,
     POLITICAL_PARTIES: politicianData.POLITICAL_PARTIES,
     POLITICAL_BILLS: politicianData.POLITICAL_BILLS,
     DEBATE_QUESTIONS: politicianData.DEBATE_QUESTIONS,
     DIPLOMATIC_SUMMITS: politicianData.DIPLOMATIC_SUMMITS,
+    POLITICAL_AGENDA_CATEGORIES: politicianAgenda.POLITICAL_AGENDA_CATEGORIES,
+    OFFICE_AGENDA_CATEGORIES: politicianAgenda.OFFICE_AGENDA_CATEGORIES,
+    MAX_CATEGORY_HOURS: politicianAgenda.MAX_CATEGORY_HOURS,
+    MAX_TOTAL_AGENDA_HOURS: politicianAgenda.MAX_TOTAL_AGENDA_HOURS,
+    getAgendaCategoriesForOffice: politicianAgenda.getAgendaCategoriesForOffice,
+    createDefaultWeeklyAgenda: politicianAgenda.createDefaultWeeklyAgenda,
+    getTotalAgendaHours: politicianAgenda.getTotalAgendaHours,
+    ensureWeeklyAgenda: politicianAgenda.ensureWeeklyAgenda,
+    setPoliticalCategoryHours: politicianAgenda.setPoliticalCategoryHours,
+    applyPoliticalAgendaPreset: politicianAgenda.applyPoliticalAgendaPreset,
+    evaluateWeeklyAgendaImpact: politicianAgenda.evaluateWeeklyAgendaImpact,
+    POLITICAL_BRIBE_PARTIES: politicianAgenda.POLITICAL_BRIBE_PARTIES,
+    generatePoliticalBribeOffer: politicianAgenda.generatePoliticalBribeOffer,
+    resolvePoliticalBribeOffer: (user, offer, choiceId, rng = Math.random) =>
+        politicianAgenda.resolvePoliticalBribeOffer(user, offer, choiceId, rng, politicianCareer.triggerImpeachmentCheck),
+    RIVAL_WEAKNESSES: politicianRivalPost.RIVAL_WEAKNESSES,
+    generateElectionRival: politicianRivalPost.generateElectionRival,
+    runOppositionResearch: politicianRivalPost.runOppositionResearch,
+    runAttackAd: politicianRivalPost.runAttackAd,
+    POST_OFFICE_GIGS: politicianRivalPost.POST_OFFICE_GIGS,
+    getAvailablePostOfficeGigs: politicianRivalPost.getAvailablePostOfficeGigs,
+    performPostOfficeGig: politicianRivalPost.performPostOfficeGig,
     ensurePoliticalCareer: politicianCareer.ensurePoliticalCareer,
     getPoliticalEligibility: politicianCareer.getPoliticalEligibility,
     startPoliticalCampaign: politicianCareer.startPoliticalCampaign,

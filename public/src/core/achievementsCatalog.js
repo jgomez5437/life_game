@@ -323,5 +323,44 @@ export const ACHIEVEMENTS_CATALOG = [
         badgeColor: 'border-rose-500/40 text-rose-300',
         isWild: true,
         hint: 'Take too many backroom bribes and push legislative patience past the breaking point.'
+    },
+    {
+        id: 'clean_hands',
+        title: 'Clean Hands',
+        category: 'life',
+        categoryName: 'Politics & Leadership',
+        description: 'Refuse or report 5 backroom bribes in a single political career without ever accepting one.',
+        icon: 'fa-hand-sparkles',
+        iconBg: 'bg-emerald-500/20',
+        iconColor: 'text-emerald-400',
+        badgeColor: 'border-emerald-500/40 text-emerald-300',
+        isWild: false,
+        hint: null
+    },
+    {
+        id: 'workaholic_statesperson',
+        title: 'Workaholic Statesperson',
+        category: 'life',
+        categoryName: 'Politics & Leadership',
+        description: 'Complete an entire political term working 65+ hours per week every year.',
+        icon: 'fa-fire',
+        iconBg: 'bg-amber-500/20',
+        iconColor: 'text-amber-400',
+        badgeColor: 'border-amber-500/40 text-amber-300',
+        isWild: false,
+        hint: null
+    },
+    {
+        id: 'teflon_politician',
+        title: 'Teflon Politician',
+        category: 'crime',
+        categoryName: 'Politics & Intrigue',
+        description: 'Win a political re-election while carrying 50% or higher Scandal Heat.',
+        icon: 'fa-shield-halved',
+        iconBg: 'bg-indigo-500/20',
+        iconColor: 'text-indigo-400',
+        badgeColor: 'border-indigo-500/40 text-indigo-300',
+        isWild: true,
+        hint: 'Survive a bruising re-election campaign despite towering scandal heat.'
     }
 ];

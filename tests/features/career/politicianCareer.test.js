@@ -3,13 +3,20 @@ import { GameLogic } from '../../../public/src/core/gameLogic.js';
 import { state, hasPurchasedPack } from '../../../public/src/core/state.js';
 import { COUNTRIES_DATA } from '../../../public/src/ui/utils.js';
 import { computeQuarterlyForecast } from '../../../public/src/features/business/businessTabsRenderer.js';
-import { AchievementManager, resetAchievements, isAchievementUnlocked } from '../../../public/src/core/achievementManager.js';
+import { AchievementManager, resetAchievements, isAchievementUnlocked, getSingleAchievementProgress } from '../../../public/src/core/achievementManager.js';
 import { generateProceduralEulogy, harvestLifeProfile, classifyArchetype } from '../../../public/src/core/eulogyGenerator.js';
 import { getPackById } from '../../../api/lib/validation.js';
 import { STORE_PACKS } from '../../../public/src/features/store/storeScreen.js';
-import { openPoliticianHub, startPoliticalRun, renderPoliticianManager } from '../../../public/src/features/career/politicianScreen.js';
+import { openPoliticianHub, startPoliticalRun, renderPoliticianManager, politicalSetCategoryHours, politicalApplyAgendaPreset, politicalOppoResearch, politicalAttackAd, politicalPostOfficeGig } from '../../../public/src/features/career/politicianScreen.js';
+import { buildPoliticianEntryModalHtml, buildCampaignModalHtml } from '../../../public/src/features/career/politicianCampaignModal.js';
+import { buildPoliticalAgendaModalHtml } from '../../../public/src/features/career/politicianAgendaModal.js';
+import { LIFE_EVENTS, EventManager } from '../../../public/src/core/eventManager.js';
+import { migrateState } from '../../../public/src/core/stateMigration.js';
+import { renderAvatar } from '../../../public/src/ui/avatarRenderer.js';
 import { joinSpecialCareer, confirmJoinSpecialCareer } from '../../../public/src/features/career/careerJobsScreen.js';
 import { quitCareer } from '../../../public/src/features/career/jobCareerManagerScreen.js';
+import { handleFinances } from '../../../public/src/features/player/ageUpHandlers.js';
+import { buildRecommendations } from '../../../public/src/core/recommendations.js';
 import { UI } from '../../../public/src/ui/ui.js';
 
 function createBaseUser(overrides = {}) {
@@ -689,6 +696,632 @@ describe('Politician & Head of State Expansion Pack', () => {
             quitCareer();
             expect(sittingHolder.politicalCareer.officeKey).toBeNull();
             expect(sittingHolder.politicalCareer.activeCampaign).toBeNull();
+        });
+    });
+
+    describe('9. Dynamic Age-Up Bribe Random Event (Button Removed)', () => {
+        test('removes Backroom Bribe button from Politician Manager UI and exposes Weekly Policy Agenda', () => {
+            const councilUser = createBaseUser({
+                careerTrack: 'politician',
+                city: 'Chicago',
+                country: 'United States',
+                jobTitle: 'City Council Member',
+                jobSalary: 55000,
+                politicalCareer: {
+                    officeKey: 'city_council',
+                    officeTitle: 'City Council Member',
+                    officeCountry: 'United States',
+                    tier: 2,
+                    termYear: 1,
+                    termLength: 2,
+                    actionsThisYear: 0,
+                    billsPassed: [],
+                    activePolicies: { taxModifier: 0, healthSubsidy: 0, businessBoom: 0 }
+                }
+            });
+            state.gameState.user = councilUser;
+            renderPoliticianManager();
+            const html = document.getElementById('game-container').innerHTML;
+            expect(html).not.toContain('Backroom Bribe');
+            expect(html).not.toContain('politicalAcceptBribe');
+            expect(html).toContain('Weekly Policy Agenda');
+            expect(html).toContain('openPoliticalAgendaModal');
+        });
+
+        test('political_backroom_bribe conditions, tier-scaled payouts, named party archetypes, and all 4 resolutions work cleanly', () => {
+            const bribeEvt = LIFE_EVENTS.political_backroom_bribe;
+            expect(bribeEvt).toBeDefined();
+
+            expect(bribeEvt.condition({ careerTrack: 'corporate', age: 30 })).toBe(false);
+            expect(bribeEvt.condition({ careerTrack: 'politician', inPrison: true, politicalCareer: { officeKey: 'mayor' } })).toBe(false);
+            expect(bribeEvt.condition({ careerTrack: 'politician', inPrison: false, politicalCareer: { officeKey: 'mayor' } })).toBe(true);
+
+            // Scales strictly upward from Tier 1 to Tier 6 with uniform RNG
+            const payoutsByTier = [1, 2, 3, 4, 5, 6].map(tier => {
+                const u = createBaseUser({
+                    careerTrack: 'politician',
+                    politicalCareer: { officeKey: GameLogic.POLITICAL_OFFICES[tier - 1].key, tier }
+                });
+                return GameLogic.generatePoliticalBribeOffer(u, () => 0.5).payout;
+            });
+            for (let i = 1; i < payoutsByTier.length; i++) {
+                expect(payoutsByTier[i]).toBeGreaterThan(payoutsByTier[i - 1]);
+            }
+
+            // Verify all 6 offering party archetypes exist with specific names (including Mob Boss, Named Corporations, Lobbyists)
+            expect(GameLogic.POLITICAL_BRIBE_PARTIES.map(p => p.type)).toEqual([
+                'mob_boss',
+                'corporation',
+                'lobbyist',
+                'developer',
+                'tech_tycoon',
+                'foreign_broker'
+            ]);
+            const mobParty = GameLogic.POLITICAL_BRIBE_PARTIES.find(p => p.type === 'mob_boss');
+            const corpParty = GameLogic.POLITICAL_BRIBE_PARTIES.find(p => p.type === 'corporation');
+            const lobbyParty = GameLogic.POLITICAL_BRIBE_PARTIES.find(p => p.type === 'lobbyist');
+            expect(mobParty.actors.some(a => a.org.includes('Moretti'))).toBe(true);
+            expect(corpParty.nationalActors.some(a => a.org.includes('OmniCore'))).toBe(true);
+            expect(lobbyParty.actors.some(a => a.org.includes('Sterling & Vance'))).toBe(true);
+
+            // Test EventManager queueing + render + resolve across choices
+            const polUser = createBaseUser({
+                age: 40,
+                money: 100000,
+                health: 90,
+                careerTrack: 'politician',
+                jobTitle: 'Senator',
+                politicalCareer: {
+                    officeKey: 'legislator',
+                    officeTitle: 'Senator',
+                    officeCountry: 'United States',
+                    tier: 4,
+                    approvalRating: 60,
+                    scandalHeat: 20,
+                    campaignWarChest: 10000
+                }
+            });
+            state.gameState = { user: polUser, pendingEvents: [], completedEventsHistory: [], lifeLog: [] };
+
+            const rendered = bribeEvt.render(polUser);
+            expect(rendered.title).toContain('Backroom Offer:');
+            expect(rendered.options.some(o => o.id === 'accept_bribe')).toBe(true);
+            expect(rendered.options.some(o => o.id === 'report_authorities')).toBe(true);
+            expect(rendered.options.some(o => o.id === 'decline_clean')).toBe(true);
+
+            // 1. Refuse cleanly
+            const refuseRes = bribeEvt.resolve(polUser, null, 'decline_clean');
+            expect(refuseRes.logType).toBe('good');
+            expect(polUser.politicalCareer.bribesRefused).toBe(1);
+
+            // 2. Redirect non-mob offer to War Chest
+            const corpOffer = {
+                age: 40, tier: 4, officeKey: 'legislator', officeTitle: 'Senator',
+                partyType: 'corporation', actorName: 'EVP', orgName: 'OmniCore Energy Corp',
+                payout: 300000, heatSpike: 28, approvalHit: 7, canRedirectWarChest: true, retaliationRisk: 0
+            };
+            const redirectRes = GameLogic.resolvePoliticalBribeOffer(polUser, corpOffer, 'redirect_war_chest', () => 0.5);
+            expect(redirectRes.ok).toBe(true);
+            expect(polUser.politicalCareer.campaignWarChest).toBe(10000 + Math.round(300000 * 0.35));
+
+            // 3. Report Mob Boss with retaliation roll (< 0.25)
+            const mobOffer = {
+                age: 40, tier: 4, officeKey: 'legislator', officeTitle: 'Senator',
+                partyType: 'mob_boss', actorName: 'Don Carmine Moretti', orgName: 'Moretti Crime Family',
+                payout: 450000, heatSpike: 38, approvalHit: 10, canRedirectWarChest: false, retaliationRisk: 0.25
+            };
+            const mobReportRes = GameLogic.resolvePoliticalBribeOffer(polUser, mobOffer, 'report_authorities', () => 0.1);
+            expect(mobReportRes.retaliated).toBe(true);
+            expect(polUser.health).toBe(80);
+            expect(polUser.politicalCareer.bribesRefused).toBe(2);
+
+            // 4. Accept bribe & trigger impeachment when heat crosses >= 75
+            polUser.politicalCareer.scandalHeat = 65;
+            const acceptRes = GameLogic.resolvePoliticalBribeOffer(polUser, mobOffer, 'accept_bribe', () => 0.1);
+            expect(acceptRes.impeached).toBe(true);
+            expect(polUser.careerTrack).toBeNull();
+            expect(polUser.politicalCareer.bribesAccepted).toBe(1);
+
+            // Verify EventManager can queue political_backroom_bribe during age-up
+            const ageUpPol = createBaseUser({
+                age: 35,
+                careerTrack: 'politician',
+                politicalCareer: { officeKey: 'mayor', tier: 3 }
+            });
+            const evalState = { user: ageUpPol, pendingEvents: [], completedEventsHistory: [] };
+            jest.spyOn(Math, 'random').mockReturnValue(0.05);
+            EventManager.evaluateAgeUpEvents(ageUpPol, evalState);
+            expect(evalState.pendingEvents.some(e => e.eventId === 'political_backroom_bribe')).toBe(true);
+        });
+    });
+
+    describe('10. Jurisdiction & Scope Accuracy Across All 6 Political Tiers', () => {
+        test('local bills, elections, town halls, impeachment, debates, campaign badges, summits, and eulogies match office scope', () => {
+            const tierCases = [
+                { key: 'school_board', tier: 1, bill: 'school_stem_modernization', scopeTag: 'School District', enactMatch: "Chicago's schools", blockMatch: 'school board', impeachMatch: 'The school district board', winMatch: 'in Chicago' },
+                { key: 'city_council', tier: 2, bill: 'small_biz_permitting_reform', scopeTag: 'Municipal', enactMatch: 'across Chicago', blockMatch: 'city council', impeachMatch: 'The city council', winMatch: 'in Chicago' },
+                { key: 'mayor', tier: 3, bill: 'municipal_tax_relief', scopeTag: 'Citywide', enactMatch: 'across Chicago', blockMatch: 'city council', impeachMatch: 'The city council', winMatch: 'of Chicago' },
+                { key: 'legislator', tier: 4, bill: 'universal_clinic_subsidy', scopeTag: 'National', enactMatch: 'across United States', blockMatch: 'national chamber voting', impeachMatch: 'The legislature', winMatch: 'in United States' },
+                { key: 'regional_exec', tier: 5, bill: 'national_tax_reform', scopeTag: 'Regional', enactMatch: 'across your region of United States', blockMatch: 'regional assembly', impeachMatch: 'The regional legislature', winMatch: 'for your region in United States' },
+                { key: 'head_of_state', tier: 6, bill: 'national_clean_energy_pact', scopeTag: 'National', enactMatch: 'across United States', blockMatch: 'national chamber voting', impeachMatch: 'The national legislature', winMatch: 'of United States' }
+            ];
+
+            for (const tc of tierCases) {
+                const meta = GameLogic.getOfficeJurisdictionMeta(tc.key, { city: 'Chicago', country: 'United States' });
+                expect(meta.scopeTag).toBe(tc.scopeTag);
+
+                // Campaign win location check
+                const campUser = createBaseUser({
+                    city: 'Chicago',
+                    country: 'United States',
+                    politicalCareer: { highestTierReached: 6, officesHeld: ['school_board', 'city_council', 'mayor', 'legislator', 'regional_exec'] }
+                });
+                const startRes = GameLogic.startPoliticalCampaign(campUser, tc.key, 'Independent', () => 0.1);
+                expect(startRes.ok).toBe(true);
+                if (tc.tier === 1) {
+                    const qIds = campUser.politicalCareer.activeCampaign.debateQuestions;
+                    expect(qIds).not.toContain('trade_policy');
+                    expect(qIds).not.toContain('digital_privacy');
+                    expect(qIds).not.toContain('crisis_leadership');
+                    expect(buildCampaignModalHtml(campUser)).toContain('Community Forum');
+                }
+                campUser.politicalCareer.activeCampaign.pollSupport = 80;
+                const winRes = GameLogic.resolveElectionDay(campUser, () => 0.6);
+                expect(winRes.won).toBe(true);
+                expect(winRes.message).toContain(tc.winMatch);
+
+                // Bill block & enact wording check
+                const blockRes = GameLogic.proposeLegislation(campUser, tc.bill, () => 0.99);
+                expect(blockRes.passed).toBe(false);
+                expect(blockRes.message).toContain(tc.blockMatch);
+
+                const enactRes = GameLogic.proposeLegislation(campUser, tc.bill, () => 0.01);
+                expect(enactRes.passed).toBe(true);
+                expect(enactRes.message).toContain(tc.enactMatch);
+                if (tc.tier <= 3) {
+                    expect(enactRes.message.toLowerCase()).not.toContain('nation');
+                }
+
+                // Town hall & impeachment wording check
+                const townRes = GameLogic.holdTownHallOrPress(campUser, 'town_hall');
+                expect(townRes.message).toContain(meta.townHallLabel);
+
+                campUser.politicalCareer.scandalHeat = 95;
+                const impRes = GameLogic.triggerImpeachmentCheck(campUser, () => 0.01);
+                expect(impRes.impeached).toBe(true);
+                expect(impRes.message).toContain(tc.impeachMatch);
+            }
+
+            // Local-only bills cannot be enacted by national officials (maxTier: 3)
+            const pres = createBaseUser({
+                careerTrack: 'politician',
+                city: 'Austin',
+                country: 'United States',
+                politicalCareer: { officeKey: 'head_of_state', tier: 6, actionsThisYear: 0 }
+            });
+            expect(GameLogic.proposeLegislation(pres, 'small_biz_permitting_reform', () => 0.1).ok).toBe(false);
+
+            // Regional summit vs Head of State summit wording + entry modal badges
+            const gov = createBaseUser({
+                careerTrack: 'politician',
+                city: 'Austin',
+                country: 'United States',
+                politicalCareer: { officeKey: 'regional_exec', tier: 5, actionsThisYear: 0, highestTierReached: 5 }
+            });
+            const govSummit = GameLogic.attendDiplomaticSummit(gov, 'g20_economic_forum');
+            expect(govSummit.message).toContain('your region of United States');
+
+            const entryHtml = buildPoliticianEntryModalHtml(pres);
+            expect(entryHtml).toContain('Tier 5 • Regional');
+            expect(entryHtml).not.toContain('Tier 5 • National');
+            expect(entryHtml).toContain('Tier 2 • Municipal');
+
+            // Local official eulogy uses city rather than country
+            const formerCouncil = createBaseUser({
+                city: 'Chicago',
+                country: 'United States',
+                politicalCareer: { officeKey: null, highestTierReached: 2, highestOfficeTitle: 'City Council Member', officesHeld: ['city_council'], termsServed: 1 }
+            });
+            const localEulogy = generateProceduralEulogy(formerCouncil, [], 'Old Age');
+            expect(localEulogy).toContain('Chicago');
+        });
+    });
+
+    describe('11. Weekly Policy Hours Agenda & Overwork Health System', () => {
+        test('gives Head of State the most categories (9), enforces clamping/presets, preserves via migration, and drains health on overwork', () => {
+            const expectedCounts = {
+                school_board: 3,
+                city_council: 4,
+                mayor: 5,
+                legislator: 6,
+                regional_exec: 7,
+                head_of_state: 9
+            };
+            const headCount = GameLogic.getAgendaCategoriesForOffice('head_of_state').length;
+            Object.entries(expectedCounts).forEach(([officeKey, count]) => {
+                const cats = GameLogic.getAgendaCategoriesForOffice(officeKey);
+                expect(cats.length).toBe(count);
+                if (officeKey !== 'head_of_state') {
+                    expect(headCount).toBeGreaterThan(cats.length);
+                }
+            });
+            const headKeys = GameLogic.getAgendaCategoriesForOffice('head_of_state').map(c => c.key);
+            expect(headKeys).toContain('foreign_policy');
+            expect(headKeys).toContain('defense');
+
+            // Balanced 40h default and clamping (0..20 per category, <= 80 total)
+            const polUser = createBaseUser({
+                health: 90,
+                happiness: 80,
+                careerTrack: 'politician',
+                jobTitle: 'President',
+                jobSalary: 450000,
+                politicalCareer: {
+                    officeKey: 'head_of_state',
+                    officeTitle: 'President',
+                    officeCountry: 'United States',
+                    tier: 6,
+                    party: 'Green Future',
+                    termYear: 1,
+                    termLength: 4,
+                    approvalRating: 55
+                }
+            });
+            const pol = GameLogic.ensurePoliticalCareer(polUser);
+            expect(GameLogic.getTotalAgendaHours(pol.weeklyAgenda)).toBe(40);
+
+            expect(GameLogic.setPoliticalCategoryHours(polUser, 'environment', 99).hours).toBe(24);
+            expect(GameLogic.applyPoliticalAgendaPreset(polUser, 'max_grind').totalHours).toBe(72);
+            const overCap = GameLogic.setPoliticalCategoryHours(polUser, 'defense', 20);
+            expect(overCap.totalHours).toBeLessThanOrEqual(80);
+
+            // Migration preserves weeklyAgenda
+            const migrated = migrateState({
+                user: {
+                    ...polUser,
+                    politicalCareer: { ...polUser.politicalCareer }
+                }
+            });
+            expect(migrated.user.politicalCareer.weeklyAgenda).toEqual(polUser.politicalCareer.weeklyAgenda);
+
+            // Modal UI renders all 9 categories for Head of State
+            state.gameState.user = polUser;
+            const agendaHtml = buildPoliticalAgendaModalHtml(polUser);
+            expect(agendaHtml).toContain('9 Categories');
+            expect(agendaHtml).toContain('Foreign Policy');
+
+            // Age up at severe burnout (>= 65h) drains Health & Happiness while boosting Approval
+            GameLogic.applyPoliticalAgendaPreset(polUser, 'max_grind');
+            const healthBefore = polUser.health;
+            const happinessBefore = polUser.happiness;
+            const approvalBefore = polUser.politicalCareer.approvalRating;
+            const ageBurnout = GameLogic.processPoliticalAgeUp(polUser, () => 0.5);
+            expect(polUser.health).toBeLessThan(healthBefore);
+            expect(polUser.happiness).toBeLessThan(happinessBefore);
+            expect(polUser.politicalCareer.approvalRating).toBeGreaterThan(approvalBefore);
+            expect(ageBurnout.logs.some(l => l.msg.includes('Severe overwork'))).toBe(true);
+
+            // Age up underworking (< 25h) lowers Approval with zero health drain
+            Object.keys(polUser.politicalCareer.weeklyAgenda).forEach(k => {
+                GameLogic.setPoliticalCategoryHours(polUser, k, 1);
+            });
+            const healthLightBefore = polUser.health;
+            const appLightBefore = polUser.politicalCareer.approvalRating;
+            GameLogic.processPoliticalAgeUp(polUser, () => 0.5);
+            expect(polUser.health).toBe(healthLightBefore);
+            expect(polUser.politicalCareer.approvalRating).toBeLessThan(appLightBefore);
+
+            // UI wrapper functions update hours (reading state.gameState.user after saveGame clone)
+            politicalSetCategoryHours('environment', 14);
+            expect(state.gameState.user.politicalCareer.weeklyAgenda.environment).toBe(14);
+            politicalApplyAgendaPreset('balanced');
+            expect(GameLogic.getTotalAgendaHours(state.gameState.user.politicalCareer.weeklyAgenda)).toBe(40);
+        });
+    });
+
+    describe('12. Named Election Rivals, Post-Office Careers & 3 New Political Achievements', () => {
+        test('generates rival with avatar, supports Oppo Research & Attack Ads, and returns head-to-head results', () => {
+            const user = createBaseUser({ money: 5000000, politicalCareer: { campaignWarChest: 200000 } });
+            state.gameState.user = user;
+            const campRes = GameLogic.startPoliticalCampaign(user, 'mayor', 'Progressive Alliance', () => 0.25);
+            expect(campRes.ok).toBe(true);
+            const rival = campRes.campaign.rival;
+            expect(rival).toBeDefined();
+            expect(rival.name).toBeTruthy();
+            expect(rival.party).not.toBe('Progressive Alliance');
+            expect(rival.appearance).toBeDefined();
+            expect(renderAvatar(rival)).toContain('<svg');
+
+            const campHtml = buildCampaignModalHtml(user);
+            expect(campHtml).toContain(rival.name);
+            expect(campHtml).toContain('Oppo Research');
+            expect(campHtml).toContain('Attack Ad');
+
+            // Blind attack ad backfire branch (rng < 0.25)
+            const blindBackfire = GameLogic.runAttackAd(user, () => 0.1);
+            expect(blindBackfire.ok).toBe(true);
+            expect(blindBackfire.backfired).toBe(true);
+
+            // Opposition research unlocks targeted attack ad
+            const oppoRes = GameLogic.runOppositionResearch(user, () => 0.5);
+            expect(oppoRes.ok).toBe(true);
+            expect(rival.weaknessDiscovered).toBe(true);
+
+            const targetedAd = GameLogic.runAttackAd(user, () => 0.5);
+            expect(targetedAd.ok).toBe(true);
+            expect(targetedAd.targeted).toBe(true);
+            expect(targetedAd.backfired).toBe(false);
+
+            // Head-to-head Election Day result
+            user.politicalCareer.activeCampaign.pollSupport = 75;
+            const elecRes = GameLogic.resolveElectionDay(user, () => 0.5);
+            expect(elecRes.won).toBe(true);
+            expect(elecRes.rivalName).toBe(rival.name);
+            expect(elecRes.rivalVoteShare).toBeCloseTo(100 - elecRes.voteShare, 1);
+
+            // UI action helpers execute cleanly
+            const nextRun = createBaseUser({ money: 5000000, politicalCareer: { campaignWarChest: 200000 } });
+            state.gameState.user = nextRun;
+            GameLogic.startPoliticalCampaign(nextRun, 'mayor', 'Independent', () => 0.3);
+            politicalOppoResearch();
+            expect(state.gameState.user.politicalCareer.activeCampaign.rival.weaknessDiscovered).toBe(true);
+            politicalAttackAd();
+            expect(state.gameState.user.politicalCareer.activeCampaign.rival.attackAdsUsed).toBe(1);
+        });
+
+        test('unlocks post-office memoirs, analyst, board, and consulting gigs for former Tier 3+ officials', () => {
+            const formerMayor = createBaseUser({
+                money: 10000,
+                careerTrack: null,
+                politicalCareer: {
+                    officeKey: null,
+                    highestTierReached: 3,
+                    highestOfficeTitle: 'Mayor',
+                    officesHeld: ['mayor'],
+                    billsPassed: ['municipal_tax_relief']
+                }
+            });
+            state.gameState.user = formerMayor;
+            const mayorGigs = GameLogic.getAvailablePostOfficeGigs(formerMayor);
+            expect(mayorGigs.map(g => g.id)).toEqual(['publish_memoir', 'media_analyst']);
+            expect(buildPoliticianEntryModalHtml(formerMayor)).toContain('Former Public Official Opportunities');
+
+            const memoirRes = GameLogic.performPostOfficeGig(formerMayor, 'publish_memoir', () => 0.5);
+            expect(memoirRes.ok).toBe(true);
+            expect(formerMayor.money).toBeGreaterThan(10000);
+            expect(GameLogic.performPostOfficeGig(formerMayor, 'publish_memoir', () => 0.5).ok).toBe(false);
+
+            const analystRes = GameLogic.performPostOfficeGig(formerMayor, 'media_analyst', () => 0.5);
+            expect(analystRes.ok).toBe(true);
+            expect(GameLogic.performPostOfficeGig(formerMayor, 'media_analyst', () => 0.5).ok).toBe(false);
+
+            const formerSenator = createBaseUser({
+                money: 50000,
+                careerTrack: null,
+                politicalCareer: {
+                    officeKey: null,
+                    highestTierReached: 4,
+                    highestOfficeTitle: 'Senator',
+                    officesHeld: ['legislator']
+                }
+            });
+            state.gameState.user = formerSenator;
+            const senGigs = GameLogic.getAvailablePostOfficeGigs(formerSenator);
+            expect(senGigs.map(g => g.id)).toContain('corporate_board');
+            expect(senGigs.map(g => g.id)).toContain('policy_consulting');
+            politicalPostOfficeGig('corporate_board');
+            expect(state.gameState.user.money).toBeGreaterThan(50000);
+            expect(state.gameState.user.politicalCareer.postOfficeGigsThisYear).toBe(1);
+        });
+
+        test('unlocks Clean Hands, Workaholic Statesperson, and Teflon Politician achievements', () => {
+            // 1. Clean Hands (5 bribes refused, 0 accepted)
+            const cleanUser = createBaseUser({
+                politicalCareer: { officeKey: 'mayor', tier: 3, bribesRefused: 4, bribesAccepted: 0 }
+            });
+            AchievementManager.checkPeriodicAchievements(cleanUser);
+            expect(isAchievementUnlocked('clean_hands')).toBe(false);
+            expect(getSingleAchievementProgress('clean_hands', cleanUser).current).toBe(4);
+
+            cleanUser.politicalCareer.bribesRefused = 5;
+            AchievementManager.checkPeriodicAchievements(cleanUser);
+            expect(isAchievementUnlocked('clean_hands')).toBe(true);
+
+            // Disqualified progress if bribe accepted
+            const bribedUser = createBaseUser({
+                politicalCareer: { officeKey: 'mayor', tier: 3, bribesRefused: 5, bribesAccepted: 1 }
+            });
+            expect(getSingleAchievementProgress('clean_hands', bribedUser).label).toContain('Disqualified');
+
+            // 2. Workaholic Statesperson (full term at 65+ hrs/wk)
+            const workaholic = createBaseUser({
+                careerTrack: 'politician',
+                jobTitle: 'City Council Member',
+                jobSalary: 55000,
+                politicalCareer: {
+                    officeKey: 'city_council',
+                    officeTitle: 'City Council Member',
+                    officeCountry: 'United States',
+                    tier: 2,
+                    termYear: 1,
+                    termLength: 2,
+                    weeklyAgenda: { economy: 18, infrastructure: 18, social_issues: 16, environment: 16 }
+                }
+            });
+            GameLogic.processPoliticalAgeUp(workaholic, () => 0.5);
+            expect(workaholic.politicalCareer.overworkYearsInTerm).toBe(1);
+            expect(workaholic.politicalCareer.overworkTermCompleted).toBe(false);
+            GameLogic.processPoliticalAgeUp(workaholic, () => 0.5);
+            expect(workaholic.politicalCareer.overworkTermCompleted).toBe(true);
+            AchievementManager.checkPeriodicAchievements(workaholic);
+            expect(isAchievementUnlocked('workaholic_statesperson')).toBe(true);
+
+            // 3. Teflon Politician (win re-election with >= 50% Scandal Heat)
+            const teflon = createBaseUser({
+                careerTrack: 'politician',
+                jobTitle: 'Mayor',
+                jobSalary: 140000,
+                politicalCareer: {
+                    officeKey: 'mayor',
+                    officeTitle: 'Mayor',
+                    officeCountry: 'United States',
+                    tier: 3,
+                    scandalHeat: 60,
+                    reelectionDue: true,
+                    reelectionOfficeKey: 'mayor',
+                    officesHeld: ['mayor'],
+                    highestTierReached: 3
+                }
+            });
+            GameLogic.startPoliticalCampaign(teflon, 'mayor', 'Independent', () => 0.3);
+            teflon.politicalCareer.activeCampaign.pollSupport = 85;
+            const winTeflon = GameLogic.resolveElectionDay(teflon, () => 0.6);
+            expect(winTeflon.won).toBe(true);
+            expect(teflon.politicalCareer.teflonWins).toBe(1);
+            AchievementManager.checkPeriodicAchievements(teflon);
+            expect(isAchievementUnlocked('teflon_politician')).toBe(true);
+        });
+    });
+
+    describe('13. Cross-System Integration & Edge-Case Regressions', () => {
+        test('enforces pollSupport + rival.pollSupport <= 100 across fundraising, rallies, debates, and attack ads', () => {
+            const user = createBaseUser({
+                money: 5000000,
+                politicalCareer: { campaignWarChest: 200000, highestTierReached: 6, officesHeld: ['mayor'] }
+            });
+            const startRes = GameLogic.startPoliticalCampaign(user, 'mayor', 'Progressive Alliance', () => 0.1);
+            expect(startRes.ok).toBe(true);
+            const camp = user.politicalCareer.activeCampaign;
+            camp.pollSupport = 68;
+            camp.rival.pollSupport = 52; // simulated stale pre-fix high rival
+
+            GameLogic.fundraiseForCampaign(user, 'grassroots', () => 0.5);
+            expect(camp.pollSupport + camp.rival.pollSupport).toBeLessThanOrEqual(100);
+
+            camp.rival.pollSupport = 60;
+            GameLogic.runCampaignActivity(user, 'rally');
+            expect(camp.pollSupport + camp.rival.pollSupport).toBeLessThanOrEqual(100);
+
+            camp.rival.pollSupport = 55;
+            GameLogic.answerDebateQuestion(user, 2);
+            expect(camp.pollSupport + camp.rival.pollSupport).toBeLessThanOrEqual(100);
+
+            camp.rival.pollSupport = 60;
+            GameLogic.runAttackAd(user, () => 0.1); // blind backfire (+4 rival)
+            expect(camp.pollSupport + camp.rival.pollSupport).toBeLessThanOrEqual(100);
+        });
+
+        test('School Board can hit 72h Max Grind preset, display / 72 hrs/wk + live slider hooks, and trigger Workaholic burnout', () => {
+            const sbUser = createBaseUser({
+                careerTrack: 'politician',
+                jobTitle: 'School Board Director',
+                jobSalary: 12000,
+                health: 95,
+                happiness: 85,
+                politicalCareer: {
+                    officeKey: 'school_board',
+                    officeTitle: 'School Board Director',
+                    officeCountry: 'United States',
+                    tier: 1,
+                    termYear: 1,
+                    termLength: 4
+                }
+            });
+            const presetRes = GameLogic.applyPoliticalAgendaPreset(sbUser, 'max_grind');
+            expect(presetRes.totalHours).toBe(72);
+
+            const modalHtml = buildPoliticalAgendaModalHtml(sbUser);
+            expect(modalHtml).toContain('72 / 72 hrs/wk');
+            expect(modalHtml).toContain('data-live-target="agenda-hrs-education"');
+            expect(modalHtml).toContain('id="agenda-hrs-education"');
+
+            const ageRes = GameLogic.processPoliticalAgeUp(sbUser, () => 0.5);
+            expect(sbUser.health).toBeLessThan(95);
+            expect(sbUser.politicalCareer.overworkYearsInTerm).toBe(1);
+            expect(ageRes.logs.some(l => l.msg.includes('Severe overwork (72 hrs/wk)'))).toBe(true);
+        });
+
+        test('handleFinances invokes processPoliticalAgeUp once and does not double-pay pension + salary on Head of State term limit', async () => {
+            const pres = createBaseUser({
+                age: 50,
+                money: 100000,
+                country: 'United States',
+                city: 'Austin',
+                careerTrack: 'politician',
+                jobTitle: 'President',
+                jobSalary: 400000,
+                isRetired: false,
+                retirementPension: 0,
+                politicalCareer: {
+                    officeKey: 'head_of_state',
+                    officeTitle: 'President',
+                    officeCountry: 'United States',
+                    tier: 6,
+                    termYear: 4,
+                    termLength: 4,
+                    consecutiveTerms: 2,
+                    officesHeld: ['head_of_state'],
+                    highestTierReached: 6
+                }
+            });
+            state.gameState = { user: pres, pendingEvents: [], completedEventsHistory: [], lifeLog: [{ age: 50, events: [] }] };
+            const polSpy = jest.spyOn(GameLogic, 'processPoliticalAgeUp');
+
+            await handleFinances(pres);
+
+            expect(polSpy).toHaveBeenCalledTimes(1);
+            expect(pres.politicalCareer.retiredHeadOfState).toBe(true);
+            expect(pres.isRetired).toBe(true);
+            const allMsgs = state.gameState.lifeLog.flatMap(l => l.events.map(e => e.msg));
+            expect(allMsgs.some(m => m.includes('Received your pension of'))).toBe(false);
+            expect(allMsgs.some(m => m.includes('Head of State stipend'))).toBe(false);
+            expect(allMsgs.some(m => m.includes('earned $400,000'))).toBe(true);
+            polSpy.mockRestore();
+        });
+
+        test('prison blocks post-office gigs & speaking tour, vacate clears pending bribe, non-pol render does not cache, and Tier 1-2 lobbyists are local', () => {
+            const jailedMayor = createBaseUser({
+                inPrison: true,
+                careerTrack: null,
+                politicalCareer: {
+                    officeKey: null,
+                    highestTierReached: 6,
+                    retiredHeadOfState: true,
+                    officesHeld: ['mayor', 'head_of_state']
+                }
+            });
+            expect(GameLogic.getAvailablePostOfficeGigs(jailedMayor)).toEqual([]);
+            expect(GameLogic.performPostOfficeGig(jailedMayor, 'publish_memoir').ok).toBe(false);
+            expect(GameLogic.giveRetiredSpeakingTour(jailedMayor).ok).toBe(false);
+
+            // vacatePoliticalOffice clears cached pendingPoliticalBribe
+            const holder = createBaseUser({
+                careerTrack: 'politician',
+                lifeEventFlags: { pendingPoliticalBribe: { actorName: 'Don', payout: 50000 } },
+                politicalCareer: { officeKey: 'mayor', tier: 3, highestTierReached: 3 }
+            });
+            // While holding office, post-office CTA is suppressed in recommendations
+            expect(buildRecommendations(holder).some(r => r.id === 'politician-post-office')).toBe(false);
+
+            GameLogic.vacatePoliticalOffice(holder, { clearJobFields: true });
+            expect(holder.lifeEventFlags.pendingPoliticalBribe).toBeUndefined();
+            expect(buildRecommendations(holder).some(r => r.id === 'politician-post-office')).toBe(true);
+
+            // Non-politician preview (e.g. God Mode Events list) does not persist pendingPoliticalBribe
+            const civilian = createBaseUser({ careerTrack: null, lifeEventFlags: {} });
+            LIFE_EVENTS.political_backroom_bribe.render(civilian);
+            expect(civilian.lifeEventFlags.pendingPoliticalBribe).toBeUndefined();
+
+            // Tier 1-2 lobbyist offers draw from local organizations rather than national Capitol coalitions
+            const tier1Council = createBaseUser({
+                careerTrack: 'politician',
+                politicalCareer: { officeKey: 'city_council', officeTitle: 'City Council Member', tier: 2 }
+            });
+            const eligibleTier2 = GameLogic.POLITICAL_BRIBE_PARTIES.filter(p => 2 >= p.minTier && 2 <= p.maxTier);
+            const lobbyIdx = eligibleTier2.findIndex(p => p.type === 'lobbyist');
+            const offer = GameLogic.generatePoliticalBribeOffer(tier1Council, () => (lobbyIdx + 0.1) / eligibleTier2.length);
+            expect(offer.partyType).toBe('lobbyist');
+            expect(['Metro Contractors Association', 'Citywide Hospitality & Retail Guild', 'Civic Transit Vendors Coalition']).toContain(offer.orgName);
         });
     });
 });

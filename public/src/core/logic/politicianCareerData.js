@@ -301,6 +301,113 @@ export function getLocalizedOfficeTitle(officeKey, country = 'United States') {
     return office?.defaultTitle || 'Public Official';
 }
 
+export const OFFICE_JURISDICTIONS = {
+    school_board: {
+        tier: 1,
+        scopeTag: 'School District',
+        getLocationLabel: (city) => `${city} School District`,
+        getEnactedPhrase: (city) => `District policies updated across ${city}'s schools.`,
+        blockedBody: 'the school board',
+        impeachBody: 'the school district board',
+        getElectionPlace: (city) => `in ${city}`,
+        townHallLabel: 'School District Town Hall',
+        pressLabel: 'District Press Briefing',
+        galaLabel: 'Community School Benefit',
+        legislationHeader: 'District Measures & Policies',
+        summitHeader: 'Regional Summits'
+    },
+    city_council: {
+        tier: 2,
+        scopeTag: 'Municipal',
+        getLocationLabel: (city, country) => `${city}, ${country}`,
+        getEnactedPhrase: (city) => `Municipal ordinances updated across ${city}.`,
+        blockedBody: 'the city council',
+        impeachBody: 'the city council',
+        getElectionPlace: (city) => `in ${city}`,
+        townHallLabel: 'City Hall Town Hall',
+        pressLabel: 'Local Press Conference',
+        galaLabel: 'Municipal Fundraiser',
+        legislationHeader: 'Sponsor Municipal Ordinances',
+        summitHeader: 'Regional Summits'
+    },
+    mayor: {
+        tier: 3,
+        scopeTag: 'Citywide',
+        getLocationLabel: (city, country) => `${city}, ${country}`,
+        getEnactedPhrase: (city) => `Citywide policies updated across ${city}.`,
+        blockedBody: 'the city council',
+        impeachBody: 'the city council',
+        getElectionPlace: (city) => `of ${city}`,
+        townHallLabel: 'Citywide Town Hall',
+        pressLabel: 'City Hall Press Conference',
+        galaLabel: 'Civic Charity Gala',
+        legislationHeader: 'Sponsor City Legislation',
+        summitHeader: 'Regional Summits'
+    },
+    legislator: {
+        tier: 4,
+        scopeTag: 'National',
+        getLocationLabel: (_city, country) => country,
+        getEnactedPhrase: (_city, country) => `National statutes updated across ${country}.`,
+        blockedBody: 'national chamber voting',
+        impeachBody: 'the legislature',
+        getElectionPlace: (_city, country) => `in ${country}`,
+        townHallLabel: 'Constituent Town Hall',
+        pressLabel: 'Televised Press Conference',
+        galaLabel: 'Civic Charity Gala',
+        legislationHeader: 'Sponsor National Legislation',
+        summitHeader: 'Diplomatic Summits'
+    },
+    regional_exec: {
+        tier: 5,
+        scopeTag: 'Regional',
+        getLocationLabel: (_city, country) => `Regional · ${country}`,
+        getEnactedPhrase: (_city, country) => `Regional laws updated across your region of ${country}.`,
+        blockedBody: 'the regional assembly',
+        impeachBody: 'the regional legislature',
+        getElectionPlace: (_city, country) => `for your region in ${country}`,
+        townHallLabel: 'Regional Town Hall',
+        pressLabel: 'Regional Press Conference',
+        galaLabel: 'Regional Charity Gala',
+        legislationHeader: 'Sponsor Regional Legislation',
+        summitHeader: 'Trade Missions & Summits'
+    },
+    head_of_state: {
+        tier: 6,
+        scopeTag: 'National',
+        getLocationLabel: (_city, country) => country,
+        getEnactedPhrase: (_city, country) => `Active national laws updated across ${country}.`,
+        blockedBody: 'national chamber voting',
+        impeachBody: 'the national legislature',
+        getElectionPlace: (_city, country) => `of ${country}`,
+        townHallLabel: 'National Town Hall',
+        pressLabel: 'National Televised Press Conference',
+        galaLabel: 'State Charity Gala',
+        legislationHeader: 'Sponsor National Legislation',
+        summitHeader: 'Diplomatic Summits'
+    }
+};
+
+export function getOfficeJurisdictionMeta(officeKey, user = {}) {
+    const city = (user && typeof user.city === 'string' && user.city.trim()) ? user.city.trim() : 'your city';
+    const country = (user && typeof user.country === 'string' && user.country.trim()) ? user.country.trim() : 'your nation';
+    const spec = OFFICE_JURISDICTIONS[officeKey] || OFFICE_JURISDICTIONS.city_council;
+    return {
+        tier: spec.tier,
+        scopeTag: spec.scopeTag,
+        locationLabel: spec.getLocationLabel(city, country),
+        enactedPhrase: spec.getEnactedPhrase(city, country),
+        blockedBody: spec.blockedBody,
+        impeachBody: spec.impeachBody,
+        electionPlace: spec.getElectionPlace(city, country),
+        townHallLabel: spec.townHallLabel,
+        pressLabel: spec.pressLabel,
+        galaLabel: spec.galaLabel,
+        legislationHeader: spec.legislationHeader,
+        summitHeader: spec.summitHeader
+    };
+}
+
 export const POLITICAL_PARTIES = [
     { key: 'Independent', name: 'Independent', badge: 'bg-slate-700 text-slate-200 border-slate-500/40' },
     { key: 'Progressive Alliance', name: 'Progressive Alliance', badge: 'bg-sky-900/50 text-sky-300 border-sky-500/40' },
@@ -314,25 +421,48 @@ export const POLITICAL_BILLS = [
         id: 'youth_clinic_grant',
         title: 'Local Youth & Family Clinic Grant',
         minTier: 1,
+        maxTier: 3,
         description: 'Expands preventive community checkup subsidies by 15% and lifts public approval.',
         effects: { taxModifier: 0.01, healthSubsidy: 0.15, businessBoom: 0 },
         approvalDelta: 6,
         scandalDelta: 0
     },
     {
+        id: 'school_stem_modernization',
+        title: 'District STEM & Classroom Upgrade',
+        minTier: 1,
+        maxTier: 3,
+        description: 'Modernizes school labs and STEM workshops across local campuses (+3% local workforce demand).',
+        effects: { taxModifier: 0, healthSubsidy: 0, businessBoom: 0.03 },
+        approvalDelta: 5,
+        scandalDelta: 0
+    },
+    {
         id: 'small_biz_permitting_reform',
         title: 'Main Street Permitting Fast-Track',
         minTier: 2,
+        maxTier: 3,
         description: 'Cuts red tape for local enterprises (+6% consumer business demand).',
         effects: { taxModifier: 0, healthSubsidy: 0, businessBoom: 0.06 },
         approvalDelta: 4,
         scandalDelta: 0
     },
     {
+        id: 'neighborhood_transit_ordinance',
+        title: 'Neighborhood Transit & Revitalization Ordinance',
+        minTier: 2,
+        maxTier: 3,
+        description: 'Funds safer crosswalks, local transit stops, and main street storefronts (+4% business demand, +1% tax).',
+        effects: { taxModifier: 0.01, healthSubsidy: 0, businessBoom: 0.04 },
+        approvalDelta: 6,
+        scandalDelta: 0
+    },
+    {
         id: 'municipal_tax_relief',
         title: 'Middle-Class Municipal Tax Cut',
         minTier: 3,
-        description: 'Reduces effective tax burden (-3%) and boosts popularity with working families.',
+        maxTier: 3,
+        description: 'Reduces effective local tax burden (-3%) and boosts popularity with city families.',
         effects: { taxModifier: -0.03, healthSubsidy: 0, businessBoom: 0.02 },
         approvalDelta: 8,
         scandalDelta: 0
@@ -340,7 +470,7 @@ export const POLITICAL_BILLS = [
     {
         id: 'civic_transparency_act',
         title: 'Civic Ethics & Transparency Act',
-        minTier: 3,
+        minTier: 1,
         description: 'Audits public procurement contracts to cool scandal heat (-12) and bolster trust.',
         effects: { taxModifier: 0, healthSubsidy: 0, businessBoom: 0 },
         approvalDelta: 5,
@@ -350,7 +480,7 @@ export const POLITICAL_BILLS = [
         id: 'universal_clinic_subsidy',
         title: 'Universal Primary Care Subsidy',
         minTier: 4,
-        description: 'Subsidizes medical visits by +30% nationwide while modestly raising top tax revenue (+2%).',
+        description: 'Subsidizes medical visits by +30% across your jurisdiction while modestly raising top tax revenue (+2%).',
         effects: { taxModifier: 0.02, healthSubsidy: 0.30, businessBoom: 0 },
         approvalDelta: 9,
         scandalDelta: 0
@@ -375,7 +505,7 @@ export const POLITICAL_BILLS = [
     },
     {
         id: 'national_tax_reform',
-        title: 'Sweeping National Tax Simplification',
+        title: 'Broad Tax Simplification Act',
         minTier: 5,
         description: 'Lowers tax burden by -3% and stimulates +5% market demand across businesses.',
         effects: { taxModifier: -0.03, healthSubsidy: 0, businessBoom: 0.05 },
@@ -389,6 +519,16 @@ export const POLITICAL_BILLS = [
         description: 'Signature national bill adding +10% business demand and +25% clinic subsidies.',
         effects: { taxModifier: -0.02, healthSubsidy: 0.25, businessBoom: 0.10 },
         approvalDelta: 11,
+        scandalDelta: 0
+    },
+    {
+        id: 'national_clean_energy_pact',
+        title: 'National Clean Energy & Grid Act',
+        minTier: 6,
+        maxTier: 6,
+        description: 'Expands clean grid capacity and preventive health grants (+6% business demand, +10% clinic subsidies).',
+        effects: { taxModifier: 0, healthSubsidy: 0.10, businessBoom: 0.06 },
+        approvalDelta: 8,
         scandalDelta: 0
     },
     {
@@ -432,6 +572,7 @@ export const DEBATE_QUESTIONS = [
     },
     {
         id: 'pac_money_attack',
+        minTier: 2,
         prompt: 'Your opponent accuses you of catering to wealthy donors instead of everyday citizens. How do you respond?',
         choices: [
             { label: 'Cite real small-donor support and release full disclosures', supportDelta: 5, approvalDelta: 4, smartsReq: 50, feedback: 'Calling for full transparency neutralized the attack.' },
@@ -486,6 +627,7 @@ export const DEBATE_QUESTIONS = [
     },
     {
         id: 'trade_policy',
+        minTier: 4,
         prompt: 'Domestic manufacturers face steep foreign tariffs and supply chain shocks. How do you respond?',
         choices: [
             { label: 'Negotiate reciprocal trade pacts and domestic R&D credits', supportDelta: 6, approvalDelta: 4, smartsReq: 60, feedback: 'Executive presence and policy depth won undecided voters.' },
@@ -522,6 +664,7 @@ export const DEBATE_QUESTIONS = [
     },
     {
         id: 'digital_privacy',
+        minTier: 4,
         prompt: 'Tech firms face scrutiny over personal data leaks. What regulation will you champion?',
         choices: [
             { label: 'Require explicit opt-in consent and steep breach penalties', supportDelta: 6, approvalDelta: 4, smartsReq: 55, feedback: 'Voters praised standing up for digital rights.' },
@@ -531,11 +674,56 @@ export const DEBATE_QUESTIONS = [
     },
     {
         id: 'crisis_leadership',
+        minTier: 5,
         prompt: 'If a major storm or economic downturn strikes next winter, how will your administration lead?',
         choices: [
-            { label: 'Pre-fund emergency reserves and coordinate with local mayors daily', supportDelta: 6, approvalDelta: 5, smartsReq: 50, feedback: 'Calm preparedness looked genuinely presidential.' },
+            { label: 'Pre-fund emergency reserves and coordinate with local mayors daily', supportDelta: 6, approvalDelta: 5, smartsReq: 50, feedback: 'Calm preparedness looked genuinely executive-ready.' },
             { label: 'Form an emergency business-labor recovery task force', supportDelta: 4, approvalDelta: 3, smartsReq: 45, feedback: 'Stakeholders welcomed collaborative planning.' },
             { label: 'Wait to see how poll numbers look before acting', supportDelta: -6, approvalDelta: -6, smartsReq: 0, feedback: 'Your answer confirmed voters’ worst fears about hesitation.' }
+        ]
+    },
+    {
+        id: 'school_bus_safety',
+        minTier: 1,
+        maxTier: 3,
+        prompt: 'Parents report aging school buses and overcrowded morning routes. How do you fix student transit?',
+        choices: [
+            { label: 'Phase in clean buses with route tracking and hire trained drivers', supportDelta: 6, approvalDelta: 5, smartsReq: 45, feedback: 'Parents applauded the practical student safety upgrade.' },
+            { label: 'Partner with local garages to speed up maintenance turnarounds', supportDelta: 4, approvalDelta: 3, smartsReq: 40, feedback: 'Fiscally cautious residents backed the partnership.' },
+            { label: 'Tell families to carpool and cancel outer bus routes', supportDelta: -6, approvalDelta: -5, smartsReq: 0, feedback: 'Working parents immediately pushed back at the plan.' }
+        ]
+    },
+    {
+        id: 'neighborhood_parks_roads',
+        minTier: 1,
+        maxTier: 3,
+        prompt: 'Sidewalks are cracked and neighborhood parks need upkeep. Where should local maintenance dollars go first?',
+        choices: [
+            { label: 'Publish a transparent pothole & park repair schedule by neighborhood', supportDelta: 6, approvalDelta: 4, smartsReq: 45, feedback: 'Voters loved clear accountability for everyday services.' },
+            { label: 'Prioritize busy school zones and senior crosswalks first', supportDelta: 5, approvalDelta: 4, smartsReq: 40, feedback: 'Families and retirees welcomed the safety-first focus.' },
+            { label: 'Spend the park fund on a ceremonial granite monument at City Hall', supportDelta: -6, approvalDelta: -5, smartsReq: 0, feedback: 'Neighborhood associations mocked the vanity project.' }
+        ]
+    },
+    {
+        id: 'downtown_zoning_shops',
+        minTier: 2,
+        maxTier: 3,
+        prompt: 'Empty storefronts sit beside stalled apartment permits downtown. How do you revive the city core?',
+        choices: [
+            { label: 'Allow mixed-use ground-floor retail with fast storefront grants', supportDelta: 6, approvalDelta: 4, smartsReq: 50, feedback: 'Local merchants and young renters rallied behind your vision.' },
+            { label: 'Host weekend street markets while cutting sidewalk cafe fees', supportDelta: 5, approvalDelta: 3, smartsReq: 40, feedback: 'Low-cost placemaking drew warm neighborhood support.' },
+            { label: 'Freeze all new permits indefinitely until traffic vanishes', supportDelta: -5, approvalDelta: -4, smartsReq: 0, feedback: 'Builders and shopkeepers warned it would stall the city.' }
+        ]
+    },
+    {
+        id: 'library_youth_budget',
+        minTier: 1,
+        maxTier: 3,
+        prompt: 'After-school tutoring and public library hours are facing tight budget pressure. What is your call?',
+        choices: [
+            { label: 'Protect library hours and expand free after-school STEM tutoring', supportDelta: 6, approvalDelta: 5, smartsReq: 45, feedback: 'Educators and parents cheered your investment in youth.' },
+            { label: 'Recruit local college mentors and business sponsors to share costs', supportDelta: 5, approvalDelta: 3, smartsReq: 45, feedback: 'Smart community pooling won pragmatic praise.' },
+            { label: 'Close neighborhood branches every Friday to save paper costs', supportDelta: -6, approvalDelta: -5, smartsReq: 0, feedback: 'Residents bristled at cutting vital community spaces.' }
         ]
     }
 ];
@@ -595,7 +783,7 @@ export const DIPLOMATIC_SUMMITS = [
         id: 'cultural_heritage_expo',
         title: 'World Cultural & Tourism Expo',
         minTier: 5,
-        summary: 'Showcases national heritage globally and lifts civic pride.',
+        summary: 'Showcases regional & national heritage globally and lifts civic pride.',
         approvalDelta: 5,
         smartsDelta: 1,
         happinessDelta: 5,

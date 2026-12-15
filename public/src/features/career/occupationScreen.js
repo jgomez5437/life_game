@@ -611,16 +611,17 @@ export const renderActivities = () => {
                 </button>
             `;
         }
-        if (user.politicalCareer?.retiredHeadOfState && user.careerTrack !== 'politician') {
+        if ((user.politicalCareer?.retiredHeadOfState || (user.politicalCareer?.highestTierReached || 0) >= 3) && user.careerTrack !== 'politician') {
+            const isHeadAlumni = Boolean(user.politicalCareer?.retiredHeadOfState);
             opportunityCards += `
                 <button type="button" data-action="openPoliticianHub" class="w-full text-left bg-amber-950/25 p-3.5 rounded-xl border border-amber-500/40 hover:border-amber-400 transition flex items-center justify-between">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-                            <i class="fas fa-microphone"></i>
+                            <i class="fas ${isHeadAlumni ? 'fa-microphone' : 'fa-book'}"></i>
                         </div>
                         <div>
-                            <div class="text-[10px] uppercase font-extrabold tracking-wider text-amber-400">Statesperson Emeritus</div>
-                            <h3 class="font-bold text-white text-sm">Former Head of State Hub &amp; Tours</h3>
+                            <div class="text-[10px] uppercase font-extrabold tracking-wider text-amber-400">${isHeadAlumni ? 'Statesperson Emeritus' : 'Political Alumni'}</div>
+                            <h3 class="font-bold text-white text-sm">${isHeadAlumni ? 'Former Head of State Hub & Tours' : 'Former Official Hub & Memoirs'}</h3>
                         </div>
                     </div>
                     <i class="fas fa-chevron-right text-amber-400 text-xs"></i>
