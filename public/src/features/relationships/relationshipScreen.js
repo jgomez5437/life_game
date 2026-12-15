@@ -16,6 +16,12 @@ const persistRelationshipChange = () => {
         window.saveGame();
     }
 };
+
+const showInteractionFeedback = (text, tone = 'neutral') => {
+    if (typeof UI.showToast === 'function') {
+        UI.showToast({ text, tone, durationMs: 3000 });
+    }
+};
 // --- DEAD NPC HELPER ---
 /**
  * Checks if an NPC is deceased.
@@ -108,7 +114,6 @@ export const addNewRelationship = (name, age, type, status, category = 'friend')
 };
 
 let _relationshipFilter = 'all';
-let _lastInteractionFeedback = null;
 
 export const setRelationshipFilter = (filter = 'all') => {
     _relationshipFilter = filter || 'all';
@@ -463,32 +468,13 @@ export const renderPersonInteraction = (id, backAction = null) => {
 
     const interactionFamilyContext = resolveFamilyContextLabel(person, user, (r) => !isDeadNPC(r));
 
-    let feedbackBannerHtml = '';
-    if (_lastInteractionFeedback && _lastInteractionFeedback.personId === id) {
-        const fb = _lastInteractionFeedback;
-        _lastInteractionFeedback = null;
-        const toneStyles = fb.tone === 'good'
-            ? 'bg-emerald-950/70 border-emerald-500/40 text-emerald-200'
-            : fb.tone === 'bad'
-                ? 'bg-rose-950/70 border-rose-500/40 text-rose-200'
-                : 'bg-slate-800 border-slate-600 text-slate-200';
-        const toneIcon = fb.tone === 'good'
-            ? 'fa-circle-check text-emerald-400'
-            : fb.tone === 'bad'
-                ? 'fa-circle-exclamation text-rose-400'
-                : 'fa-circle-info text-blue-400';
-        feedbackBannerHtml = `
-            <div class="mb-4 px-3.5 py-2.5 rounded-xl border ${toneStyles} text-xs font-semibold flex items-center gap-2.5 fade-in">
-                <i class="fas ${toneIcon} text-sm"></i>
-                <span>${Utils.escapeHtml(fb.text)}</span>
-            </div>
-        `;
-    }
-
     UI.updateBottomNav('social');
     const container = document.getElementById('game-container');
+    const existingRoot = container?.firstElementChild;
+    const isSamePersonRefresh = existingRoot?.dataset?.personInteractionId === String(id);
+    const prevScrollTop = isSamePersonRefresh ? container.scrollTop : null;
     container.innerHTML = `
-        <div class="fade-in flex flex-col max-w-lg mx-auto pb-4">
+        <div data-person-interaction-id="${Utils.escapeHtml(person.id)}" class="fade-in flex flex-col max-w-lg mx-auto pb-4">
             <div class="mb-4">
                 <button data-action="${targetBackAction}" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
                     <i class="fas fa-arrow-left"></i> ${backLabel}
@@ -522,8 +508,6 @@ export const renderPersonInteraction = (id, backAction = null) => {
                 </div>
             </div>
 
-            ${feedbackBannerHtml}
-
             ${hasPurchasedPack('god_mode') ? `
                 <button data-action="renderGodModeAvatarModal" data-args="&apos;person&apos;, &apos;${Utils.escapeHtml(person.id)}&apos;" class="w-full py-2.5 mb-4 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-xl font-bold text-xs transition flex items-center justify-center gap-1.5 shadow">
                     <i class="fas fa-user-edit text-amber-400"></i> Edit Appearance (God Mode)
@@ -536,6 +520,11 @@ export const renderPersonInteraction = (id, backAction = null) => {
             </div>
         </div>
     `;
+    if (prevScrollTop !== null) {
+        container.scrollTop = prevScrollTop;
+    } else {
+        container.scrollTop = 0;
+    }
 };
 
 function showBlockedInteractionModal(person, action, reason, user) {
@@ -601,7 +590,6 @@ export const performRelationshipAction = (personId, actionKey) => {
             addLog(`${person.name} accepted your friend request!`, 'good');
             UI.updateHeader(user);
             persistRelationshipChange();
-            _lastInteractionFeedback = { personId, tone: 'good', text: `${person.name} is now your friend!` };
             UI.showModal('Success', `${Utils.escapeHtml(person.name)} is now your friend!`);
             renderPersonInteraction(personId);
         } else {
@@ -610,8 +598,8 @@ export const performRelationshipAction = (personId, actionKey) => {
             addLog(`${person.name} rejected your friend request.`, 'bad');
             UI.updateHeader(user);
             persistRelationshipChange();
-            _lastInteractionFeedback = { personId, tone: 'bad', text: `${person.name} declined. (-10 Status, -5 Happiness)` };
             renderPersonInteraction(personId);
+            showInteractionFeedback(`${person.name} declined. (-10 Status, -5 Happiness)`, 'bad');
         }
         return; // Skip normal status update and logging
     }
@@ -624,7 +612,6 @@ export const performRelationshipAction = (personId, actionKey) => {
         addLog(`You asked ${person.name} to be your ${person.type}, and they said yes! (+10 Happiness)`, 'good');
         UI.updateHeader(user);
         persistRelationshipChange();
-        _lastInteractionFeedback = { personId, tone: 'good', text: `${person.name} is now your ${person.type}!` };
         UI.showModal('Success', `${Utils.escapeHtml(person.name)} is now your ${Utils.escapeHtml(person.type)}!`);
         renderPersonInteraction(personId);
         return;
@@ -637,7 +624,6 @@ export const performRelationshipAction = (personId, actionKey) => {
         addLog(`You broke up with ${person.name}. (-15 Happiness)`, 'bad');
         UI.updateHeader(user);
         persistRelationshipChange();
-        _lastInteractionFeedback = { personId, tone: 'bad', text: `You and ${person.name} broke up.` };
         UI.showModal('Break Up', `You and ${Utils.escapeHtml(person.name)} have gone your separate ways.`);
         renderPersonInteraction(personId);
         return;
@@ -656,10 +642,10 @@ export const performRelationshipAction = (personId, actionKey) => {
         person.interactedThisYear = true;
         GameLogic.adjustStat(user, 'happiness', -25);
         addLog(`You divorced ${person.name}, paying ${Utils.formatMoney(alimony)} in the settlement. (-25 Happiness)`, 'bad');
-        UI.showModal('Divorced', `You and ${Utils.escapeHtml(person.name)} are no longer married.`);
+        const settlementNote = alimony > 0 ? ` Divorce settlement paid: ${Utils.formatMoney(alimony)}.` : '';
+        UI.showModal('Divorced', `You and ${Utils.escapeHtml(person.name)} are no longer married.${settlementNote}`);
         UI.updateHeader(user);
         persistRelationshipChange();
-        _lastInteractionFeedback = { personId, tone: 'bad', text: `Divorce finalized (-${Utils.formatMoney(alimony)}).` };
         renderPersonInteraction(personId);
         return;
     }
@@ -677,14 +663,14 @@ export const performRelationshipAction = (personId, actionKey) => {
             addLog(`You and ${person.name} are expecting a baby! (+15 Happiness)`, 'good');
             UI.updateHeader(user);
             persistRelationshipChange();
-            _lastInteractionFeedback = { personId, tone: 'good', text: `Expecting a baby with ${person.name}!` };
             UI.showModal('Great News!', `You're expecting a baby with ${Utils.escapeHtml(person.name)}!`);
+            renderPersonInteraction(personId);
         } else {
             addLog(`You and ${person.name} tried for a baby, but no luck this year.`, 'neutral');
             persistRelationshipChange();
-            _lastInteractionFeedback = { personId, tone: 'neutral', text: 'Tried for a baby — no luck this year.' };
+            renderPersonInteraction(personId);
+            showInteractionFeedback('Tried for a baby — no luck this year.', 'neutral');
         }
-        renderPersonInteraction(personId);
         return;
     }
 
@@ -742,18 +728,17 @@ export const performRelationshipAction = (personId, actionKey) => {
     persistRelationshipChange();
 
     const deltaLabel = delta !== 0 ? ` (${delta > 0 ? '+' : ''}${delta} Status -> ${person.status}%)` : ` (Status ${person.status}%)`;
-    _lastInteractionFeedback = {
-        personId,
-        tone: color,
-        text: `${action.name} complete${deltaLabel}.${pregnancyAnnouncement ? ' Expecting a baby!' : ''}`
-    };
 
     if (pregnancyAnnouncement) {
         UI.showModal('Great News!', `${Utils.escapeHtml(person.name)}'s relationship status is now ${person.status}%.${pregnancyAnnouncement}`);
     }
 
-    // Refresh interaction screen immediately with one-shot feedback
+    // Refresh interaction screen immediately
     renderPersonInteraction(personId);
+
+    if (!pregnancyAnnouncement) {
+        showInteractionFeedback(`${action.name} complete${deltaLabel}.`, color);
+    }
 };
 
 // --- SPEND TIME WITH ALL ---

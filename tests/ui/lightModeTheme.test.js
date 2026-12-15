@@ -142,6 +142,17 @@ describe('Light Mode Theme & UI Contrast Verification', () => {
             expect(cssContent).toContain('body.light-mode .skill-summary-card');
             expect(cssContent).toContain('body.light-mode .skills-tab-btn:not(.bg-indigo-600)');
         });
+
+        test('styles.css contains floating bottom toast positioning and light mode contrast overrides', () => {
+            expect(cssContent).toContain('#ui-toast-host');
+            expect(cssContent).toContain('#bottom-nav:not(.hidden) ~ #ui-toast-host');
+            expect(cssContent).toContain('body.desktop-panels-active #ui-toast-host');
+            expect(cssContent).toContain('left: calc(50% - 20px)');
+            expect(cssContent).toContain('calc(100vw - 680px - 2rem)');
+            expect(cssContent).toContain('body.light-mode .ui-toast-good');
+            expect(cssContent).toContain('body.light-mode .ui-toast-bad');
+            expect(cssContent).toContain('body.light-mode .ui-toast-neutral');
+        });
     });
 
     describe('Feature Screens DOM Markup', () => {

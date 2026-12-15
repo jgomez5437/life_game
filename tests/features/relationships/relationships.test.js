@@ -60,6 +60,9 @@ describe('Dead NPC Interaction Guard (H-13)', () => {
         UI.renderScreen = mockUI.renderScreen;
         UI.updateHeader = mockUI.updateHeader;
         UI.hideModal = mockUI.hideModal;
+        if (typeof UI.hideToast === 'function') {
+            UI.hideToast({ immediate: true });
+        }
 
         state.gameState = {
             _slotId: 'slot_1',
@@ -387,6 +390,120 @@ describe('Dead NPC Interaction Guard (H-13)', () => {
             expect(outerDiv.classList.contains('max-w-lg')).toBe(true);
             expect(container.querySelector('.overflow-y-auto')).toBeNull();
             expect(container.querySelector('.custom-scrollbar')).toBeNull();
+        });
+    });
+
+    describe('Social Action Floating Confirmation Toast & Scroll Preservation', () => {
+        afterEach(() => {
+            UI.hideToast({ immediate: true });
+            jest.useRealTimers();
+        });
+
+        test('routine social action displays floating bottom toast outside #game-container without inline banner', () => {
+            jest.useFakeTimers();
+            renderPersonInteraction('npc_alive_partner', 'renderRelationships');
+
+            performRelationshipAction('npc_alive_partner', 'call_chat');
+
+            const container = document.getElementById('game-container');
+            expect(container.innerHTML).not.toContain('Call to Chat complete');
+            expect(container.querySelector('.fa-circle-check')).toBeNull();
+
+            const toastHost = document.getElementById('ui-toast-host');
+            expect(toastHost).not.toBeNull();
+            expect(toastHost.parentElement).toBe(document.body);
+            expect(container.contains(toastHost)).toBe(false);
+
+            const toast = toastHost.querySelector('.ui-toast.ui-toast-good');
+            expect(toast).not.toBeNull();
+            expect(toast.textContent).toContain('Call to Chat complete (+10 Status -> 90%).');
+        });
+
+        test('social confirmation toast auto-dismisses after 3000ms and closes immediately on click anywhere', () => {
+            jest.useFakeTimers();
+            renderPersonInteraction('npc_alive_partner', 'renderRelationships');
+
+            // 1. Auto-dismiss at 3000ms
+            performRelationshipAction('npc_alive_partner', 'call_chat');
+            expect(document.querySelector('#ui-toast-host .ui-toast')).not.toBeNull();
+            jest.advanceTimersByTime(2999);
+            expect(document.querySelector('#ui-toast-host .ui-toast')).not.toBeNull();
+            jest.advanceTimersByTime(1);
+            expect(document.querySelector('#ui-toast-host .ui-toast')).toBeNull();
+
+            // 2. Immediate dismiss on clicking anywhere on the screen
+            performRelationshipAction('npc_alive_partner', 'compliment');
+            expect(document.querySelector('#ui-toast-host .ui-toast')).not.toBeNull();
+            document.body.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+            expect(document.querySelector('#ui-toast-host .ui-toast')).toBeNull();
+        });
+
+        test('preserves #game-container.scrollTop on same-person action refresh and resets when opening another person', () => {
+            jest.useFakeTimers();
+            state.gameState.user.relationships.push({
+                id: 'npc_second_living',
+                name: 'Second Friend',
+                age: 26,
+                gender: 'male',
+                type: 'Friend',
+                category: 'friend',
+                status: 60
+            });
+
+            const container = document.getElementById('game-container');
+            renderPersonInteraction('npc_alive_partner', 'renderRelationships');
+            container.scrollTop = 260;
+
+            performRelationshipAction('npc_alive_partner', 'compliment');
+            expect(container.scrollTop).toBe(260);
+
+            renderPersonInteraction('npc_second_living', 'renderRelationships');
+            expect(container.scrollTop).toBe(0);
+        });
+
+        test('modal-bearing actions (ask_out, break_up, file_divorce) show modal without floating toast and include divorce settlement', () => {
+            // 1. break_up on existing partner
+            renderPersonInteraction('npc_alive_partner', 'renderRelationships');
+            performRelationshipAction('npc_alive_partner', 'break_up');
+            expect(mockUI.showModal).toHaveBeenCalledWith('Break Up', expect.stringContaining('Alive Partner'));
+            expect(document.querySelector('#ui-toast-host .ui-toast')).toBeNull();
+
+            // 2. ask_out on eligible friend (after partner breakup; exclude dead partner fixture)
+            state.gameState.user.relationships = state.gameState.user.relationships.filter(r => !r.isDead);
+            state.gameState.user.relationships.push({
+                id: 'npc_crush_friend',
+                name: 'Crush Friend',
+                age: 24,
+                gender: 'female',
+                type: 'Friend',
+                category: 'friend',
+                status: 75
+            });
+            mockUI.showModal.mockClear();
+            renderPersonInteraction('npc_crush_friend', 'renderRelationships');
+            performRelationshipAction('npc_crush_friend', 'ask_out');
+            expect(mockUI.showModal).toHaveBeenCalledWith('Success', expect.stringContaining('Girlfriend'));
+            expect(document.querySelector('#ui-toast-host .ui-toast')).toBeNull();
+
+            // 3. file_divorce on spouse includes settlement amount in modal and no toast
+            state.gameState.user.relationships.push({
+                id: 'npc_spouse',
+                name: 'Spouse Partner',
+                age: 28,
+                gender: 'female',
+                type: 'Wife',
+                category: 'spouse',
+                status: 70
+            });
+            state.gameState.user.money = 100000;
+            mockUI.showModal.mockClear();
+            renderPersonInteraction('npc_spouse', 'renderRelationships');
+            performRelationshipAction('npc_spouse', 'file_divorce');
+            expect(mockUI.showModal).toHaveBeenCalledWith(
+                'Divorced',
+                expect.stringContaining('Divorce settlement paid: $47,500.')
+            );
+            expect(document.querySelector('#ui-toast-host .ui-toast')).toBeNull();
         });
     });
 });

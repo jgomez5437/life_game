@@ -297,4 +297,31 @@ describe('Milestone 2 QOL, Save I/O, ActionRouter & Accessibility', () => {
         expect(state.accountAchievements.spoofed_president).toBeUndefined();
         expect(state.accountAchievements.billionaire).toBeDefined();
     });
+
+    test('Escape (when no modal is open) and numeric tab shortcuts dismiss active floating toast', () => {
+        jest.useFakeTimers();
+        try {
+            const relSpy = jest.spyOn(routeHandlers, 'renderRelationships').mockImplementation(() => {});
+            try {
+                UI.showToast({ text: 'Toast cleared by Escape', tone: 'good' });
+                expect(document.querySelector('#ui-toast-host .ui-toast')).not.toBeNull();
+
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+                expect(document.querySelector('#ui-toast-host .ui-toast')).toBeNull();
+
+                UI.showToast({ text: 'Toast cleared by tab shortcut', tone: 'neutral' });
+                expect(document.querySelector('#ui-toast-host .ui-toast')).not.toBeNull();
+
+                document.dispatchEvent(new KeyboardEvent('keydown', { key: '4', bubbles: true, cancelable: true }));
+                expect(relSpy).toHaveBeenCalledTimes(1);
+                expect(document.querySelector('#ui-toast-host .ui-toast')).toBeNull();
+            } finally {
+                relSpy.mockRestore();
+            }
+        } finally {
+            UI.hideToast({ immediate: true });
+            jest.useRealTimers();
+        }
+    });
 });
+
