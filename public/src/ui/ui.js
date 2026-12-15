@@ -17,6 +17,7 @@ import {
     preserveTabScrollImpl,
     hideBottomNavBarImpl
 } from './uiHelpers.js';
+import { showToast, hideToast } from './toast.js';
 
 const _elements = {
     get name() { return document.getElementById('header-name'); },
@@ -121,6 +122,7 @@ function _hideBottomNavBar() {
 }
 
 function _pushCurrentModal() {
+    hideToast({ immediate: true });
     captureFocusBeforeModal();
     if (_elements.modalOverlay && !_elements.modalOverlay.classList.contains('hidden') && _currentModalConfig) {
         _modalStack.push({ ..._currentModalConfig });
@@ -512,6 +514,7 @@ export const UI = {
      * Resets header to clean login branding for login screen and character creation.
      */
     resetHeader: () => {
+        hideToast({ immediate: true });
         _lastHeaderStats = null;
         resetHeaderImpl(_elements, UI);
     },
@@ -790,5 +793,6 @@ export const UI = {
 
     preserveTabScroll: (container, activeElement = null, savedScrollLeft = null) => {
         preserveTabScrollImpl(container, activeElement, savedScrollLeft, UI.scrollTabIntoView);
-    }
+    },
+    showToast, hideToast
 };
