@@ -2,6 +2,9 @@ import { state, hasPurchasedPack } from './state.js';
 import { UI } from '../ui/ui.js';
 import { Utils } from '../ui/utils.js';
 import { renderAvatar } from '../ui/avatarRenderer.js';
+import { getUnlockedAchievements, hydrateAccountAchievements } from './achievementManager.js';
+import { runExportActiveSlotJson, runImportSlotJson } from './saveJsonIo.js';
+import { resetLifeLogView } from '../features/player/lifeLogRenderer.js';
 import {
     deepClone,
     sanitizeGameState,
@@ -242,7 +245,10 @@ export function buildCloudSavePayload(activeGameState = null) {
         // The Lists
         history: activeData.lifeLog || currentState?.lifeLog || [],
         assets: activeData.assets || activeUser.assets || [],
-        achievements: activeData.achievements || currentState?.achievements || {},
+        achievements: state.userAuthId
+            ? getUnlockedAchievements()
+            : (activeData.achievements || currentState?.achievements || {}),
+        ...(state.userAuthId ? { accountAchievements: getUnlockedAchievements() } : {}),
 
         // Time Machine snapshots (paid feature data)
         snapshots: activeData.snapshots || currentState?.snapshots || [],
@@ -440,6 +446,12 @@ export function loadSlot(slotId) {
         if (!Array.isArray(restoredState.snapshots)) restoredState.snapshots = [];
         state.gameState = restoredState;
     }
+
+    if (state.userAuthId) {
+        hydrateAccountAchievements(null, store);
+    }
+
+    resetLifeLogView();
 
     // Immediately update Header bar and Avatar DOM
     if (UI && typeof UI.updateHeader === 'function' && state.gameState?.user) {
@@ -765,4 +777,12 @@ export function renderSaveSlotManagerModal() {
         cancelText: null,
         showCloseBtn: true
     });
+}
+
+export function exportActiveSlotJson() {
+    return runExportActiveSlotJson(state.gameState);
+}
+
+export function importSlotJson(rawJsonString) {
+    return runImportSlotJson(rawJsonString, state, { saveToSlot, hydrateAccountAchievements, UI });
 }

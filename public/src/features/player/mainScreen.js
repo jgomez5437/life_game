@@ -10,7 +10,7 @@ import { captureAnnualSnapshot } from '../../core/timeMachine.js';
 import { saveToSlot } from '../../core/saveSlotManager.js';
 import { EulogyGenerator } from '../../core/eulogyGenerator.js';
 import { loadModuleWithRecovery, preloadForContext } from '../../core/moduleLoader.js';
-import { checkPeriodicAchievements } from '../../core/achievementManager.js';
+import { checkPeriodicAchievements, getUnlockedAchievements } from '../../core/achievementManager.js';
 import { EventManager } from '../../core/eventManager.js';
 import { SoundManager } from '../../core/soundManager.js';
 import {
@@ -26,7 +26,26 @@ import {
     handlePregnancy,
     handleAppearanceAging
 } from './ageUpHandlers.js';
-export { refreshClassmates };
+import {
+    capturePreAgeSnapshot,
+    attachYearSummary,
+    renderLifeLogSection,
+    renderMobileNextStepsBar,
+    renderOnboardingTipHtml,
+    resetLifeLogView,
+    setLifeLogFilter,
+    setLifeLogSearch,
+    expandEarlierLifeLogs,
+    dismissMobileNextSteps
+} from './lifeLogRenderer.js';
+export {
+    refreshClassmates,
+    resetLifeLogView,
+    setLifeLogFilter,
+    setLifeLogSearch,
+    expandEarlierLifeLogs,
+    dismissMobileNextSteps
+};
 const get = id => document.getElementById(id);
 
 function checkSchoolActionTaken(user) {
@@ -36,127 +55,165 @@ function checkSchoolActionTaken(user) {
 }
 
 function checkActionTaken(user) {
-    if (user && user.careerActionTaken) {
-        user.careerActionTaken = false;
-    }
-    if (user && user.raiseRequestedThisYear) {
-        user.raiseRequestedThisYear = false;
-    }
-    if (user && user.skillActionsThisYear) {
-        user.skillActionsThisYear = 0;
-    }
-    if (user && user.instrumentPracticesThisYear) {
-        user.instrumentPracticesThisYear = 0;
-    }
-    if (user && user.instrumentLessonsThisYear) {
-        user.instrumentLessonsThisYear = 0;
-    }
+    if (!user) return;
+    if (user.careerActionTaken) user.careerActionTaken = false;
+    if (user.raiseRequestedThisYear) user.raiseRequestedThisYear = false;
+    if (user.skillActionsThisYear) user.skillActionsThisYear = 0;
+    if (user.instrumentPracticesThisYear) user.instrumentPracticesThisYear = 0;
+    if (user.instrumentLessonsThisYear) user.instrumentLessonsThisYear = 0;
+    if (user.gymVisitsThisYear) user.gymVisitsThisYear = 0;
+    if (user.scholarshipTried) user.scholarshipTried = false;
+    if (user.parentsTried) user.parentsTried = false;
+    if (user.athleteSeasonActionsThisYear) user.athleteSeasonActionsThisYear = 0;
+    if (user.athleteMatchesThisYear) user.athleteMatchesThisYear = 0;
+}
+
+let _isAgingUp = false;
+
+function setAgeUpButtonsDisabled(disabled) {
+    if (typeof document === 'undefined') return;
+    document.querySelectorAll('[data-action="ageUp"]').forEach(btn => {
+        btn.disabled = disabled;
+    });
 }
 
 export async function ageUp() {
+    if (_isAgingUp) return;
     const currentState = state.gameState;
-    const user = currentState.user;
+    const user = currentState?.user;
+    if (!user) return;
 
-    if (user.inPrison) {
+    _isAgingUp = true;
+    setAgeUpButtonsDisabled(true);
+
+    try {
+        if (user.inPrison) {
+            const prisonHealth = user.health ?? user.stats?.health ?? 100;
+            const prisonDeathCheck = GameLogic.checkMortality(user.age, prisonHealth, user.diseases);
+            if (prisonDeathCheck.isDead) {
+                handleDeath(user, prisonDeathCheck.cause);
+                return;
+            }
+
+            const preSnap = capturePreAgeSnapshot(user);
+            user.lastAnnualTaxPaid = 0;
+
+            user.age++;
+            SoundManager.play('ageUp');
+            const prisonRes = GameLogic.processPrisonAgeUp(user);
+            if (prisonRes.events && prisonRes.events.length > 0) {
+                prisonRes.events.forEach(eMsg => addLog(eMsg, 'neutral'));
+            }
+            handlePregnancy(user);
+            if (user.age >= 18 && typeof GameLogic.processInvestmentsAgeUp === 'function') {
+                GameLogic.processInvestmentsAgeUp(user);
+            }
+            if (typeof GameLogic.processMortgagePayments === 'function') {
+                GameLogic.processMortgagePayments(user);
+            }
+            checkActionTaken(user);
+            if (prisonRes.released) {
+                addLog(prisonRes.message, 'good');
+                attachYearSummary(currentState, user.age, preSnap, user);
+                UI.showModal("Released from Prison", prisonRes.message);
+                renderLifeDashboard();
+            } else {
+                addLog(prisonRes.message, 'neutral');
+                attachYearSummary(currentState, user.age, preSnap, user);
+                loadModuleWithRecovery('prison', m => {
+                    if (prisonRes.newCellmate) {
+                        m.renderNewCellmateModal(prisonRes.newCellmate);
+                    } else {
+                        m.renderPrisonDashboard();
+                    }
+                });
+            }
+            checkPeriodicAchievements(user);
+            saveToSlot();
+            if (typeof saveGame === "function") saveGame(true);
+            return;
+        }
+        
+        // 1. Mortality Check
+        const currentHealth = user.health ?? user.stats?.health ?? 100; 
+        const deathCheck = GameLogic.checkMortality(user.age, currentHealth, user.diseases);
+        
+        if (deathCheck.isDead) {
+            handleDeath(user, deathCheck.cause);
+            return; 
+        }
+
+        // 2. The Core Update
+        const preSnap = capturePreAgeSnapshot(user);
+        user.lastAnnualTaxPaid = 0;
         user.age++;
         SoundManager.play('ageUp');
-        const prisonRes = GameLogic.processPrisonAgeUp(user);
-        if (prisonRes.events && prisonRes.events.length > 0) {
-            prisonRes.events.forEach(eMsg => addLog(eMsg, 'neutral'));
-        }
-        if (prisonRes.released) {
-            addLog(prisonRes.message, 'good');
-            UI.showModal("Released from Prison", prisonRes.message);
-            renderLifeDashboard();
-        } else {
-            addLog(prisonRes.message, 'neutral');
-            loadModuleWithRecovery('prison', m => {
-                if (prisonRes.newCellmate) {
-                    m.renderNewCellmateModal(prisonRes.newCellmate);
-                } else {
-                    m.renderPrisonDashboard();
+
+        // 3. Run The Sub-Systems
+        handleHealth(user);
+        handleSmarts(user);
+        handleLooks(user);
+        await handleFinances(user);
+        handleEducation(user);
+        handleMarket(user);
+        handleLifeEvents(user);
+        handleRelationships(user);
+        handlePregnancy(user);
+        handleAppearanceAging(user);
+        EventManager.evaluateAgeUpEvents(user, currentState);
+
+        // Fallback for any deferred 18yo child not queued for child_major_approval (e.g., twins in same year)
+        const pendingMajorNpcIds = new Set(
+            (currentState.pendingEvents || [])
+                .filter(p => p.eventId === 'child_major_approval' && p.npcId)
+                .map(p => p.npcId)
+        );
+        (user.relationships || []).forEach(rel => {
+            if (rel && rel.age === 18 && rel.occupation === 'High School Graduate' && !pendingMajorNpcIds.has(rel.id)) {
+                const msg = GameLogic.progressNPCOccupation(rel, user.age, user.city || null);
+                if (msg) addLog(msg, 'good');
+            }
+        });
+
+        const infidelityDiscovery = GameLogic.checkAgeUpInfidelityDiscovery(user);
+        if (infidelityDiscovery) {
+            loadModuleWithRecovery('relationships', m => {
+                if (m && typeof m.renderAgeUpCheatingDiscoveredModal === 'function') {
+                    m.renderAgeUpCheatingDiscoveredModal(infidelityDiscovery);
                 }
             });
         }
-        checkPeriodicAchievements(user);
-        saveToSlot();
-        if (typeof saveGame === "function") saveGame(true);
-        return;
-    }
-    
-    // 1. Mortality Check
-    const currentHealth = user.health ?? user.stats?.health ?? 100; 
-    const deathCheck = GameLogic.checkMortality(user.age, currentHealth, user.diseases);
-    
-    if (deathCheck.isDead) {
-        handleDeath(user, deathCheck.cause);
-        return; 
-    }
 
-    // 2. The Core Update
-    user.age++;
-    SoundManager.play('ageUp');
-
-    // 3. Run The Sub-Systems
-    handleHealth(user);
-    handleSmarts(user);
-    handleLooks(user);
-    await handleFinances(user);
-    handleEducation(user);
-    handleMarket(user);
-    handleLifeEvents(user);
-    handleRelationships(user);
-    handlePregnancy(user);
-    handleAppearanceAging(user);
-    EventManager.evaluateAgeUpEvents(user, currentState);
-
-    // Fallback for any deferred 18yo child not queued for child_major_approval (e.g., twins in same year)
-    const pendingMajorNpcIds = new Set(
-        (currentState.pendingEvents || [])
-            .filter(p => p.eventId === 'child_major_approval' && p.npcId)
-            .map(p => p.npcId)
-    );
-    (user.relationships || []).forEach(rel => {
-        if (rel && rel.age === 18 && rel.occupation === 'High School Graduate' && !pendingMajorNpcIds.has(rel.id)) {
-            const msg = GameLogic.progressNPCOccupation(rel, user.age, user.city || null);
-            if (msg) addLog(msg, 'good');
+        // 4. Empty Year Validation (The Fix)
+        const currentAgeLog = currentState.lifeLog.find(l => l.age === user.age);
+        if (!currentAgeLog || currentAgeLog.events.length === 0) {
+            addLog("You didn't do much all year.", 'neutral');
         }
-    });
+        attachYearSummary(currentState, user.age, preSnap, user);
 
-    const infidelityDiscovery = GameLogic.checkAgeUpInfidelityDiscovery(user);
-    if (infidelityDiscovery) {
-        loadModuleWithRecovery('relationships', m => {
-            if (m && typeof m.renderAgeUpCheatingDiscoveredModal === 'function') {
-                m.renderAgeUpCheatingDiscoveredModal(infidelityDiscovery);
+        // 5. Cleanup & Render
+        checkSchoolActionTaken(user);
+        checkActionTaken(user);          
+        
+        // 6. Check Periodic Achievements
+        checkPeriodicAchievements(user);
+
+        // Process tenant default popups first, then funerals, then render dashboard
+        loadModuleWithRecovery('assets', m => {
+            if (m && typeof m.processNextTenantDefaultEvent === 'function') {
+                m.processNextTenantDefaultEvent();
             }
         });
-    }
+        
+        captureAnnualSnapshot(currentState);
+        saveToSlot();
 
-    // 4. Empty Year Validation (The Fix)
-    const currentAgeLog = currentState.lifeLog.find(l => l.age === user.age);
-    if (!currentAgeLog || currentAgeLog.events.length === 0) {
-        addLog("You didn't do much all year.", 'neutral');
-    }
-
-    // 5. Cleanup & Render
-    checkSchoolActionTaken(user);
-    checkActionTaken(user);          
-    
-    // 6. Check Periodic Achievements
-    checkPeriodicAchievements(user);
-
-    // Process tenant default popups first, then funerals, then render dashboard
-    loadModuleWithRecovery('assets', m => {
-        if (m && typeof m.processNextTenantDefaultEvent === 'function') {
-            m.processNextTenantDefaultEvent();
+        if (typeof saveGame === "function") {
+            saveGame(true);
         }
-    });
-    
-    captureAnnualSnapshot(currentState);
-    saveToSlot();
-
-    if (typeof saveGame === "function") {
-        saveGame(true);
+    } finally {
+        _isAgingUp = false;
+        setAgeUpButtonsDisabled(false);
     }
 }
 
@@ -270,10 +327,13 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
     const safeInheritedMoney = Math.max(0, Number(inheritedMoney) || 0);
     const inheritedRelationships = GameLogic.inheritFamilyRelationships(parentState.relationships, selectedChild.id);
 
-    // Calculate parent estate value
+    // Calculate parent net estate value (includes investments & deducts debts)
+    const estateSummary = typeof GameLogic.calculateEstateDistribution === 'function'
+        ? GameLogic.calculateEstateDistribution(parentState)
+        : null;
     const parentAssetVal = parentState.assets ? parentState.assets.reduce((sum, a) => sum + (a.value || 0), 0) : 0;
     const parentCompanyCash = (parentState.hasBusiness && parentState.compCash > 0) ? parentState.compCash : 0;
-    const parentTotalEstate = (parentState.money || 0) + parentAssetVal + parentCompanyCash;
+    const parentTotalEstate = estateSummary ? estateSummary.totalEstate : ((parentState.money || 0) + parentAssetVal + parentCompanyCash);
 
     // Create ancestor entry for graveyard
     const parentGen = parentState.generation || 1;
@@ -390,7 +450,7 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
     state.gameState.completedEventsHistory = [];
     state.gameState.pendingFunerals = [];
     state.gameState.pendingTeacherReplacements = [];
-    state.gameState.achievements = {};
+    state.gameState.achievements = state.userAuthId ? getUnlockedAchievements() : {};
     
     // 3. Purge and restart Life Log at child's chronological age
     const inheritanceLogMsg = safeInheritedMoney > 0
@@ -428,6 +488,7 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
     }];
 
     checkPeriodicAchievements(newUserState);
+    resetLifeLogView();
 
     // Capture child's initial annual snapshot
     captureAnnualSnapshot(state.gameState);
@@ -550,50 +611,7 @@ export function renderLifeDashboard(maybeGameState) {
         </div>
     `;
 
-    // Generate the Life Log HTML 
-    const logHtml = (currentState.lifeLog || []).map(l => {
-        const safeAge = Number.isFinite(Number(l.age)) ? Math.floor(Number(l.age)) : 0;
-        const isCurrentYear = safeAge === user.age;
-        const badgeClasses = isCurrentYear
-            ? `active-age-badge bg-gradient-to-r from-indigo-600 to-blue-600 text-white border-indigo-400/80 shadow-md shadow-indigo-500/25`
-            : `bg-slate-800 text-blue-100 border-slate-600 shadow-sm`;
-        return `
-        <div class="${isCompact ? 'mb-2.5' : 'mb-4'} ${isCurrentYear ? 'current-age-log-card' : ''} group" data-log-age="${safeAge}">
-            <div class="flex items-center ${isCompact ? 'mb-1' : 'mb-2'}">
-                <div class="${badgeClasses} ${isCompact ? 'text-[9px] px-2 py-0.5' : 'text-[10px] px-3 py-1'} uppercase font-bold rounded-full border z-10 flex items-center">
-                    <span>Age ${safeAge}</span>
-                    ${isCurrentYear ? '<span class="ml-1.5 text-[8px] tracking-widest opacity-90">• Now</span>' : ''}
-                </div>
-                <div class="h-px bg-gradient-to-r from-slate-700 to-transparent flex-grow ml-2"></div>
-            </div>
-
-            <div class="${isCompact ? 'pl-2.5 border-l border-slate-700/50 ml-2.5 space-y-0.5 pb-0' : 'pl-3.5 border-l border-slate-700/50 ml-3.5 space-y-1.5 pb-0.5'}">
-                ${(l.events || []).map(e => {
-                    const rawColor = typeof e.color === 'string' ? e.color : '';
-                    const colorStr = rawColor.replace(/[^a-zA-Z0-9_\-\s/]/g, '').trim();
-                    const isGood = colorStr.includes('green') || colorStr.includes('emerald');
-                    const isBad = colorStr.includes('red') || colorStr.includes('rose');
-                    const isMajor = colorStr.includes('yellow') || colorStr.includes('amber');
-                    const dotClass = isMajor
-                        ? 'bg-amber-400 ring-2 ring-amber-400/30'
-                        : isGood
-                            ? 'bg-emerald-400'
-                            : isBad
-                                ? 'bg-rose-400'
-                                : 'bg-slate-500';
-                    return `
-                    <div class="flex items-start gap-2 ${colorStr} ${isCompact ? 'text-xs py-0 leading-snug' : 'text-sm py-0.5'} transition-transform duration-200 hover:translate-x-1">
-                        <span class="timeline-dot ${dotClass}"></span>
-                        <span class="flex-1">${Utils.escapeHtml(e.msg)}</span>
-                    </div>
-                    `;
-                }).join('')}
-            </div>
-        </div>
-        `;
-    }).join('');
-
-    //Define Action Variables
+    // Define VIP Pill & Inline Bottom Nav
     const isVip = hasPurchasedPack('vip_supporter');
     const vipPillHtml = isVip ? `
         <button type="button" data-action="renderVipLoungeModal" title="Open VIP Lounge" class="absolute top-2 sm:top-2.5 right-3 z-10 inline-flex items-center gap-1 bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-[10px] uppercase px-2 py-0.5 rounded-full border border-amber-300 shadow-sm hover:brightness-105 transition shrink-0">
@@ -601,7 +619,6 @@ export function renderLifeDashboard(maybeGameState) {
         </button>
     ` : '';
 
-    //Define the Final HTML String
     const isBottomNav = UI.isBottomNavEnabled ? UI.isBottomNavEnabled() : localStorage.getItem('life_game_bottom_nav') !== 'false';
     const inlineNavHtml = !isBottomNav ? `
         <div class="mobile-inline-nav grid grid-cols-5 gap-1.5 sm:gap-2 pt-2 h-16 sm:h-18 shrink-0">
@@ -643,19 +660,17 @@ export function renderLifeDashboard(maybeGameState) {
         </div>
     ` : '';
 
+    const onboardingTipHtml = renderOnboardingTipHtml(user);
+    const mobileNextStepsHtml = renderMobileNextStepsBar(user);
+    const lifeLogCardHtml = renderLifeLogSection(currentState, user, isVip, isCompact, vipPillHtml, !isBottomNav ? 'mb-2' : '');
+
     const dashboardHTML = `
         <div class="flex flex-col h-full max-w-lg mx-auto">
             ${snapshotStripHtml}
+            ${onboardingTipHtml}
+            ${mobileNextStepsHtml}
             ${medicalBannerHtml}
-            <div id="life-history-card" class="relative flex-1 min-h-0 flex flex-col overflow-hidden ${!isBottomNav ? 'mb-2' : ''} bg-slate-800/50 rounded-xl border border-slate-700/50">
-                <h3 id="life-history-header" class="font-bold text-slate-300 px-4 py-2.5 sm:py-3 border-b border-slate-700/50 shrink-0 ${isVip ? 'pr-32' : ''}">Life History</h3>
-                ${vipPillHtml}
-                <div id="life-history-scroll" class="flex-1 overflow-y-auto p-4">
-                    <div class="space-y-2">
-                        ${logHtml.length > 0 ? logHtml : '<div class="text-slate-600 text-sm italic">Life has just begun...</div>'}
-                    </div>
-                </div>
-            </div>
+            ${lifeLogCardHtml}
             ${inlineNavHtml}
         </div>
     `;
@@ -695,7 +710,7 @@ export function renderLifeDashboard(maybeGameState) {
         const isChronic = contracted.category === 'chronic';
         const badgeLabel = isChronic ? 'Chronic Condition' : (contracted.category === 'std' ? 'Medical Condition' : 'Illness / Sickness');
         const clinicVisitCost = typeof GameLogic.calculateMedicalVisit === 'function'
-            ? GameLogic.calculateMedicalVisit().cost
+            ? GameLogic.calculateMedicalVisit(user).cost
             : 1000;
         const visitFeeText = (user.age || 0) < 18 ? 'Free (Under 18)' : Utils.formatMoney(def?.doctorCost || clinicVisitCost, user.city);
         const healthHit = def?.initialHealthHit ?? contracted.healthPenalty ?? 0;

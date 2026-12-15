@@ -98,7 +98,7 @@ describe('Light Mode Theme & UI Contrast Verification', () => {
             expect(cssContent).toContain('--obsidian-surface: #111520;');
             expect(cssContent).toContain('--obsidian-well: #0b0e16;');
             expect(cssContent).toContain('linear-gradient(135deg, #6366f1 0%, #3b82f6 100%) !important');
-            expect(cssContent).toContain('body:not(.light-mode):not(.onyx-gold-mode) #game-container');
+            expect(cssContent).toContain('body:not(.light-mode):not(.onyx-gold-mode):not(.obsidian-emerald-mode) #game-container');
         });
 
         test('styles.css guarantees white text for more-option-btn, active-age-badge, graveyard header, and dark backgrounds in light mode', () => {

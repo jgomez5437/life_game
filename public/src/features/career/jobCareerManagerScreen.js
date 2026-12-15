@@ -39,6 +39,10 @@ export function renderCareerManager() {
     if (user.careerTrack === 'pro_athlete') {
         return renderAthleteManager();
     }
+    if (user.careerTrack === 'politician') {
+        import('./politicianScreen.js').then(m => m.renderPoliticianManager());
+        return;
+    }
 
     const p = user.jobPerformance;
     const actionTaken = user.careerActionTaken;
@@ -364,7 +368,10 @@ export function retire() {
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons = 0;
     user.mafiaCrimesThisYear = 0;
-    
+    if (user.politicalCareer?.officeKey && typeof GameLogic.vacatePoliticalOffice === 'function') {
+        GameLogic.vacatePoliticalOffice(user);
+    }
+
     UI.hideModal();
     addLog(`Retired from your position as ${oldJob}. You will now receive a pension of ${Utils.formatMoney(pension)}/yr.`, 'major');
     UI.updateHeader(user);
@@ -430,6 +437,7 @@ export function quitCareer() {
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons = 0;
     user.mafiaCrimesThisYear = 0;
+    if (user.politicalCareer?.officeKey && typeof GameLogic.vacatePoliticalOffice === 'function') GameLogic.vacatePoliticalOffice(user);
 
     UI.hideModal();
 
@@ -585,6 +593,10 @@ export function renderAthleteManager() {
     };
 
     const quotaActions = user.athleteGamesThisYear || 0;
+    const seasonActionsUsed = user.athleteSeasonActionsThisYear || 0;
+    const matchesUsed = user.athleteMatchesThisYear || 0;
+    const seasonActionsLeft = Math.max(0, 5 - seasonActionsUsed);
+    const matchesLeft = Math.max(0, 3 - matchesUsed);
     const quotaMet = quotaActions >= 3;
     const quotaClass = quotaMet ? 'text-emerald-400' : 'text-amber-400';
 
@@ -667,6 +679,7 @@ export function renderAthleteManager() {
                 <div class="mt-2.5 bg-slate-900 rounded-lg p-2.5 text-center border border-slate-700/70">
                     <div class="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-0.5">Season Readiness Quota</div>
                     <div class="text-lg font-black ${quotaClass}">${quotaActions} / 3 Completed</div>
+                    <div class="text-[11px] text-cyan-300 font-semibold mt-0.5">${seasonActionsLeft} / 5 Actions Left · ${matchesLeft} / 3 Matches Left</div>
                     <div class="text-[10px] text-slate-400 mt-0.5">Complete 3 actions annually to stay game-ready and collect full pay.</div>
                 </div>
             </div>
@@ -674,10 +687,10 @@ export function renderAthleteManager() {
             <!-- Pro Actions Section -->
             <h3 class="text-slate-400 text-xs font-bold uppercase tracking-wider mb-2 px-1">Pro Sports Operations</h3>
             <div class="space-y-2 mb-6">
-                ${createAthleteActionBtn('Position Drills', 'Playbook & scrimmage (+5 Sport XP, +1 Health)', 'fa-clipboard-list', 'drills', 'text-emerald-400', 'Low Risk', 'text-emerald-300 bg-emerald-950/50 border-emerald-700/50')}
-                ${createAthleteActionBtn('Weight Room & Conditioning', 'Strength & agility training (+5 Cond XP, +3 Health)', 'fa-dumbbell', 'conditioning', 'text-orange-400', 'Low Risk', 'text-emerald-300 bg-emerald-950/50 border-emerald-700/50')}
-                ${createAthleteActionBtn('Film Study & Playbook', 'Study opponent schemes (+2 Smarts)', 'fa-video', 'film_study', 'text-indigo-400', '0% Injury', 'text-indigo-300 bg-indigo-950/50 border-indigo-700/50')}
-                ${createAthleteActionBtn('Headline Rivalry Match', 'Lead team on game day for cash bonuses', 'fa-star', 'play_match', 'text-amber-400', 'Injury Risk', 'text-amber-300 bg-amber-950/50 border-amber-700/50')}
+                ${createAthleteActionBtn('Position Drills', 'Playbook & scrimmage (+5 Sport XP, +1 Health)', 'fa-clipboard-list', 'drills', 'text-emerald-400', 'Low Risk', 'text-emerald-300 bg-emerald-950/50 border-emerald-700/50', seasonActionsLeft <= 0)}
+                ${createAthleteActionBtn('Weight Room & Conditioning', 'Strength & agility training (+5 Cond XP, +3 Health)', 'fa-dumbbell', 'conditioning', 'text-orange-400', 'Low Risk', 'text-emerald-300 bg-emerald-950/50 border-emerald-700/50', seasonActionsLeft <= 0)}
+                ${createAthleteActionBtn('Film Study & Playbook', 'Study opponent schemes (+2 Smarts)', 'fa-video', 'film_study', 'text-indigo-400', '0% Injury', 'text-indigo-300 bg-indigo-950/50 border-indigo-700/50', seasonActionsLeft <= 0)}
+                ${createAthleteActionBtn('Headline Rivalry Match', matchesLeft <= 0 ? '3/3 matches played this season' : 'Lead team on game day for cash bonuses', 'fa-star', 'play_match', 'text-amber-400', `${matchesLeft}/3 Left`, 'text-amber-300 bg-amber-950/50 border-amber-700/50', seasonActionsLeft <= 0 || matchesLeft <= 0)}
                 ${createAthleteActionBtn('Brand Endorsement Deal', lvlIdx < 1 ? 'Unlocks at Rank 2' : (user.athleteEndorsementThisYear ? 'Signed for this season' : 'Sign sponsor campaigns for cash'), 'fa-handshake', 'endorsement', 'text-cyan-400', 'Annual Deal', 'text-cyan-300 bg-cyan-950/50 border-cyan-700/50', user.athleteEndorsementThisYear || lvlIdx < 1)}
 
                 <button type="button" data-action="confirmQuitCareer" class="w-full bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between hover:bg-slate-700/70 transition group mt-2">

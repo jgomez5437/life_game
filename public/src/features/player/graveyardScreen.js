@@ -1,4 +1,4 @@
-import { state } from '../../core/state.js';
+import { state, hasPurchasedPack } from '../../core/state.js';
 import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
 import { renderAvatar } from '../../ui/avatarRenderer.js';
@@ -10,6 +10,7 @@ export function renderGraveyardModal() {
 
     const pastLives = user.pastLives || state.gameState.pastLives || [];
     const currentGen = user.generation || (pastLives.length + 1);
+    const hasTimeMachine = hasPurchasedPack('time_machine');
 
     // Extract family surname if possible
     const nameParts = (user.username || user.name || "Player").split(' ');
@@ -91,6 +92,13 @@ export function renderGraveyardModal() {
                             </div>
                         </details>
                     ` : ''}
+
+                    <div class="mt-2.5 flex justify-end">
+                        <button type="button" data-action="reincarnateAncestor" data-args="${index}" class="px-3 py-1.5 rounded-lg text-xs font-bold transition flex items-center gap-1.5 ${hasTimeMachine ? 'bg-cyan-600/20 hover:bg-cyan-600/35 text-cyan-300 border border-cyan-500/40' : 'bg-slate-900 text-slate-400 border border-slate-700 hover:border-amber-500/40'}">
+                            <i class="fas ${hasTimeMachine ? 'fa-hourglass-half text-cyan-400' : 'fa-lock text-amber-400'} text-[11px]"></i>
+                            <span>${hasTimeMachine ? 'Reincarnate' : 'Reincarnate (Time Machine)'}</span>
+                        </button>
+                    </div>
                 </div>
             `;
         }).join('');
@@ -130,22 +138,27 @@ export function showAncestorEulogy(ancestorId) {
     const user = state.gameState.user;
     const pastLives = user.pastLives || state.gameState.pastLives || [];
 
-    const ancestor = pastLives.find(a => a.id === ancestorId);
+    const idx = pastLives.findIndex(a => a.id === ancestorId);
+    const ancestor = idx >= 0 ? pastLives[idx] : null;
     if (!ancestor) return;
     if (!ancestor.eulogy) {
         ancestor.eulogy = EulogyGenerator.generate(ancestor, [], ancestor.causeOfDeath || 'Natural Causes');
     }
 
-    UI.showModal(
-        `${Utils.escapeHtml(ancestor.name)}'s Life Summary`,
-        `
+    const hasTimeMachine = hasPurchasedPack('time_machine');
+    UI.showModal(`${Utils.escapeHtml(ancestor.name)}'s Life Summary`, `
         <div class="space-y-3 text-left">
             <div class="bg-slate-900 p-3 rounded-lg border border-slate-700 text-xs text-slate-400 flex justify-between">
                 <span>Age at Death: <strong class="text-white">${ancestor.ageAtDeath}</strong></span>
                 <span>Estate: <strong class="text-emerald-400">${Utils.formatMoney(ancestor.finalNetWorth || 0)}</strong></span>
             </div>
             <p class="text-slate-300 italic text-sm leading-relaxed">"${Utils.escapeHtml(ancestor.eulogy)}"</p>
+            <div class="pt-2 flex justify-end">
+                <button type="button" data-action="reincarnateAncestor" data-args="${idx}" class="px-3.5 py-2 rounded-xl text-xs font-bold transition flex items-center gap-1.5 ${hasTimeMachine ? 'bg-cyan-600 hover:bg-cyan-500 text-white' : 'bg-slate-800 text-amber-300 border border-amber-500/40'}">
+                    <i class="fas ${hasTimeMachine ? 'fa-hourglass-half' : 'fa-lock'}"></i>
+                    <span>Reincarnate as ${Utils.escapeHtml(ancestor.name)}</span>
+                </button>
+            </div>
         </div>
-        `
-    );
+    `);
 }

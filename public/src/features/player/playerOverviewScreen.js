@@ -27,18 +27,14 @@ export function openPlayerOverviewModal() {
     // 2. Life Status & Occupation
     const statusText = Utils.escapeHtml(GameLogic.checkLifeStatus(user));
 
-    // 3. Net Worth Calculation
+    // 3. Net Worth Calculation (canonical engine matches Cashflow & Net Worth modal)
     const cash = user.money || 0;
     const properties = (user.assets || []).filter(a => a.category === 'property');
     const vehicles = (user.assets || []).filter(a => a.category === 'vehicle');
-    const jewelry = (user.assets || []).filter(a => a.category === 'jewelry');
-    
-    const propEquity = properties.reduce((sum, p) => sum + (p.value || 0) - (p.mortgage?.remainingBalance || 0), 0);
-    const vehEquity = vehicles.reduce((sum, v) => sum + (v.value || 0) - (v.loan?.remainingBalance || 0), 0);
-    const jewelryVal = jewelry.reduce((sum, j) => sum + (j.value || 0), 0);
-    const businessCash = (user.hasBusiness && user.compCash > 0) ? user.compCash : 0;
-
-    const netWorth = cash + propEquity + vehEquity + jewelryVal + businessCash;
+    const breakdown = typeof GameLogic.calculateFinancialBreakdown === 'function'
+        ? GameLogic.calculateFinancialBreakdown(user)
+        : null;
+    const netWorth = breakdown ? breakdown.netWorth.netWorth : cash;
     const netWorthClass = netWorth >= 0 ? 'text-emerald-400' : 'text-red-400';
 
     // 4. Income Calculation

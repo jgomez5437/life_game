@@ -128,4 +128,19 @@ describe('Instant Diplomas Perk & Entitlements', () => {
         expect(user.highSchoolGraduated).toBe(true);
         expect(user.isStudent).toBe(false);
     });
+
+    test('Adult non-graduates without highSchoolGraduated can still see and claim Instant High School Diploma', async () => {
+        const { renderInstantDiplomaHub } = await import('../../../public/src/features/education/instantDiploma.js');
+        const user = state.gameState.user;
+        user.age = 25;
+        user.highSchoolGraduated = false;
+        user.universityGraduated = false;
+
+        renderInstantDiplomaHub();
+        const modalContent = document.getElementById('modal-content').innerHTML;
+        expect(modalContent).toContain('grantInstantHighSchool');
+
+        grantInstantHighSchool();
+        expect(user.highSchoolGraduated).toBe(true);
+    });
 });

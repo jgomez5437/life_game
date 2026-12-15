@@ -4,6 +4,7 @@ export const state = {
     userEmail: null,
     auth0Client: null,
     verifiedPurchases: null,
+    accountAchievements: null,
 };
 
 // Global getter/setters aren't strictly necessary if we export an object (it's passed by reference),
@@ -48,6 +49,7 @@ export function clearGameState() {
     state.userAuthId = null;
     state.userEmail = null;
     state.verifiedPurchases = null;
+    state.accountAchievements = null;
 }
 
 /**

@@ -9,7 +9,17 @@ export {
     maxGodModeStats,
     applyGodModeStats,
     openGodModeHubModal,
-    openSocialAvatarPicker
+    openSocialAvatarPicker,
+    switchGodModeTab,
+    godModeAddCash,
+    godModeSetCustomCash,
+    godModeAgeJump,
+    godModeSetCustomAge,
+    godModeCureAndClear,
+    godModeMaxRelationships,
+    godModeMaxSkills,
+    godModeFilterEvents,
+    godModeTriggerEvent
 } from './godModeModal.js';
 
 const get = id => document.getElementById(id);
@@ -60,7 +70,7 @@ export const STORE_PACKS = [
         desc: 'Never lose a great life to an accidental mistake. Rewind years or branch save files anytime.',
         features: [
             'Rewind Life up to 5 Years',
-            'Unlimited Multi-Save Branch Slots',
+            'Up to 10 Multi-Save Branch Slots',
             'Undo Catastrophic Life Events & Deaths',
             'Infinite Legacy Reincarnation Vault'
         ],
@@ -142,14 +152,14 @@ export const STORE_PACKS = [
         badge: 'Career Pack',
         badgeColor: 'bg-yellow-500/20 text-yellow-300 border-yellow-500/40',
         icon: 'fa-landmark text-yellow-400',
-        desc: 'Campaign from School Board to Governor and President. Pass legislation, debate rivals, and lead your nation.',
+        desc: 'Climb 6 country-localized offices from School Board Director to Head of State. Debate rivals, pass real laws, and lead your nation.',
         features: [
-            'Campaign Rallies, Speeches & Live Debates',
-            'Run for Mayor, Governor, Senator & President',
-            'Pass Laws & Manage Public Approval Ratings',
-            'Diplomatic Summits & State Dinners'
+            '6 Electable Tiers: School Board, Council, Mayor, Senator/MP, Governor & Head of State',
+            'Country-Localized Office Titles Across All 21 Nations',
+            'Campaigns, PAC vs Grassroots Fundraising & 3-Question Live Debates',
+            'Enact Real Tax, Healthcare & Business Laws + Diplomatic Summits'
         ],
-        status: 'coming_soon'
+        status: 'available'
     }
 ];
 
@@ -274,14 +284,11 @@ function getOwnedCtaHtml(packId) {
 function renderPackCard(pack) {
     const isOwned = hasPurchasedPack(pack.id);
     const isComingSoon = pack.status === 'coming_soon';
-    const isVip = hasPurchasedPack('vip_supporter');
 
     const ctaHtml = isOwned
         ? getOwnedCtaHtml(pack.id)
         : isComingSoon
-            ? (isVip
-                ? `<button type="button" data-action="previewPackDetails" data-args="'${pack.id}'" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition shrink-0">Beta Preview</button>`
-                : `<button type="button" data-action="buyPack" data-args="'${pack.id}'" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition shrink-0"><i class="fas fa-lock text-amber-400 mr-1"></i>VIP Beta</button>`)
+            ? `<button type="button" data-action="previewPackDetails" data-args="'${pack.id}'" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-800 text-slate-300 hover:bg-slate-700 border border-slate-700 transition shrink-0">View Details</button>`
             : `<button type="button" data-action="buyPack" data-args="'${pack.id}'" class="px-3.5 py-1.5 rounded-xl text-xs font-extrabold bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 shadow-sm transition shrink-0">${pack.price}</button>`;
 
     const statusBadge = isOwned
@@ -324,12 +331,6 @@ export function previewPackDetails(packId) {
 
     const isOwned = hasPurchasedPack(packId);
     const isComingSoon = pack.status === 'coming_soon';
-    const isVip = hasPurchasedPack('vip_supporter');
-
-    if (isComingSoon && !isVip) {
-        buyPack(packId);
-        return;
-    }
 
     const modalContent = `
         <div class="space-y-4">
@@ -628,11 +629,13 @@ function simulateSandboxPurchase(pack) {
         confirmText: "Awesome!",
         onConfirm: () => {
             renderStoreScreen();
-            import('../../core/saveSlotManager.js').then(m => {
-                if (m && typeof m.renderSaveSlotManagerModal === 'function') {
-                    m.renderSaveSlotManagerModal();
-                }
-            }).catch(() => {});
+            if (pack.id === 'time_machine') {
+                import('../../core/saveSlotManager.js').then(m => {
+                    if (m && typeof m.renderSaveSlotManagerModal === 'function') {
+                        m.renderSaveSlotManagerModal();
+                    }
+                }).catch(() => {});
+            }
         }
     });
 }

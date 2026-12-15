@@ -3,6 +3,33 @@ import { saveGame } from '../../core/main.js';
 import { UI } from '../../ui/ui.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { buyPack } from './storeScreen.js';
+import {
+    renderGodModeCheatsTab,
+    renderGodModeEventsTab,
+    godModeAddCash,
+    godModeSetCustomCash,
+    godModeAgeJump,
+    godModeSetCustomAge,
+    godModeCureAndClear,
+    godModeMaxRelationships,
+    godModeMaxSkills,
+    godModeFilterEvents,
+    godModeTriggerEvent
+} from './godModeCheatsTab.js';
+
+export {
+    godModeAddCash,
+    godModeSetCustomCash,
+    godModeAgeJump,
+    godModeSetCustomAge,
+    godModeCureAndClear,
+    godModeMaxRelationships,
+    godModeMaxSkills,
+    godModeFilterEvents,
+    godModeTriggerEvent
+};
+
+let activeGodModeTab = 'stats';
 
 function getFeedbackHtml(message = '') {
     if (!message) return '<div id="god-mode-feedback" class="hidden"></div>';
@@ -14,33 +41,15 @@ function getFeedbackHtml(message = '') {
     `;
 }
 
-function buildGodModeContent(feedbackMessage = '') {
-    const user = state.gameState?.user;
-    if (!user) return '';
-
+function buildStatsTabHtml(user, feedbackMessage = '') {
     const h = user.health ?? 100;
     const hap = user.happiness ?? 100;
     const sm = user.smarts ?? 50;
     const lk = user.looks ?? 50;
 
     return `
-        <div id="god-mode-studio-modal" class="space-y-3.5 text-left">
+        <div class="space-y-3.5 text-left">
             ${getFeedbackHtml(feedbackMessage)}
-
-            <div class="bg-gradient-to-r from-amber-950/60 via-slate-900 to-slate-900 border border-amber-500/30 p-3 rounded-xl flex items-center justify-between gap-2">
-                <div class="flex items-center gap-2.5">
-                    <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center text-base shrink-0">
-                        <i class="fas fa-crown"></i>
-                    </div>
-                    <div>
-                        <h3 class="text-xs font-extrabold text-white">God Mode Studio</h3>
-                        <p class="text-[11px] text-amber-300">Tune core stats &amp; customize avatars</p>
-                    </div>
-                </div>
-                <span class="text-[10px] uppercase font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-500/40 px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0">
-                    <i class="fas fa-check"></i> Active
-                </span>
-            </div>
 
             <div class="space-y-3 bg-slate-900/80 p-3.5 rounded-xl border border-slate-700">
                 <div>
@@ -97,6 +106,69 @@ function buildGodModeContent(feedbackMessage = '') {
     `;
 }
 
+function buildGodModeContent(feedbackMessage = '') {
+    const user = state.gameState?.user;
+    if (!user) return '';
+
+    const tabBtnClass = (tabKey) => activeGodModeTab === tabKey
+        ? 'bg-amber-500 text-slate-950 font-extrabold shadow-sm'
+        : 'bg-slate-800/80 text-slate-300 hover:bg-slate-700 font-bold';
+
+    let bodyHtml = '';
+    if (activeGodModeTab === 'cheats') {
+        bodyHtml = renderGodModeCheatsTab(user, feedbackMessage);
+    } else if (activeGodModeTab === 'events') {
+        bodyHtml = renderGodModeEventsTab(user, '', feedbackMessage);
+    } else {
+        bodyHtml = buildStatsTabHtml(user, feedbackMessage);
+    }
+
+    return `
+        <div id="god-mode-studio-modal" class="space-y-3.5 text-left">
+            <div class="bg-gradient-to-r from-amber-950/60 via-slate-900 to-slate-900 border border-amber-500/30 p-3 rounded-xl flex items-center justify-between gap-2">
+                <div class="flex items-center gap-2.5">
+                    <div class="w-9 h-9 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center text-base shrink-0">
+                        <i class="fas fa-crown"></i>
+                    </div>
+                    <div>
+                        <h3 class="text-xs font-extrabold text-white">God Mode Studio</h3>
+                        <p class="text-[11px] text-amber-300">Tune stats, trigger cheats &amp; life events</p>
+                    </div>
+                </div>
+                <span class="text-[10px] uppercase font-bold text-emerald-400 bg-emerald-950/80 border border-emerald-500/40 px-2 py-0.5 rounded-full flex items-center gap-1 shrink-0">
+                    <i class="fas fa-check"></i> Active
+                </span>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 bg-slate-900 p-1 rounded-xl border border-slate-700/80">
+                <button type="button" data-action="switchGodModeTab" data-args="'stats'" class="py-1.5 px-2 rounded-lg text-[11px] transition ${tabBtnClass('stats')}">Stats &amp; Avatar</button>
+                <button type="button" data-action="switchGodModeTab" data-args="'cheats'" class="py-1.5 px-2 rounded-lg text-[11px] transition ${tabBtnClass('cheats')}">Cheats</button>
+                <button type="button" data-action="switchGodModeTab" data-args="'events'" class="py-1.5 px-2 rounded-lg text-[11px] transition ${tabBtnClass('events')}">Custom Events</button>
+            </div>
+
+            <div id="god-mode-tab-body">
+                ${bodyHtml}
+            </div>
+        </div>
+    `;
+}
+
+export function switchGodModeTab(tabName = 'stats') {
+    if (!hasPurchasedPack('god_mode')) {
+        renderLockedGodModeModal();
+        return;
+    }
+    const valid = ['stats', 'cheats', 'events'];
+    activeGodModeTab = valid.includes(tabName) ? tabName : 'stats';
+
+    const title = document.getElementById('modal-title')?.textContent || "God Mode Studio";
+    if (document.getElementById('god-mode-studio-modal')) {
+        UI.replaceModalContent(title, buildGodModeContent(), { showCloseBtn: true });
+    } else {
+        renderGodModeModal();
+    }
+}
+
 export function openSocialAvatarPicker() {
     UI.closeAllModals();
     import('../relationships/relationshipScreen.js').then(m => {
@@ -119,7 +191,7 @@ function renderLockedGodModeModal() {
                     </div>
                 </div>
                 <p class="text-xs text-slate-300 leading-relaxed">
-                    Unlock <strong>God Mode</strong> to freely edit your character's stats on demand and customize full vector SVG avatar appearances for yourself and your social circle.
+                    Unlock <strong>God Mode</strong> to freely edit your character's stats, cash, age, skills, custom life events, and full vector SVG avatar appearances!
                 </p>
             </div>
         `,
@@ -169,6 +241,7 @@ export function maxGodModeStats() {
     UI.updateHeader(user);
 
     if (document.getElementById('god-mode-studio-modal')) {
+        activeGodModeTab = 'stats';
         const title = document.getElementById('modal-title')?.textContent || "God Mode Stat Editor";
         UI.replaceModalContent(title, buildGodModeContent("All stats maxed out to 100%!"), { showCloseBtn: true });
     } else {
@@ -197,6 +270,7 @@ export function applyGodModeStats() {
     UI.updateHeader(user);
 
     if (document.getElementById('god-mode-studio-modal')) {
+        activeGodModeTab = 'stats';
         const title = document.getElementById('modal-title')?.textContent || "God Mode Stat Editor";
         UI.replaceModalContent(title, buildGodModeContent("Character stats updated via God Mode."), { showCloseBtn: true });
     } else {
@@ -205,7 +279,7 @@ export function applyGodModeStats() {
 }
 
 /**
- * Opens the unified God Mode Control Center modal (combines stat sliders & avatar shortcuts).
+ * Opens the unified God Mode Control Center modal (combines stat sliders, cheats & custom events).
  */
 export function openGodModeHubModal() {
     if (!hasPurchasedPack('god_mode')) {

@@ -2,6 +2,8 @@ import { login, logout } from '../auth/auth.js';
 import { startGuestMode, renderLoginScreen } from '../auth/loginScreen.js';
 import { state } from './state.js';
 import { UI } from '../ui/ui.js';
+import { isNonBlockingModalOpen } from '../ui/modalA11y.js';
+import { openQuickGuide, dismissOnboardingTip } from '../ui/quickGuideModal.js';
 import { loadModuleWithRecovery } from './moduleLoader.js';
 import { resetGame } from './cloudSync.js';
 import {
@@ -12,12 +14,18 @@ import {
     applyForCareerTrack, joinSpecialCareer, confirmJoinSpecialCareer, openProSportsEntryModal, selectProSportTab,
     enterProSportsDraft, enterProSportsTryout, answerInterview, retryInterview, confirmQuitCareer,
     quitCareer, confirmRetire, retire, renderCareerManager, renderAthleteManager,
-    attemptAthleteAction, workHarderJob, slackOffJob, requestJobRaise, attemptMafiaCrime, renderJobMarket,
+    attemptAthleteAction, workHarderJob, slackOffJob, requestJobRaise, attemptMafiaCrime,
+    openPoliticianHub, renderPoliticianManager, selectPoliticalParty, startPoliticalRun,
+    openCampaignModalAction, politicalFundraise, politicalCampaignAction, politicalDebateAnswer,
+    politicalResolveElection, politicalPassBill, politicalPublicEvent, politicalDiplomaticSummit,
+    politicalAcceptBribe, politicalResignOffice, confirmPoliticalResign, politicalSpeakingTour,
+    renderJobMarket,
     renderEducation, workHarder, skipSchool, renderClassmates, attemptEnrollment,
     openGradEnrollmentModal, attemptGradEnrollment, renderGradSchoolMarket, openUniversityModal, renderActivities,
-    selectGender, submitCharacter, cycleTrait, randomizeSection, randomizeAllTraits,
+    selectGender, submitCharacter, cycleTrait, randomizeSection, randomizeAllTraits, randomizeAllCharacter,
     updateCityDropdown, maxCreationGodStats, setCharTab, pickTraitOption, randomizePlayerName,
     cyclePreviewAge, updateLocationEconBadge, ageUp, continueAsChild, renderLifeDashboard,
+    setLifeLogFilter, setLifeLogSearch, expandEarlierLifeLogs, dismissMobileNextSteps,
     renderDeathScreen, showFullEulogy, openPlayerOverviewModal, openCashflowModal, switchCashflowTab, renderAssets, setAssetFilter,
     renderVehicleManager, repairVehicle, confirmSellVehicle, sellVehicle, renderPropertyManager, payOffMortgage,
     openSellPropertyModal, submitPropertyListing, acceptBuyerOffer, rejectBuyerOffer, doPropertyMaintenance, openPropertyRenovationModal, doPropertyRenovation,
@@ -46,17 +54,19 @@ import {
     openDietSelectionModal, selectDiet, openLotteryModal, buyLotteryTicket, openMoveCountryModal,
     updateRelocateCityDropdown, confirmMoveCountry, askPartnerToMove, confirmMoveAlone, renderSkillsHub,
     setSkillsCategory, openSkillDetail, backToSkillsHub, openSkillsModal, toggleSkillExpand,
-    collapseSkills, closeSkillsModal, practiceSkill, enrollSkillCourse, askParentInstrumentPermission,
+    collapseSkills, closeSkillsModal, practiceSkill, quickTrainLastSkill, enrollSkillCourse, askParentInstrumentPermission,
     takeInstrumentLesson, renderCrimeDashboard, openCrimeModal, commitCrimeAction, showArrestModal,
     openBribeModal, submitBribeAction, handleArrestChoice, showCourtArraignmentModal, selectLegalCounsel,
     finishCourtSentencing, returnFromCrimeOrArrest, setCrimeCategoryFilter, renderCasinoHub, setCasinoHubTab, setCasinoInputPreset, openBlackjackBetting, startBlackjackGame,
     blackjackHit, blackjackStand, openRouletteModal, confirmRouletteBet, confirmRouletteSingleNumberBet,
     openSlotsModal, confirmSlotsSpin, openHorseRacingModal, refreshHorseRaceLineup, selectRaceHorse,
     setHorseRaceBet, confirmHorseRaceBet, openSettingsModal, triggerManualSave, promptResetGame,
-    promptSignOut, handleSignOut, toggleSettingSFX, toggleSettingCompact, toggleSettingBottomNav,
+    promptSignOut, handleSignOut, toggleSettingSFX, setSfxVolume, exportSaveJson, triggerImportSaveJson, handleImportSaveFile, toggleSettingCompact, toggleSettingBottomNav,
     toggleSettingTheme, openFeedbackModal, selectFeedbackCategory, submitFeedback, openAchievementsModal,
     filterAchievementsCategory, dismissAchievementToast, renderStoreScreen, filterStoreCategory, previewPackDetails, buyPack,
     restorePurchases, renderGodModeModal, maxGodModeStats, applyGodModeStats, openGodModeHubModal, openSocialAvatarPicker,
+    switchGodModeTab, godModeAddCash, godModeSetCustomCash, godModeAgeJump, godModeSetCustomAge, godModeCureAndClear,
+    godModeMaxRelationships, godModeMaxSkills, godModeFilterEvents, godModeTriggerEvent,
     renderGodModeAvatarModal, updateGodModeAvatarTrait, cycleGodModeTrait, randomizeGodModeAvatarTraits, saveGodModeAvatar,
     grantInstantHighSchool, grantInstantUniversityDegree, grantInstantGradDegree, renderInstantDiplomaHub, claimInstantUniversityMajor,
     renderVipLoungeModal, selectTheme, renderGraveyardModal, showAncestorEulogy, renderPrisonDashboard,
@@ -64,7 +74,7 @@ import {
     handleBuyCanteen, handleStudyLaw, handleFileAppeal, handlePrisonVisit, handleSendPrisonLetter,
     handleConjugalVisit, handleParoleHearing, handlePrisonEscapeAction, openContrabandPhoneModal, submitContrabandPhoneAction,
     openDealerBuyModal, openDealerSellModal, handleSellContrabandAction, handleSolitaryActivity, openInmateDetailModal,
-    openAttackPromptModal, executeInmateAttack, renderTimeMachineModal, rewindToAge, renderSaveSlotManagerModal,
+    openAttackPromptModal, executeInmateAttack, renderTimeMachineModal, rewindToAge, reincarnateFromAncestor, renderSaveSlotManagerModal,
     loadSlot, branchCurrentSave, deleteSlot, startNewLifeInNewSlot
 } from './lazyActions.js';
 
@@ -72,15 +82,12 @@ const closeModal = () => {
     UI.hideModal();
 };
 
-const showComingSoon = () => {
-    UI.showModal('Coming Soon', 'This section is under construction.');
-};
-
 export const routeHandlers = {
   resetGame,
   cycleTrait,
   randomizeSection,
   randomizeAllTraits,
+  randomizeAllCharacter,
   updateCityDropdown,
   maxCreationGodStats,
   setCharTab,
@@ -88,6 +95,12 @@ export const routeHandlers = {
   randomizePlayerName,
   cyclePreviewAge,
   updateLocationEconBadge,
+  setLifeLogFilter,
+  setLifeLogSearch,
+  expandEarlierLifeLogs,
+  dismissMobileNextSteps,
+  openQuickGuide,
+  dismissOnboardingTip,
   applyForJob,
   applyForCareerTrack,
   joinSpecialCareer,
@@ -101,9 +114,7 @@ export const routeHandlers = {
   attemptMafiaCrime,
   answerInterview,
   retryInterview,
-  showFullEulogy,
   closeModal,
-  showComingSoon,
   workHarder,
   skipSchool,
   workHarderJob,
@@ -202,6 +213,22 @@ export const routeHandlers = {
   renderGradSchoolMarket,
   openUniversityModal,
   renderCareerManager,
+  openPoliticianHub,
+  renderPoliticianManager,
+  selectPoliticalParty,
+  startPoliticalRun,
+  openCampaignModalAction,
+  politicalFundraise,
+  politicalCampaignAction,
+  politicalDebateAnswer,
+  politicalResolveElection,
+  politicalPassBill,
+  politicalPublicEvent,
+  politicalDiplomaticSummit,
+  politicalAcceptBribe,
+  politicalResignOffice,
+  confirmPoliticalResign,
+  politicalSpeakingTour,
   renderJobMarket,
   renderCareerMarket,
   setCareerMarketFilter,
@@ -280,7 +307,6 @@ export const routeHandlers = {
   startBlackjackGame,
   blackjackHit,
   blackjackStand,
-  hideModal: UI.hideModal,
   openTravelModal,
   bookTrip,
   renderJewelryDealer,
@@ -317,6 +343,7 @@ export const routeHandlers = {
   collapseSkills,
   closeSkillsModal,
   practiceSkill,
+  quickTrainLastSkill,
   enrollSkillCourse,
   askParentInstrumentPermission,
   takeInstrumentLesson,
@@ -355,6 +382,9 @@ export const routeHandlers = {
   filterAchievementsCategory,
   dismissAchievementToast,
   triggerManualSave,
+  setSfxVolume,
+  exportSaveJson,
+  triggerImportSaveJson,
   promptResetGame,
   promptSignOut,
   handleSignOut,
@@ -381,7 +411,6 @@ export const routeHandlers = {
   cycleGodModeTrait,
   randomizeGodModeAvatarTraits,
   saveGodModeAvatar,
-  maxCreationGodStats,
   grantInstantHighSchool,
   grantInstantUniversityDegree,
   grantInstantGradDegree,
@@ -404,8 +433,19 @@ export const routeHandlers = {
   returnFromCrimeOrArrest,
   openGodModeHubModal,
   openSocialAvatarPicker,
+  switchGodModeTab,
+  godModeAddCash,
+  godModeSetCustomCash,
+  godModeAgeJump,
+  godModeSetCustomAge,
+  godModeCureAndClear,
+  godModeMaxRelationships,
+  godModeMaxSkills,
+  godModeFilterEvents,
+  godModeTriggerEvent,
   openTimeMachineModal: renderTimeMachineModal,
   executeTimeRewind: rewindToAge,
+  reincarnateAncestor: reincarnateFromAncestor,
   openSaveSlotManager: renderSaveSlotManagerModal,
   loadSaveSlot: loadSlot,
   branchSaveSlot: branchCurrentSave,
@@ -420,6 +460,8 @@ export const DEATH_ACTION_WHITELIST = new Set([
     'resetGame',
     'openTimeMachineModal',
     'executeTimeRewind',
+    'reincarnateAncestor',
+    'renderGraveyardModal',
     'showFullEulogy',
     'dismissAchievementToast',
     'hideModal',
@@ -458,6 +500,26 @@ export const FUNERAL_ACTION_WHITELIST = new Set([
     'closeAllModals'
 ]);
 
+export function showActionErrorToast(message = 'Something went wrong while performing that action.') {
+    if (typeof document === 'undefined' || !document.body) return;
+    let toast = document.getElementById('action-error-toast');
+    if (!toast) {
+        toast = document.createElement('div');
+        toast.id = 'action-error-toast';
+        toast.setAttribute('role', 'status');
+        toast.className = 'fixed bottom-20 left-1/2 -translate-x-1/2 z-[70] bg-rose-950/95 border border-rose-500/60 text-rose-100 text-xs font-semibold px-4 py-2 rounded-xl shadow-lg pointer-events-none transition-opacity';
+        document.body.appendChild(toast);
+    }
+    toast.textContent = String(message);
+    toast.classList.remove('hidden');
+    clearTimeout(toast._hideTimer);
+    toast._hideTimer = setTimeout(() => {
+        if (toast && toast.parentNode) {
+            toast.remove();
+        }
+    }, 3500);
+}
+
 export function parseActionArgs(argsStr) {
     if (argsStr === undefined || argsStr === null || argsStr.trim() === '') {
         return [];
@@ -479,7 +541,7 @@ export function parseActionArgs(argsStr) {
 document.addEventListener('click', (e) => {
     const actionElement = e.target.closest('[data-action]');
     if (actionElement) {
-        if (actionElement.tagName === 'SELECT') {
+        if (actionElement.tagName === 'SELECT' || actionElement.tagName === 'INPUT' || actionElement.tagName === 'TEXTAREA') {
             return;
         }
         if (actionElement.disabled || actionElement.hasAttribute('disabled') || actionElement.getAttribute('aria-disabled') === 'true' || actionElement.classList.contains('disabled')) {
@@ -540,10 +602,14 @@ document.addEventListener('click', (e) => {
             try {
                 const result = routeHandlers[action](...args);
                 if (result && typeof result.catch === 'function') {
-                    result.catch(err => console.error(`[Router] Error executing action "${action}":`, err));
+                    result.catch(err => {
+                        console.error(`[Router] Error executing action "${action}":`, err);
+                        showActionErrorToast(`Action failed (${action}). Please try again.`);
+                    });
                 }
             } catch (err) {
                 console.error(`[Router] Error executing action "${action}":`, err);
+                showActionErrorToast(`Action failed (${action}). Please try again.`);
             }
         } else {
             console.warn('Unhandled action:', action);
@@ -552,6 +618,11 @@ document.addEventListener('click', (e) => {
 });
 
 document.addEventListener('change', (e) => {
+    if (e.target && e.target.id === 'import-save-file-input' && e.target.files?.[0]) {
+        handleImportSaveFile(e.target.files[0]);
+        return;
+    }
+
     const actionElement = e.target.closest('[data-action]');
     if (actionElement) {
         // Universal Modal Lock check for input changes
@@ -569,10 +640,14 @@ document.addEventListener('change', (e) => {
                 const callArgs = args.length > 0 ? [...args, e.target.value] : [e.target.value];
                 const result = routeHandlers[action](...callArgs);
                 if (result && typeof result.catch === 'function') {
-                    result.catch(err => console.error(`[Router] Error executing action "${action}":`, err));
+                    result.catch(err => {
+                        console.error(`[Router] Error executing action "${action}":`, err);
+                        showActionErrorToast(`Action failed (${action}).`);
+                    });
                 }
             } catch (err) {
                 console.error(`[Router] Error executing action "${action}":`, err);
+                showActionErrorToast(`Action failed (${action}).`);
             }
         }
     }
@@ -580,10 +655,73 @@ document.addEventListener('change', (e) => {
 
 document.addEventListener('input', (e) => {
     const liveEl = e.target.closest('[data-live-target]');
-    if (!liveEl) return;
-    const target = document.getElementById(liveEl.dataset.liveTarget);
-    if (target) {
-        target.textContent = `${liveEl.value}${liveEl.dataset.liveSuffix || ''}`;
+    if (liveEl) {
+        const target = document.getElementById(liveEl.dataset.liveTarget);
+        if (target) {
+            target.textContent = `${liveEl.value}${liveEl.dataset.liveSuffix || ''}`;
+        }
+    }
+    const inputActionEl = e.target.closest('[data-action]');
+    if (inputActionEl) {
+        const act = inputActionEl.dataset.action;
+        if ((act === 'setLifeLogSearch' || act === 'setSfxVolume' || act === 'godModeFilterEvents') && routeHandlers[act]) {
+            try {
+                routeHandlers[act](e.target.value);
+            } catch (err) {
+                console.error(`[Router] Input error executing "${act}":`, err);
+            }
+        }
+    }
+});
+
+const TAB_SHORTCUTS = {
+    '1': 'renderAssets',
+    '2': 'renderActivities',
+    '3': 'renderLifeDashboard',
+    '4': 'renderRelationships',
+    '5': 'renderMoreDashboard'
+};
+
+document.addEventListener('keydown', (e) => {
+    const target = e.target;
+    const roleBtn = target && typeof target.closest === 'function' ? target.closest('[role="button"][data-action]') : null;
+    if (roleBtn && (e.key === 'Enter' || e.key === ' ')) {
+        e.preventDefault();
+        roleBtn.click();
+        return;
+    }
+
+    if (e.key === 'Escape') {
+        if (typeof UI !== 'undefined' && UI.isModalOpen?.() && isNonBlockingModalOpen()) {
+            e.preventDefault();
+            UI.hideModal();
+        }
+        return;
+    }
+
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    const tag = target?.tagName;
+    if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable) return;
+    if (typeof UI !== 'undefined' && UI.isModalOpen?.()) return;
+
+    const user = state.gameState?.user;
+    if (!user || user.isAlive === false || user.lifeStatus === 'Deceased' || user.inPrison) return;
+    if ((state.gameState?.pendingFunerals?.length || 0) > 0 || (state.gameState?.pendingTeacherReplacements?.length || 0) > 0 || (state.gameState?.pendingEvents?.length || 0) > 0) return;
+
+    if (e.key === ' ') {
+        if (!target?.closest?.('button, a, [role="button"]') && document.getElementById('life-history-card')) {
+            e.preventDefault();
+            routeHandlers.ageUp();
+        }
+        return;
+    }
+
+    if (TAB_SHORTCUTS[e.key]) {
+        const actionName = TAB_SHORTCUTS[e.key];
+        if (typeof routeHandlers[actionName] === 'function') {
+            e.preventDefault();
+            routeHandlers[actionName]();
+        }
     }
 });
 

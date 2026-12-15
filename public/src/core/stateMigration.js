@@ -1,8 +1,11 @@
 import { state } from './state.js';
 import {
+    deepClone,
+    sanitizeGameState,
     sanitizeLifeEventFlags,
     sanitizeCompletedEventsHistory,
     sanitizePendingEvents,
+    sanitizePoliticalCareer,
     isValidSlotId,
     isQuotaExceededError,
     attemptStoreCompaction
@@ -10,98 +13,12 @@ import {
 import { repairNPCOccupationMetadata } from './logic/npcOccupationLogic.js';
 
 export {
+    deepClone,
+    sanitizeGameState,
     isValidSlotId,
     isQuotaExceededError,
     attemptStoreCompaction
 };
-
-const MAX_STATE_DEPTH = 32;
-
-/**
- * Recursively deep clones an object safely.
- * Prefers native structuredClone, falling back to a recursive clone for environments
- * or payloads where structuredClone cannot be applied directly.
- */
-export function deepClone(obj, visited = new WeakMap(), depth = 0) {
-    if (obj === null || typeof obj !== 'object') {
-        return obj;
-    }
-
-    if (depth > MAX_STATE_DEPTH) {
-        return undefined;
-    }
-
-    if (depth === 0 && typeof structuredClone === 'function') {
-        try {
-            return structuredClone(obj);
-        } catch (e) {
-            // Fallback for non-cloneable objects or errors
-        }
-    }
-
-    if (visited.has(obj)) {
-        return visited.get(obj);
-    }
-
-    if (obj instanceof Date) {
-        return new Date(obj.getTime());
-    }
-
-    if (Array.isArray(obj)) {
-        const arrCopy = [];
-        visited.set(obj, arrCopy);
-        for (let i = 0; i < obj.length; i++) {
-            arrCopy[i] = deepClone(obj[i], visited, depth + 1);
-        }
-        return arrCopy;
-    }
-
-    const objCopy = Object.create(Object.getPrototypeOf(obj));
-    visited.set(obj, objCopy);
-    for (const key of Object.keys(obj)) {
-        if (['__proto__', 'constructor', 'prototype'].includes(key)) continue;
-        objCopy[key] = deepClone(obj[key], visited, depth + 1);
-    }
-    return objCopy;
-}
-
-/**
- * Sanitizes game state recursively:
- * - Clamps Infinity / values > Number.MAX_SAFE_INTEGER to Number.MAX_SAFE_INTEGER.
- * - Clamps -Infinity / values < -Number.MAX_SAFE_INTEGER to -Number.MAX_SAFE_INTEGER.
- * - Replaces NaN with 0.
- * - Strips prototype pollution keys and caps recursion depth.
- */
-export function sanitizeGameState(obj, visited = new WeakSet(), depth = 0) {
-    if (obj === null || obj === undefined) return obj;
-
-    if (typeof obj === 'number') {
-        if (Number.isNaN(obj)) return 0;
-        if (obj === Infinity || obj > Number.MAX_SAFE_INTEGER) return Number.MAX_SAFE_INTEGER;
-        if (obj === -Infinity || obj < -Number.MAX_SAFE_INTEGER) return -Number.MAX_SAFE_INTEGER;
-        return obj;
-    }
-
-    if (typeof obj !== 'object') return obj;
-    if (depth > MAX_STATE_DEPTH) return null;
-
-    if (visited.has(obj)) return obj;
-    visited.add(obj);
-
-    if (Array.isArray(obj)) {
-        return obj.map(item => sanitizeGameState(item, visited, depth + 1));
-    }
-
-    const sanitized = {};
-    for (const key of Object.keys(obj)) {
-        if (['__proto__', 'constructor', 'prototype', 'purchasedPacks', 'godMode', 'isVIP', 'vipLevel'].includes(key)) continue;
-        const val = obj[key];
-        if (val !== undefined) {
-            sanitized[key] = sanitizeGameState(val, visited, depth + 1);
-        }
-    }
-    return sanitized;
-}
 
 /**
  * Comprehensive schema validator and state migrator.
@@ -356,6 +273,25 @@ export function migrateState(rawState) {
     const hasSeenJobSalary = toBool(u.hasSeenJobSalary || u.has_seen_job_salary, false);
     const lifetimeCrimesCommitted = toNum(u.lifetimeCrimesCommitted, 0, 0);
     const mafiaCrimesThisYear = toNum(u.mafiaCrimesThisYear, 0, 0);
+    const mafiaPoliceBuffer = toBool(u.mafiaPoliceBuffer, false);
+    const mafiaReputation = toNum(u.mafiaReputation, 0, 0, 100);
+    const retainedMafiaCareer = (u.retainedMafiaCareer && typeof u.retainedMafiaCareer === 'object' && !Array.isArray(u.retainedMafiaCareer))
+        ? {
+            careerTrack: 'mafia_syndicate',
+            careerLevel: toNum(u.retainedMafiaCareer.careerLevel, 0, 0, 10),
+            jobTitle: toStr(u.retainedMafiaCareer.jobTitle, 'Associate'),
+            jobSalary: toNum(u.retainedMafiaCareer.jobSalary, 0, 0),
+            yearsInRole: toNum(u.retainedMafiaCareer.yearsInRole, 0, 0),
+            yearsInCareer: toNum(u.retainedMafiaCareer.yearsInCareer, 0, 0)
+        }
+        : null;
+    const hasInvested = toBool(u.hasInvested, false);
+    const gymVisitsThisYear = toNum(u.gymVisitsThisYear, 0, 0, 20);
+    const scholarshipTried = toBool(u.scholarshipTried, false);
+    const lastAnnualTaxPaid = toNum(u.lastAnnualTaxPaid, 0, 0);
+    const lastPracticedSkillKey = u.lastPracticedSkillKey ? toStr(u.lastPracticedSkillKey, null) : null;
+    const _survivedCriticalAccident = toBool(u._survivedCriticalAccident, false);
+    const politicalCareer = sanitizePoliticalCareer(u.politicalCareer, toNum, toStr, toBool);
     const diseases = Array.isArray(u.diseases)
         ? u.diseases
             .filter(d => d && typeof d === 'object' && typeof d.id === 'string' && d.id.trim() !== '')
@@ -383,6 +319,8 @@ export function migrateState(rawState) {
     const athleteCareerEarnings = toNum(u.athleteCareerEarnings, 0, 0);
     const athletePoorSeasons = toNum(u.athletePoorSeasons, 0, 0);
     const athleteGamesThisYear = toNum(u.athleteGamesThisYear, 0, 0);
+    const athleteSeasonActionsThisYear = toNum(u.athleteSeasonActionsThisYear, 0, 0);
+    const athleteMatchesThisYear = toNum(u.athleteMatchesThisYear, 0, 0);
     const athleteEndorsementThisYear = toBool(u.athleteEndorsementThisYear, false);
     const athleteRings = toNum(u.athleteRings, 0, 0);
     const athleteMvps = toNum(u.athleteMvps, 0, 0);
@@ -691,6 +629,16 @@ export function migrateState(rawState) {
         hasSeenExpenseMsg,
         lifetimeCrimesCommitted,
         mafiaCrimesThisYear,
+        mafiaPoliceBuffer,
+        mafiaReputation,
+        retainedMafiaCareer,
+        hasInvested,
+        gymVisitsThisYear,
+        scholarshipTried,
+        lastAnnualTaxPaid,
+        lastPracticedSkillKey,
+        _survivedCriticalAccident,
+        politicalCareer,
         diseases,
         isSick,
         hasFlu,
@@ -700,6 +648,8 @@ export function migrateState(rawState) {
         athleteCareerEarnings,
         athletePoorSeasons,
         athleteGamesThisYear,
+        athleteSeasonActionsThisYear,
+        athleteMatchesThisYear,
         athleteEndorsementThisYear,
         athleteRings,
         athleteMvps,
@@ -736,6 +686,19 @@ export function migrateState(rawState) {
     if (Array.isArray(rawHistory)) {
         lifeLog = rawHistory.map(entry => {
             if (typeof entry === 'object' && entry !== null && Array.isArray(entry.events)) {
+                let cleanSummary = null;
+                if (entry.summary && typeof entry.summary === 'object' && !Array.isArray(entry.summary)) {
+                    cleanSummary = {
+                        cashDelta: toNum(entry.summary.cashDelta, 0),
+                        netWorthDelta: toNum(entry.summary.netWorthDelta, 0),
+                        taxPaid: toNum(entry.summary.taxPaid, 0, 0),
+                        healthDelta: toNum(entry.summary.healthDelta, 0, -100, 100),
+                        happinessDelta: toNum(entry.summary.happinessDelta, 0, -100, 100),
+                        smartsDelta: toNum(entry.summary.smartsDelta, 0, -100, 100),
+                        looksDelta: toNum(entry.summary.looksDelta, 0, -100, 100),
+                        bizDelta: toNum(entry.summary.bizDelta, 0)
+                    };
+                }
                 return {
                     age: toNum(entry.age, migratedUser.age, 0),
                     events: entry.events.map(ev => {
@@ -743,7 +706,8 @@ export function migrateState(rawState) {
                             return { msg: toStr(ev.msg), color: sanitizeClassToken(ev.color, 'text-gray-400') };
                         }
                         return { msg: toStr(ev), color: 'text-gray-400' };
-                    })
+                    }),
+                    ...(cleanSummary ? { summary: cleanSummary } : {})
                 };
             }
             if (typeof entry === 'string') {

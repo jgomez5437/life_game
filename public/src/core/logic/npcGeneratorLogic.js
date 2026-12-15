@@ -35,7 +35,11 @@ export const LAST_NAMES = ['Smith', 'Johnson', 'Williams', 'Brown', 'Jones', 'Ga
  * @returns {string}
  */
 export function getRandomFirstName(gender, roll = Math.random()) {
-    const pool = gender === 'male' ? FIRST_NAMES_MALE : FIRST_NAMES_FEMALE;
+    const pool = gender === 'male'
+        ? FIRST_NAMES_MALE
+        : (gender === 'non-binary' || gender === 'other')
+            ? [...FIRST_NAMES_MALE, ...FIRST_NAMES_FEMALE]
+            : FIRST_NAMES_FEMALE;
     return pool[Math.floor(roll * pool.length)];
 }
 

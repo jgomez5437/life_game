@@ -9,13 +9,15 @@ import {
     unlockAchievement,
     checkPeriodicAchievements,
     resetAchievements,
+    hydrateAccountAchievements,
+    mergeAchievementMaps,
     AchievementManager
 } from '../../public/src/core/achievementManager.js';
 import { migrateState } from '../../public/src/core/stateMigration.js';
 import { attemptPrisonEscape } from '../../public/src/core/logic/crimePrisonLogic.js';
 import { generateLuxuryMatch } from '../../public/src/core/logic/npcGeneratorLogic.js';
 import { continueAsChild } from '../../public/src/features/player/mainScreen.js';
-import { saveToSlot, loadSlot } from '../../public/src/core/saveSlotManager.js';
+import { saveToSlot, loadSlot, buildCloudSavePayload } from '../../public/src/core/saveSlotManager.js';
 import { resetGame, loadAndRenderGame } from '../../public/src/core/cloudSync.js';
 import { logout } from '../../public/src/auth/auth.js';
 
@@ -23,6 +25,8 @@ describe('AchievementManager Core Engine', () => {
 
     beforeEach(() => {
         localStorage.clear();
+        state.userAuthId = null;
+        state.accountAchievements = null;
         document.body.innerHTML = `
             <div id="game-container"></div>
             <div id="modal-overlay" class="hidden">
@@ -55,9 +59,9 @@ describe('AchievementManager Core Engine', () => {
         jest.clearAllMocks();
     });
 
-    test('ACHIEVEMENTS_CATALOG contains 21 achievements with valid properties', () => {
+    test('ACHIEVEMENTS_CATALOG contains 25 achievements with valid properties', () => {
         expect(ACHIEVEMENTS_CATALOG).toBeDefined();
-        expect(ACHIEVEMENTS_CATALOG.length).toBe(21);
+        expect(ACHIEVEMENTS_CATALOG.length).toBe(25);
 
         const uniqueIds = new Set();
         ACHIEVEMENTS_CATALOG.forEach(ach => {
@@ -100,7 +104,11 @@ describe('AchievementManager Core Engine', () => {
             'renaissance_master',
             'full_house',
             'yard_kingpin',
-            'dark_horse_whisperer'
+            'dark_horse_whisperer',
+            'head_of_state',
+            'landslide_victory',
+            'local_to_national',
+            'impeached'
         ];
 
         const catalogIds = ACHIEVEMENTS_CATALOG.map(a => a.id);
@@ -108,15 +116,16 @@ describe('AchievementManager Core Engine', () => {
             expect(catalogIds).toContain(id);
         });
 
-        // Verify wild achievements are flagged (6 total including Yard Kingpin)
+        // Verify wild achievements are flagged (7 total including Yard Kingpin and Political Scandal)
         const wildAchievements = ACHIEVEMENTS_CATALOG.filter(a => a.isWild);
-        expect(wildAchievements.length).toBe(6);
+        expect(wildAchievements.length).toBe(7);
         expect(wildAchievements.some(a => a.id === 'supermax_houdini')).toBe(true);
         expect(wildAchievements.some(a => a.id === 'junk_food_immortal')).toBe(true);
         expect(wildAchievements.some(a => a.id === 'gold_digger')).toBe(true);
         expect(wildAchievements.some(a => a.id === 'near_death_experience')).toBe(true);
         expect(wildAchievements.some(a => a.id === 'living_on_the_edge')).toBe(true);
         expect(wildAchievements.some(a => a.id === 'yard_kingpin')).toBe(true);
+        expect(wildAchievements.some(a => a.id === 'impeached')).toBe(true);
     });
 
     test('getUnlockedAchievements and isAchievementUnlocked start empty and track unlocks', () => {
@@ -180,7 +189,7 @@ describe('AchievementManager Core Engine', () => {
 
     test('getAchievementProgress calculates correct unlockedCount and percentage', () => {
         expect(getAchievementProgress()).toEqual({
-            total: 21,
+            total: 25,
             unlockedCount: 0,
             percentage: 0
         });
@@ -190,9 +199,9 @@ describe('AchievementManager Core Engine', () => {
         unlockAchievement('mega_jackpot', state.gameState.user);
 
         const progress = getAchievementProgress();
-        expect(progress.total).toBe(21);
+        expect(progress.total).toBe(25);
         expect(progress.unlockedCount).toBe(3);
-        expect(progress.percentage).toBe(14); // 3 / 21 = 14.28% -> 14%
+        expect(progress.percentage).toBe(12); // 3 / 25 = 12%
     });
 
     test('checkPeriodicAchievements unlocks centenarian when age >= 100', () => {
@@ -559,5 +568,119 @@ describe('AchievementManager Core Engine', () => {
         expect(typeof AchievementManager.unlockAchievement).toBe('function');
         expect(typeof AchievementManager.checkPeriodicAchievements).toBe('function');
         expect(typeof AchievementManager.resetAchievements).toBe('function');
+        expect(typeof AchievementManager.hydrateAccountAchievements).toBe('function');
+        expect(typeof AchievementManager.mergeAchievementMaps).toBe('function');
+        expect(typeof AchievementManager.getAccountAchievementsStorageKey).toBe('function');
+    });
+
+    test('signed-in user keeps achievements unlocked across continueAsChild, new lives, save slots, and resetGame', async () => {
+        state.userAuthId = 'auth0|test_user';
+        state.userEmail = 'player@example.com';
+        state.gameState._slotId = 'slot_1';
+        state.gameState.user.username = 'Founder Parent';
+        state.gameState.user.generation = 1;
+        state.gameState.user.age = 70;
+        state.gameState.user.relationships = [
+            { id: 'c1', name: 'Heir Child', age: 25, type: 'Daughter', gender: 'female', category: 'child', status: 95 }
+        ];
+
+        unlockAchievement('centenarian', state.gameState.user);
+        unlockAchievement('unicorn_tycoon', state.gameState.user);
+        saveToSlot('slot_1', 'Founder Parent');
+        expect(getAchievementProgress().unlockedCount).toBe(2);
+
+        // 1. Continue as child: parent achievements remain unlocked for signed-in account
+        continueAsChild(0, 10000);
+        expect(state.gameState.user.username).toBe('Heir Child');
+        expect(isAchievementUnlocked('centenarian')).toBe(true);
+        expect(isAchievementUnlocked('unicorn_tycoon')).toBe(true);
+        expect(getAchievementProgress().unlockedCount).toBe(2);
+
+        // 2. Start a completely new life in a different slot: account trophies remain unlocked
+        state.gameState = null;
+        loadAndRenderGame({ username: 'Brand New', city: 'Tokyo', country: 'Japan', gender: 'female' });
+        state.gameState._slotId = 'slot_2';
+        saveToSlot('slot_2', 'Brand New');
+        expect(isAchievementUnlocked('centenarian')).toBe(true);
+        expect(isAchievementUnlocked('unicorn_tycoon')).toBe(true);
+
+        const cloudPayload = buildCloudSavePayload(state.gameState);
+        expect(cloudPayload.accountAchievements.centenarian.unlocked).toBe(true);
+        expect(cloudPayload.accountAchievements.unicorn_tycoon.unlocked).toBe(true);
+
+        // 3. Signed-in resetGame preserves accountAchievements in localStorage, state, and POST payload
+        const fetchMock = jest.fn().mockResolvedValue({ ok: true, json: async () => ({ message: 'ok' }) });
+        global.fetch = fetchMock;
+        await resetGame();
+
+        const postCall = fetchMock.mock.calls.find(call => String(call[0]).includes('/api/saveGame'));
+        expect(postCall).toBeDefined();
+        const sentBody = JSON.parse(postCall[1].body);
+        expect(sentBody.game_data.accountAchievements.centenarian.unlocked).toBe(true);
+        expect(isAchievementUnlocked('centenarian')).toBe(true);
+
+        state.userAuthId = null;
+        state.accountAchievements = null;
+        delete global.fetch;
+    });
+
+    test('hydrateAccountAchievements merges cloud, slot, and pre-login guest trophies keeping earliest timestamp', () => {
+        state.userAuthId = 'auth0|merge_user';
+        state.gameState.achievements = {
+            centenarian: {
+                id: 'centenarian',
+                unlocked: true,
+                unlockedAt: '2026-08-01T00:00:00.000Z',
+                characterName: 'Guest Run',
+                generation: 1
+            },
+            clean_getaway: {
+                id: 'clean_getaway',
+                unlocked: true,
+                unlockedAt: '2026-08-02T00:00:00.000Z',
+                characterName: 'Guest Run',
+                generation: 1
+            }
+        };
+
+        const rawCloud = {
+            accountAchievements: {
+                centenarian: {
+                    id: 'centenarian',
+                    unlocked: true,
+                    unlockedAt: '2025-01-01T00:00:00.000Z',
+                    characterName: 'Original Ancestor',
+                    generation: 1
+                }
+            },
+            slots: {
+                slot_1: {
+                    data: {
+                        achievements: {
+                            mega_jackpot: {
+                                id: 'mega_jackpot',
+                                unlocked: true,
+                                unlockedAt: '2025-02-01T00:00:00.000Z',
+                                characterName: 'Lucky Slot',
+                                generation: 2
+                            }
+                        }
+                    }
+                }
+            }
+        };
+
+        const hydrated = hydrateAccountAchievements(rawCloud);
+        expect(Object.keys(hydrated).sort()).toEqual(['centenarian', 'clean_getaway', 'mega_jackpot']);
+        expect(hydrated.centenarian.characterName).toBe('Original Ancestor');
+        expect(hydrated.clean_getaway.unlocked).toBe(true);
+        expect(hydrated.mega_jackpot.unlocked).toBe(true);
+
+        const directMerge = mergeAchievementMaps(rawCloud.accountAchievements, state.gameState.achievements);
+        expect(directMerge.centenarian.characterName).toBe('Original Ancestor');
+
+        state.userAuthId = null;
+        state.accountAchievements = null;
     });
 });
+

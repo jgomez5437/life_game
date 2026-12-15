@@ -319,7 +319,7 @@ export const PACK_CATALOG = {
     name: 'Politician & Head of State',
     amount: 399,
     currency: 'usd',
-    available: false,
+    available: true,
     priceId: process.env.STRIPE_PRICE_POLITICIAN_PACK || 'price_politician_pack'
   }
 };
@@ -532,6 +532,78 @@ export function injectVerifiedPurchases(gameData, verifiedPurchases) {
   }
 
   return gameData;
+}
+
+export const MAX_ACCOUNT_ACHIEVEMENTS = 100;
+const VALID_ACHIEVEMENT_ID_RE = /^[a-z0-9_]{1,64}$/;
+const FORBIDDEN_ACHIEVEMENT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+/**
+ * Sanitizes a raw accountAchievements map, rejecting prototype-pollution keys,
+ * enforcing safe achievement ID formatting, and capping total entries at 100.
+ */
+export function sanitizeAccountAchievements(rawMap) {
+  const clean = {};
+  if (!rawMap || typeof rawMap !== 'object' || Array.isArray(rawMap)) {
+    return clean;
+  }
+
+  let count = 0;
+  for (const key of Object.keys(rawMap)) {
+    if (count >= MAX_ACCOUNT_ACHIEVEMENTS) break;
+    if (!Object.prototype.hasOwnProperty.call(rawMap, key)) continue;
+    if (FORBIDDEN_ACHIEVEMENT_KEYS.has(key) || !VALID_ACHIEVEMENT_ID_RE.test(key)) continue;
+
+    const rec = rawMap[key];
+    if (!rec || typeof rec !== 'object' || Array.isArray(rec)) continue;
+    if (rec.unlocked !== true) continue;
+
+    const rawTime = typeof rec.unlockedAt === 'string' ? rec.unlockedAt.trim() : '';
+    const parsedTs = rawTime ? Date.parse(rawTime) : NaN;
+    const unlockedAt = !Number.isNaN(parsedTs) ? new Date(parsedTs).toISOString() : new Date().toISOString();
+
+    const charName = typeof rec.characterName === 'string'
+      ? rec.characterName.trim().slice(0, 100) || 'Unknown Adventurer'
+      : 'Unknown Adventurer';
+
+    const genNum = Number(rec.generation);
+    const generation = Number.isFinite(genNum) && genNum >= 1 ? Math.min(9999, Math.floor(genNum)) : 1;
+
+    clean[key] = {
+      id: key,
+      unlocked: true,
+      unlockedAt,
+      characterName: charName,
+      generation
+    };
+    count++;
+  }
+
+  return clean;
+}
+
+/**
+ * Performs a non-destructive union merge across multiple achievement maps,
+ * preserving the earliest valid unlock timestamp per achievement ID.
+ */
+export function mergeServerAchievements(...maps) {
+  const merged = {};
+  for (const map of maps) {
+    const clean = sanitizeAccountAchievements(map);
+    for (const [id, rec] of Object.entries(clean)) {
+      if (!merged[id]) {
+        if (Object.keys(merged).length >= MAX_ACCOUNT_ACHIEVEMENTS) break;
+        merged[id] = { ...rec };
+      } else {
+        const existTs = Date.parse(merged[id].unlockedAt);
+        const candTs = Date.parse(rec.unlockedAt);
+        if (!Number.isNaN(candTs) && (Number.isNaN(existTs) || candTs < existTs)) {
+          merged[id] = { ...rec };
+        }
+      }
+    }
+  }
+  return merged;
 }
 
 export const MIN_FEEDBACK_LENGTH = 5;

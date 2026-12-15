@@ -7,6 +7,7 @@ import { Utils } from '../../ui/utils.js';
 import { SKILL_TRACKS, CAREER_TRACKS, SPECIAL_CAREER_TRACKS } from '../../core/constants.js';
 import { saveToSlot } from '../../core/saveSlotManager.js';
 import { checkPeriodicAchievements } from '../../core/achievementManager.js';
+import { SoundManager } from '../../core/soundManager.js';
 
 let _activeCategory = 'all'; // 'all' | 'in_progress' | 'general' | 'instruments' | 'sports'
 let _selectedSkillKey = null;
@@ -268,6 +269,29 @@ function renderSkillsHubView(user, feedbackMsg, feedbackType) {
                     </div>
                 </div>
             </div>
+
+            ${(() => {
+                const lastSkill = user.lastPracticedSkillKey ? SKILL_TRACKS.find(s => s.key === user.lastPracticedSkillKey) : null;
+                if (!lastSkill) return '';
+                const isInst = lastSkill.category === 'instruments';
+                const left = isInst ? instrumentPracticesLeft : practiceLeft;
+                return `
+                    <div class="mb-3">
+                        <button type="button" data-action="quickTrainLastSkill" class="w-full bg-indigo-950/60 hover:bg-indigo-900/70 border border-indigo-500/40 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition">
+                            <div class="flex items-center gap-2.5 min-w-0">
+                                <div class="w-7 h-7 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
+                                    <i class="fas fa-bolt text-xs"></i>
+                                </div>
+                                <div class="min-w-0">
+                                    <div class="text-xs font-bold text-white truncate">Quick Train: ${Utils.escapeHtml(lastSkill.name)}</div>
+                                    <div class="text-[10px] text-indigo-300">${left} practice${left === 1 ? '' : 's'} remaining this year</div>
+                                </div>
+                            </div>
+                            <span class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold shrink-0">Train</span>
+                        </button>
+                    </div>
+                `;
+            })()}
 
             ${renderFeedbackBanner(feedbackMsg, feedbackType)}
 
@@ -673,6 +697,7 @@ export function takeInstrumentLesson(skillKey) {
     const user = state.gameState?.user;
     if (!user) return;
 
+    user.lastPracticedSkillKey = skillKey;
     _selectedSkillKey = skillKey;
     const res = GameLogic.executeInstrumentLesson(user, skillKey);
     if (!res.success) {
@@ -680,6 +705,7 @@ export function takeInstrumentLesson(skillKey) {
         return;
     }
 
+    SoundManager.play('study');
     checkPeriodicAchievements(user);
     addLog(res.message, 'good');
     UI.updateHeader(user);
@@ -692,6 +718,7 @@ export function practiceSkill(skillKey) {
     const user = state.gameState?.user;
     if (!user) return;
 
+    user.lastPracticedSkillKey = skillKey;
     _selectedSkillKey = skillKey;
     const res = GameLogic.executePracticeSkill(user, skillKey);
     if (!res.success) {
@@ -699,6 +726,7 @@ export function practiceSkill(skillKey) {
         return;
     }
 
+    SoundManager.play('study');
     checkPeriodicAchievements(user);
     addLog(res.message, 'good');
     UI.updateHeader(user);
@@ -711,6 +739,7 @@ export function enrollSkillCourse(skillKey, tierNum) {
     const user = state.gameState?.user;
     if (!user) return;
 
+    user.lastPracticedSkillKey = skillKey;
     _selectedSkillKey = skillKey;
     const res = GameLogic.executeEnrollSkillCourse(user, skillKey, tierNum);
     if (!res.success) {
@@ -718,8 +747,42 @@ export function enrollSkillCourse(skillKey, tierNum) {
         return;
     }
 
+    SoundManager.play('study');
     checkPeriodicAchievements(user);
     addLog(res.message, res.certified ? 'major' : 'good');
+    UI.updateHeader(user);
+    saveToSlot();
+    if (typeof saveGame === 'function') saveGame();
+    renderSkillsHub(res.message, 'good');
+}
+
+export function quickTrainLastSkill() {
+    const user = state.gameState?.user;
+    if (!user || !user.lastPracticedSkillKey) {
+        renderSkillsHub('Practice or enroll in a skill first to enable Quick Train.', 'bad');
+        return;
+    }
+    const skill = SKILL_TRACKS.find(s => s.key === user.lastPracticedSkillKey);
+    if (!skill) {
+        renderSkillsHub('Last trained skill could not be found.', 'bad');
+        return;
+    }
+    const st = GameLogic.getSkillState(user, skill.key);
+    const keepHubSelected = _selectedSkillKey;
+    const res = GameLogic.executePracticeSkill(user, skill.key);
+    _selectedSkillKey = keepHubSelected;
+    if (!res.success && skill.category === 'instruments' && !st.parentApproved && (user.age || 0) < 18) {
+        _selectedSkillKey = skill.key;
+        renderSkillsHub(res.message, 'bad');
+        return;
+    }
+    if (!res.success) {
+        renderSkillsHub(res.message, 'bad');
+        return;
+    }
+    SoundManager.play('study');
+    checkPeriodicAchievements(user);
+    addLog(res.message, 'good');
     UI.updateHeader(user);
     saveToSlot();
     if (typeof saveGame === 'function') saveGame();

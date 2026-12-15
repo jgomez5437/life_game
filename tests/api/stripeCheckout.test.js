@@ -153,10 +153,16 @@ describe('C-6 Stripe Checkout & Webhook Security Hardening', () => {
             expect(result.status).toBe(400);
         });
 
-        test('rejects unreleased/coming_soon packs', () => {
-            const result = resolvePack('artist_pack');
-            expect(result.error).toContain('not currently available');
-            expect(result.status).toBe(400);
+        test('rejects unreleased/coming_soon packs and accepts activated politician_pack', () => {
+            const artistResult = resolvePack('artist_pack');
+            expect(artistResult.error).toContain('not currently available');
+            expect(artistResult.status).toBe(400);
+
+            const politicianResult = resolvePack('politician_pack');
+            expect(politicianResult.error).toBeUndefined();
+            expect(politicianResult.pack?.id).toBe('politician_pack');
+            expect(politicianResult.pack?.available).toBe(true);
+            expect(politicianResult.pack?.amount).toBe(399);
         });
     });
 

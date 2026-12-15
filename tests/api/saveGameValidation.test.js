@@ -388,3 +388,71 @@ describe('Wiped and Reset Game State Payload Validation', () => {
     });
 });
 
+import { sanitizeAccountAchievements, mergeServerAchievements } from '../../api/lib/validation.js';
+
+describe('Account-Wide Achievements Sanitization & Union Merge', () => {
+    test('sanitizeAccountAchievements rejects dangerous keys and malformed achievement IDs', () => {
+        const malicious = JSON.parse('{"__proto__":{"unlocked":true},"constructor":{"unlocked":true},"BAD_ID":{"unlocked":true},"unearned":{"unlocked":false},"centenarian":{"unlocked":true,"unlockedAt":"2026-01-15T12:00:00.000Z","characterName":"Alice","generation":2}}');
+        const clean = sanitizeAccountAchievements(malicious);
+        expect(Object.keys(clean)).toEqual(['centenarian']);
+        expect(Object.prototype.hasOwnProperty.call(clean, '__proto__')).toBe(false);
+        expect(clean.centenarian).toEqual({
+            id: 'centenarian',
+            unlocked: true,
+            unlockedAt: '2026-01-15T12:00:00.000Z',
+            characterName: 'Alice',
+            generation: 2
+        });
+    });
+
+    test('sanitizeAccountAchievements enforces 100-entry maximum cap', () => {
+        const huge = {};
+        for (let i = 0; i < 130; i++) {
+            huge[`ach_${i}`] = { unlocked: true, unlockedAt: '2026-01-01T00:00:00.000Z' };
+        }
+        const clean = sanitizeAccountAchievements(huge);
+        expect(Object.keys(clean).length).toBe(100);
+    });
+
+    test('mergeServerAchievements performs non-destructive union keeping earliest timestamp per ID', () => {
+        const serverExisting = {
+            centenarian: {
+                id: 'centenarian',
+                unlocked: true,
+                unlockedAt: '2025-05-01T00:00:00.000Z',
+                characterName: 'Founder Gen 1',
+                generation: 1
+            },
+            mega_jackpot: {
+                id: 'mega_jackpot',
+                unlocked: true,
+                unlockedAt: '2025-06-01T00:00:00.000Z',
+                characterName: 'Founder Gen 1',
+                generation: 1
+            }
+        };
+        const staleNewLifePayload = {
+            centenarian: {
+                id: 'centenarian',
+                unlocked: true,
+                unlockedAt: '2026-09-01T00:00:00.000Z',
+                characterName: 'New Life Child',
+                generation: 3
+            },
+            unicorn_tycoon: {
+                id: 'unicorn_tycoon',
+                unlocked: true,
+                unlockedAt: '2026-09-02T00:00:00.000Z',
+                characterName: 'New Life Child',
+                generation: 3
+            }
+        };
+
+        const merged = mergeServerAchievements(serverExisting, staleNewLifePayload);
+        expect(Object.keys(merged).sort()).toEqual(['centenarian', 'mega_jackpot', 'unicorn_tycoon']);
+        expect(merged.centenarian.characterName).toBe('Founder Gen 1');
+        expect(merged.centenarian.unlockedAt).toBe('2025-05-01T00:00:00.000Z');
+        expect(merged.mega_jackpot.unlocked).toBe(true);
+        expect(merged.unicorn_tycoon.unlocked).toBe(true);
+    });
+});

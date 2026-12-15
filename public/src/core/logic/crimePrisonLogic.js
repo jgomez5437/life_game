@@ -3,7 +3,8 @@ import { Utils } from '../../ui/utils.js';
 import { unlockAchievement } from '../achievementManager.js';
 import { clampStat, adjustStat, isAlive } from './playerStatsLogic.js';
 import { getSkillXp } from './educationSkillsLogic.js';
-import { initPrisonState } from './prisonSimulationLogic.js';
+import { initPrisonState, restoreRetainedMafiaCareer } from './prisonSimulationLogic.js';
+import { vacatePoliticalOffice } from './politicianCareerLogic.js';
 export * from './prisonSimulationLogic.js';
 
 export const CRIMES = {
@@ -295,7 +296,7 @@ export function applySentencing(user, verdictResult) {
     if (verdictResult.sentenceYears > 0) {
         initPrisonState(user, verdictResult);
     } else {
-        if (verdictResult.crime.category !== 'juvenile' && (user.jobTitle || user.careerTrack)) {
+        if (verdictResult.crime.category !== 'juvenile' && (user.jobTitle || user.careerTrack) && user.careerTrack !== 'mafia_syndicate') {
             if (user.jobTitle) {
                 user.lastJobTitle = user.jobTitle;
                 user.peakJobTitle = user.peakJobTitle || user.jobTitle;
@@ -321,6 +322,7 @@ export function applySentencing(user, verdictResult) {
             user.athleteEndorsementThisYear = false;
             user.athletePoorSeasons = 0;
             user.mafiaCrimesThisYear = 0;
+            vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: false, grantRetirementIfHead: false });
         }
     }
 
@@ -354,10 +356,12 @@ export function attemptSentenceAppeal(user, lawyerTier = 'self') {
         user.inPrison = false;
         user.prisonSentenceRemaining = 0;
         user.money = (user.money || 0) + 250;
+        const restored = restoreRetainedMafiaCareer(user);
+        const syndicateSuffix = restored.restored ? ` The Syndicate welcomed you back as a ${restored.jobTitle} upon your release.` : '';
         return {
             success: true,
             released: true,
-            msg: "APPELLATE COURT OVERTURNED CONVICTION! You walked out of prison a free individual!"
+            msg: `APPELLATE COURT OVERTURNED CONVICTION! You walked out of prison a free individual!${syndicateSuffix}`
         };
     } else {
         return {
@@ -389,10 +393,12 @@ export function attemptParoleBoard(user) {
         user.inPrison = false;
         user.prisonSentenceRemaining = 0;
         user.money = (user.money || 0) + 250;
+        const restored = restoreRetainedMafiaCareer(user);
+        const syndicateSuffix = restored.restored ? ` The Syndicate welcomed you back as a ${restored.jobTitle} upon your release.` : '';
         return {
             success: true,
             released: true,
-            msg: "PAROLE GRANTED! The Parole Board approved your early release on good behavior!"
+            msg: `PAROLE GRANTED! The Parole Board approved your early release on good behavior!${syndicateSuffix}`
         };
     } else {
         stats.goodBehaviorPoints = Math.max(0, behaviorScore - 10);
@@ -421,10 +427,12 @@ export function attemptPrisonEscape(user, method) {
         if (!user.prisonSecurity || user.prisonSecurity === 'Maximum' || user.prisonSecurity === 'Supermax') {
             unlockAchievement('supermax_houdini', user);
         }
+        const restored = restoreRetainedMafiaCareer(user);
+        const syndicateSuffix = restored.restored ? ` The Syndicate welcomed you back as a ${restored.jobTitle} upon your release.` : '';
         return {
             success: true,
             escaped: true,
-            msg: "FEAT OF ESCAPE! You broke out of the prison facility and are now a fugitive on the run!"
+            msg: `FEAT OF ESCAPE! You broke out of the prison facility and are now a fugitive on the run!${syndicateSuffix}`
         };
     } else {
         user.prisonSentenceRemaining = (user.prisonSentenceRemaining || 1) + 5;
@@ -515,24 +523,41 @@ export function requestConjugalVisit(user, relId) {
     };
 }
 
+export const MAX_MAFIA_CRIMES_PER_YEAR = 5;
+
 export function processMafiaCrime(type) {
     const user = state.gameState?.user;
     if (!isAlive(user)) return { success: false, message: "Cannot commit crimes while dead or at 0 HP." };
+    if ((user.mafiaCrimesThisYear || 0) >= MAX_MAFIA_CRIMES_PER_YEAR) {
+        return { success: false, message: `Syndicate cap reached (${MAX_MAFIA_CRIMES_PER_YEAR}/${MAX_MAFIA_CRIMES_PER_YEAR}). Lay low until next year to avoid federal RICO scrutiny.` };
+    }
     let successChance = 0.6;
-    let payout = 0;
+    let basePayout = 0;
     let crimeName = '';
 
-    if (type === 'shakedown') { crimeName = 'Extortion'; successChance = 0.7; payout = 5000; }
-    else if (type === 'smuggle') { crimeName = 'Smuggling'; successChance = 0.6; payout = 15000; }
-    else if (type === 'hijack') { crimeName = 'Grand Theft'; successChance = 0.5; payout = 35000; }
-    else if (type === 'bribe') { crimeName = 'Bribery'; successChance = 0.8; payout = 0; }
-    else if (type === 'whack') { crimeName = 'Syndicate Hit'; successChance = 0.4; payout = 0; }
+    if (type === 'shakedown') { crimeName = 'Extortion'; successChance = 0.7; basePayout = 5000; }
+    else if (type === 'smuggle') { crimeName = 'Smuggling'; successChance = 0.6; basePayout = 15000; }
+    else if (type === 'hijack') { crimeName = 'Grand Theft'; successChance = 0.5; basePayout = 35000; }
+    else if (type === 'bribe') { crimeName = 'Bribery'; successChance = 0.8; basePayout = 0; }
+    else if (type === 'whack') { crimeName = 'Syndicate Hit'; successChance = 0.4; basePayout = 0; }
 
+    const rankMult = 1 + (user.careerLevel || 0) * 0.25;
+    const payout = Math.round(basePayout * rankMult);
     const smartsBonus = (clampStat(user.smarts, 50) - 50) * 0.005;
-    const finalChance = Math.min(0.95, Math.max(0.1, successChance + smartsBonus));
+    const policeBuffer = user.mafiaPoliceBuffer ? 0.10 : 0;
+    const finalChance = Math.min(0.95, Math.max(0.1, successChance + smartsBonus + policeBuffer));
 
     if (Math.random() < finalChance) {
         user.mafiaCrimesThisYear = (user.mafiaCrimesThisYear || 0) + 1;
+        if (type === 'bribe') {
+            user.mafiaPoliceBuffer = true;
+            return { success: true, message: `You successfully bribed local detectives (+10% Syndicate safety this year).` };
+        }
+        if (type === 'whack') {
+            user.mafiaReputation = (user.mafiaReputation || 0) + 15;
+            user.yearsInRole = (user.yearsInRole || 0) + 1;
+            return { success: true, message: `You eliminated the rival target for the Syndicate (+15 Reputation & faster rank credit).` };
+        }
         if (payout > 0) {
             user.money += payout;
             return { success: true, message: `You successfully completed ${crimeName} and pocketed $${payout.toLocaleString()}.` };

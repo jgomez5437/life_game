@@ -11,12 +11,20 @@ export function handleHealth(user) {
     if (typeof user.health !== 'number') user.health = 100;
     const prevHealth = user.health;
     
-    // Call the pure function
+    // Call the pure function and apply active diet plan modifiers
     const decay = GameLogic.calculateHealthDecay(user.age);
+    const dietKey = user.diet || (user.hasBetterDiet ? 'balanced' : 'junk');
+    const dietPlan = typeof GameLogic.getDietPlan === 'function'
+        ? GameLogic.getDietPlan(dietKey)
+        : { healthDecayMod: 1, happinessBonus: 0 };
+    const adjustedDecay = Math.round(decay * (dietPlan?.healthDecayMod ?? 1));
     const benefits = GameLogic.calculateHealthBenefits(user.gymMembership, user.hasBetterDiet);
 
     // Mutate state with a hard floor of 0 and cap of 100
-    user.health = Math.max(0, Math.min(100, user.health - decay + benefits));
+    user.health = Math.max(0, Math.min(100, user.health - adjustedDecay + benefits));
+    if (dietPlan?.happinessBonus > 0) {
+        GameLogic.adjustStat(user, 'happiness', dietPlan.happinessBonus);
+    }
 
     // Process annual diseases & sicknesses (existing conditions + new contraction rolls)
     if (typeof GameLogic.processAnnualDiseases === 'function') {
@@ -113,6 +121,7 @@ export async function handleFinances(user) {
                 }
             }
             user.mafiaCrimesThisYear = 0;
+            user.mafiaPoliceBuffer = false;
             user.careerActionTaken = false;
             user.raiseRequestedThisYear = false;
         } else if (user.careerTrack === 'pro_athlete') {
@@ -150,9 +159,11 @@ export async function handleFinances(user) {
                 user.athleteContract = null;
                 user.athletePoorSeasons = 0;
                 if ((user.retiredYearsInCareer || 0) >= 8) {
+                    const scaledPensionBase = GameLogic.calculateScaledSalary(level.salary, user.city);
+                    const athletePension = Math.round(scaledPensionBase * 0.15);
                     user.isRetired = true;
-                    user.retirementPension = Math.round(level.salary * 0.15);
-                    addLog(`Your ${user.retiredYearsInCareer} years of league service qualified you for an annual pension of ${Utils.formatMoney(user.retirementPension)}/yr.`, 'good');
+                    user.retirementPension = (user.retirementPension || 0) + athletePension;
+                    addLog(`Your ${user.retiredYearsInCareer} years of league service qualified you for an annual pension of ${Utils.formatMoney(athletePension)}/yr.`, 'good');
                 }
             } else {
                 user.athleteContract = user.athleteContract || {
@@ -171,6 +182,7 @@ export async function handleFinances(user) {
                     // Missed season actions
                     user.athletePoorSeasons = (user.athletePoorSeasons || 0) + 1;
                     const fineSalary = Math.round(user.jobSalary * 0.5);
+                    user._taxableSalaryEarnedThisYear = fineSalary;
                     user.money += fineSalary;
                     user.athleteCareerEarnings = (user.athleteCareerEarnings || 0) + fineSalary;
                     GameLogic.adjustStat(user, 'happiness', -12);
@@ -200,6 +212,7 @@ export async function handleFinances(user) {
                 } else {
                     // Quota met: full salary installment
                     user.athletePoorSeasons = 0;
+                    user._taxableSalaryEarnedThisYear = user.jobSalary;
                     user.money += user.jobSalary;
                     user.athleteCareerEarnings = (user.athleteCareerEarnings || 0) + user.jobSalary;
                     user.yearsInRole = (user.yearsInRole || 0) + 1;
@@ -297,7 +310,18 @@ export async function handleFinances(user) {
             }
 
             user.athleteGamesThisYear = 0;
+            user.athleteSeasonActionsThisYear = 0;
+            user.athleteMatchesThisYear = 0;
             user.athleteEndorsementThisYear = false;
+            user.careerActionTaken = false;
+            user.raiseRequestedThisYear = false;
+        } else if (user.careerTrack === 'politician') {
+            const polResult = typeof GameLogic.processPoliticalAgeUp === 'function'
+                ? GameLogic.processPoliticalAgeUp(user)
+                : { logs: [] };
+            (polResult?.logs || []).forEach(entry => {
+                if (entry?.msg) addLog(entry.msg, entry.type || 'good');
+            });
             user.careerActionTaken = false;
             user.raiseRequestedThisYear = false;
         } else {
@@ -414,6 +438,15 @@ export async function handleFinances(user) {
         addLog(`Received your pension of ${Utils.formatMoney(user.retirementPension)}.`, 'good');
     }
 
+    if (user.politicalCareer && user.careerTrack !== 'politician') {
+        const retiredPolRes = typeof GameLogic.processPoliticalAgeUp === 'function'
+            ? GameLogic.processPoliticalAgeUp(user)
+            : { logs: [] };
+        (retiredPolRes?.logs || []).forEach(entry => {
+            if (entry?.msg) addLog(entry.msg, entry.type || 'good');
+        });
+    }
+
     // 3. Living Expenses
     const annualLivingExpense = GameLogic.addLivingExpenses(user.age, user.isStudent, user.city);
     if (annualLivingExpense > 0) {
@@ -436,8 +469,8 @@ export async function handleFinances(user) {
         }
     }
 
-    // 5. Active Health Costs
-    const healthCosts = GameLogic.calculateActiveHealthCosts(user.gymMembership, user.hasBetterDiet);
+    // 5. Active Health Costs (passes full user so chosen diet plan monthlyCost is billed accurately)
+    const healthCosts = GameLogic.calculateActiveHealthCosts(user);
     if (healthCosts > 0) {
         user.money -= healthCosts;
     }
@@ -479,7 +512,23 @@ export async function handleFinances(user) {
         addLog(`Your spouse ${spousalInfo.spouseName} contributed ${Utils.formatMoney(spousalInfo.amount)} to household income!`, 'good');
     }
 
-    // 11. Sync Monthly Outflow Snapshot
+    // 11. Annual Progressive Income & Property Taxes
+    const jobAnnualOverride = user._taxableSalaryEarnedThisYear;
+    delete user._taxableSalaryEarnedThisYear;
+    if ((user.age || 0) >= 18 && typeof GameLogic.calculateAnnualTaxBreakdown === 'function') {
+        const taxInfo = GameLogic.calculateAnnualTaxBreakdown(user, { jobAnnualOverride });
+        user.lastAnnualTaxPaid = taxInfo.totalAnnualTax;
+        if (taxInfo.totalAnnualTax > 0) {
+            user.money -= taxInfo.totalAnnualTax;
+            const parts = [];
+            if (taxInfo.incomeTax > 0) parts.push(`Income: ${Utils.formatMoney(taxInfo.incomeTax)}`);
+            if (taxInfo.propertyTax > 0) parts.push(`Property: ${Utils.formatMoney(taxInfo.propertyTax)}`);
+            const effLabel = taxInfo.effectiveRate > 0 ? ` · ${taxInfo.effectiveRate}% eff.` : '';
+            addLog(`Paid ${Utils.formatMoney(taxInfo.totalAnnualTax)} in taxes (${parts.join(', ')}${effLabel}).`, 'neutral');
+        }
+    }
+
+    // 12. Sync Monthly Outflow Snapshot
     user.monthlyOutflow = GameLogic.calculateUserMonthlyOutflow(user);
 }
 
@@ -640,163 +689,10 @@ export function handleLifeEvents(user) {
     }
 }
 
-export function handleRelationships(user) {
-    // Guard clause prevents crashes if the array is missing or malformed
-    if (!user.relationships || !Array.isArray(user.relationships)) return;
-    
-    if (!state.gameState.pendingFunerals) {
-        state.gameState.pendingFunerals = [];
-    }
-    
-    // Iterate backwards so we can splice safely
-    for (let i = user.relationships.length - 1; i >= 0; i--) {
-        const rel = user.relationships[i];
-        rel.age++;
-        
-        // Progress NPC Occupation and check for milestones (defer 18yo child awaiting major consultation)
-        const deferAge18Child = (rel.category === 'child' || rel.type === 'Son' || rel.type === 'Daughter') && rel.age === 18 && !rel.majorConsulted && user.age >= 30 && user.age <= 120 && !(state.gameState?.completedEventsHistory || []).some(h => h.eventId === 'child_major_approval' && h.npcId === rel.id);
-        const milestoneMsg = GameLogic.progressNPCOccupation(rel, user.age, user.city || null, Math.random, { deferAge18Child });
-        if (milestoneMsg) {
-            addLog(milestoneMsg, 'good');
-        }
-        
-        // Check Mortality
-        const deathCheck = GameLogic.checkMortality(rel.age, rel.health ?? 100);
-        if (deathCheck.isDead) {
-            rel.deathCause = deathCheck.cause;
-            rel.yearDied = user.age;
-
-            const isSpouseRel = rel.category === 'spouse' || ['Wife', 'Husband', 'Spouse'].includes(rel.type);
-            if (isSpouseRel) {
-                const marriedAge = typeof rel.marriedAtAge === 'number'
-                    ? rel.marriedAtAge
-                    : (typeof user.marriedAtAge === 'number' ? user.marriedAtAge : null);
-                if (typeof marriedAge === 'number') {
-                    rel.yearsMarried = Math.max(1, user.age - marriedAge);
-                }
-                user.lateSpouse = {
-                    name: rel.name,
-                    type: rel.type,
-                    deathAge: rel.age,
-                    deathCause: rel.deathCause,
-                    yearDied: user.age,
-                    ...(typeof rel.yearsMarried === 'number' ? { yearsMarried: rel.yearsMarried } : {})
-                };
-            }
-
-            if (rel.type === 'Teacher' && (user.isStudent || (user.age >= 5 && user.age <= 18))) {
-                if (!state.gameState.pendingTeacherReplacements) {
-                    state.gameState.pendingTeacherReplacements = [];
-                }
-                state.gameState.pendingTeacherReplacements.push({
-                    deceasedTeacherName: rel.name
-                });
-            }
-
-            if (rel.spouseOfChildId) {
-                const linkedChild = user.relationships.find(c => c && c.id === rel.spouseOfChildId);
-                if (linkedChild) {
-                    linkedChild.spouseId = null;
-                    linkedChild.isWidowed = true;
-                }
-            }
-
-            if (rel.category === 'child' || rel.type === 'Son' || rel.type === 'Daughter') {
-                user.relationships.forEach(other => {
-                    if (!other || other.id === rel.id) return;
-                    if (other.spouseOfChildId === rel.id) {
-                        other.isWidowed = true;
-                        other.spouseOfChildName = rel.name;
-                    }
-                    if (other.parentChildId === rel.id) {
-                        other.parentChildName = rel.name;
-                    }
-                });
-            }
-
-            state.gameState.pendingFunerals.push(rel);
-            
-            // Remove them from active relationships immediately
-            user.relationships.splice(i, 1);
-            continue; // Skip the rest of the updates for this person
-        }
-        
-        // Passive relationship decay
-        const previousStatus = rel.status || 0;
-        rel.status = GameLogic.calculateRelationshipDecay(previousStatus, rel.interactedThisYear, rel.category, user.age);
-        
-        // Category shift logic
-        const newCategory = GameLogic.checkRelationshipCategoryShift(rel.category, rel.status, rel.type);
-        if (newCategory) {
-            if (newCategory === 'enemy') {
-                addLog(`${rel.name} is now your Enemy due to neglect!`, 'bad');
-                rel.type = 'Enemy';
-            } else if (newCategory === 'friend') {
-                addLog(`You made amends with ${rel.name}. They are now a Friend.`, 'good');
-                rel.type = 'Friend';
-            }
-            rel.category = newCategory;
-        }
-        
-        // Reset interaction flag for next year
-        rel.interactedThisYear = false;
-    }
-
-    // Adult children random marriage & grandchild birth progression
-    if (typeof GameLogic.processAdultChildrenMilestones === 'function') {
-        const milestoneRes = GameLogic.processAdultChildrenMilestones(user);
-        if (milestoneRes && Array.isArray(milestoneRes.events)) {
-            milestoneRes.events.forEach(ev => {
-                if (ev && ev.msg) addLog(ev.msg, ev.type || 'good');
-            });
-        }
-    }
-    
-    // Reset global interaction flags
-    user.hasSpentTimeWithAll = false;
-    user.hasMetSomeoneThisYear = false;
-    user.socialOutingsCountThisYear = 0;
-}
-
-export function handlePregnancy(user) {
-    if (!user.isExpecting) return;
-
-    const isMale = Math.random() < 0.5;
-    const lastName = GameLogic.getLastName(user.username);
-    const firstName = GameLogic.getRandomFirstName(isMale ? 'male' : 'female');
-
-    const childId = typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() : 'rel_' + Date.now() + Math.random().toString(36).substring(2, 9);
-    const childOcc = GameLogic.generateNPCOccupation(0);
-    const child = {
-        id: childId,
-        name: `${firstName} ${lastName}`,
-        age: 0,
-        type: isMale ? 'Son' : 'Daughter',
-        gender: isMale ? 'male' : 'female',
-        status: 100,
-        category: 'child',
-        interactedThisYear: false,
-        appearance: AvatarLogic.generateRandomAppearance(childId, isMale ? 'male' : 'female'),
-        ...childOcc
-    };
-
-    if (!user.relationships) user.relationships = [];
-    user.relationships.push(child);
-    addLog(`You had a baby ${isMale ? 'boy' : 'girl'}! Welcome, ${child.name}.`, 'good');
-    SoundManager.play('newBaby');
-
-    user.isExpecting = false;
-    user.expectingWithId = null;
-}
-
-// Bumps the avatar cache version for the player and every relationship once
-// per in-game year so avatarRenderer.js recomputes aged hair color/wrinkle
-// opacity, rather than re-deriving them on every single UI render.
-export function handleAppearanceAging(user) {
-    user.avatarVersion = (user.avatarVersion || 0) + 1;
-    (user.relationships || []).forEach(rel => {
-        rel.avatarVersion = (rel.avatarVersion || 0) + 1;
-    });
-}
+export {
+    handleRelationships,
+    handlePregnancy,
+    handleAppearanceAging
+} from './ageUpLifeHandlers.js';
 
 //Define the rendering function globally so script.js can call it.

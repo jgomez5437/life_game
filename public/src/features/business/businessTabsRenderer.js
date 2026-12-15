@@ -48,7 +48,8 @@ export function computeQuarterlyForecast(user) {
         mktBoost += 0.40;
     }
 
-    const estDemand = Math.floor(ind.baseDemand * repFactor * priceFactor * mktBoost);
+    const policyDemandFactor = Math.max(0.5, 1 + (Number(user?.politicalCareer?.activePolicies?.businessBoom) || 0));
+    const estDemand = Math.floor(ind.baseDemand * repFactor * priceFactor * mktBoost * policyDemandFactor);
     const estSold = Math.min((user.inventory || 0) + effectiveProd, estDemand);
     const estRev = estSold * (user.sellingPrice || 0);
     const estProfit = estRev - totalExpenses;

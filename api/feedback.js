@@ -175,19 +175,25 @@ export default async function handler(request, response) {
     return response.status(405).json({ error: 'Method Not Allowed' });
   }
 
-  let authUserId;
-  try {
-    authUserId = await verifyAuth(request);
-  } catch (error) {
-    return response.status(401).json({ error: 'Authentication required to submit feedback' });
-  }
+  const authHeader = request.headers?.authorization || request.headers?.Authorization;
+  let authUserId = 'guest';
 
-  if (!authUserId || authUserId === 'guest') {
-    return response.status(401).json({ error: 'Authentication required to submit feedback' });
-  }
-
-  if (!checkRateLimit(request, response, 'feedback', null, authUserId)) {
-    return;
+  if (authHeader) {
+    try {
+      authUserId = await verifyAuth(request);
+    } catch (error) {
+      return response.status(401).json({ error: 'Authentication required to submit feedback' });
+    }
+    if (!authUserId || authUserId === 'guest') {
+      return response.status(401).json({ error: 'Authentication required to submit feedback' });
+    }
+    if (!checkRateLimit(request, response, 'feedback', null, authUserId)) {
+      return;
+    }
+  } else {
+    if (!checkRateLimit(request, response, 'feedback_guest', { maxRequests: 3, windowMs: 15 * 60 * 1000 }, null)) {
+      return;
+    }
   }
 
   if (!checkFeedbackPayloadSize(request)) {

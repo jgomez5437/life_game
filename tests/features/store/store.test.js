@@ -25,6 +25,11 @@ describe('Packs & Features Store Catalog & Entitlements', () => {
         const mafia = STORE_PACKS.find(p => p.id === 'mafia_syndicate');
         expect(mafia).toBeDefined();
         expect(mafia.status).toBe('available');
+
+        const polPack = STORE_PACKS.find(p => p.id === 'politician_pack');
+        expect(polPack).toBeDefined();
+        expect(polPack.status).toBe('available');
+        expect(polPack.price).toBe('$3.99');
     });
 
     test('hasPurchasedPack correctly checks user entitlements array', () => {

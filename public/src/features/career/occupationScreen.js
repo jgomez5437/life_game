@@ -23,9 +23,6 @@ function formatMajorOptionLabel(major) {
 
 //University Pop up
 export function openUniversityModal() {
-    const user = state.gameState.user;
-    user.scholarshipTried = false;
-    user.parentsTried = false;
     renderUniversityModalContent(null, false);
 }
 function renderUniversityModalContent(selectedMajor = null, isUpdate = false) {
@@ -45,9 +42,14 @@ function renderUniversityModalContent(selectedMajor = null, isUpdate = false) {
         ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> Denied</button>`
         : `<button type="button" data-action="attemptEnrollment" data-args="&apos;scholarship&apos;" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Scholarship (${scholarOdds}%)</button>`;
 
+    const livingParents = GameLogic.getLivingParents
+        ? GameLogic.getLivingParents(user)
+        : (user.relationships || []).filter(r => r && (r.type === 'Mother' || r.type === 'Father' || r.category === 'parent'));
     const parentBtn = user.parentsTried
-        ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> Refused</button>`
-        : `<button type="button" data-action="attemptEnrollment" data-args="&apos;parents&apos;" class="w-full bg-pink-600 hover:bg-pink-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Ask Parents</button>`;
+        ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> ${livingParents.length === 0 ? 'No Parents' : 'Refused'}</button>`
+        : (livingParents.length === 0
+            ? `<button disabled class="w-full bg-slate-800 border border-slate-700 text-slate-500 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed">No Living Parents</button>`
+            : `<button type="button" data-action="attemptEnrollment" data-args="&apos;parents&apos;" class="w-full bg-pink-600 hover:bg-pink-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Ask Parents</button>`);
 
     const contentHtml = `
         <div class="mb-3.5 text-left">
@@ -98,6 +100,7 @@ export function attemptEnrollment(method) {
         enrollSuccess(major, "took out student loans");
     }
     else if (method === 'scholarship') {
+        if (user.scholarshipTried) return;
         const perfScore = user.schoolPerformance || 50;
         const chance = Math.max(0, Math.min(0.70, (perfScore - 30) / 100));
         const roll = Math.random();
@@ -109,8 +112,18 @@ export function attemptEnrollment(method) {
         }
     }
     else if (method === 'parents') {
-        const roll = Math.random();
-        if (roll < 0.3) {
+        if (user.parentsTried) return;
+        const livingParents = GameLogic.getLivingParents
+            ? GameLogic.getLivingParents(user)
+            : (user.relationships || []).filter(r => r && (r.type === 'Mother' || r.type === 'Father' || r.category === 'parent'));
+        if (livingParents.length === 0) {
+            user.parentsTried = true;
+            renderUniversityModalContent(major, true);
+            return;
+        }
+        const bestStatus = Math.max(...livingParents.map(p => p.status ?? 50));
+        const parentChance = bestStatus >= 80 ? 0.45 : bestStatus >= 60 ? 0.30 : 0.10;
+        if (Math.random() < parentChance) {
             enrollSuccess(major, "parents paid your tuition");
         } else {
             user.parentsTried = true;
@@ -170,9 +183,6 @@ export function renderGradSchoolMarket() {
     `;
 }
 export function openGradEnrollmentModal(schoolType) {
-    const user = state.gameState.user;
-    user.scholarshipTried = false;
-    user.parentsTried = false;
     renderGradModalContent(schoolType, false);
 }
 function renderGradModalContent(schoolType, isUpdate = false) {
@@ -190,9 +200,14 @@ function renderGradModalContent(schoolType, isUpdate = false) {
         ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> Denied</button>`
         : `<button type="button" data-action="attemptGradEnrollment" data-args="&apos;${schoolType}&apos;, &apos;scholarship&apos;" class="w-full bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Scholarship (30%)</button>`;
 
+    const livingParents = GameLogic.getLivingParents
+        ? GameLogic.getLivingParents(user)
+        : (user.relationships || []).filter(r => r && (r.type === 'Mother' || r.type === 'Father' || r.category === 'parent'));
     const parentBtn = user.parentsTried
-        ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> Refused</button>`
-        : `<button type="button" data-action="attemptGradEnrollment" data-args="&apos;${schoolType}&apos;, &apos;parents&apos;" class="w-full bg-pink-600 hover:bg-pink-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Ask Parents</button>`;
+        ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> ${livingParents.length === 0 ? 'No Parents' : 'Refused'}</button>`
+        : (livingParents.length === 0
+            ? `<button disabled class="w-full bg-slate-800 border border-slate-700 text-slate-500 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed">No Living Parents</button>`
+            : `<button type="button" data-action="attemptGradEnrollment" data-args="&apos;${schoolType}&apos;, &apos;parents&apos;" class="w-full bg-pink-600 hover:bg-pink-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Ask Parents</button>`);
 
     const contentHtml = `
         <div class="bg-slate-900/80 border border-slate-700/70 rounded-xl p-3 mb-2 flex items-center justify-between">
@@ -236,6 +251,7 @@ export function attemptGradEnrollment(schoolType, method) {
         gradEnrollSuccess(schoolType, "took out student loans");
     }
     else if (method === 'scholarship') {
+        if (user.scholarshipTried) return;
         const roll = Math.random();
         if (roll < 0.3) {
             gradEnrollSuccess(schoolType, "received a full scholarship");
@@ -245,8 +261,18 @@ export function attemptGradEnrollment(schoolType, method) {
         }
     }
     else if (method === 'parents') {
-        const roll = Math.random();
-        if (roll < 0.3) {
+        if (user.parentsTried) return;
+        const livingParents = GameLogic.getLivingParents
+            ? GameLogic.getLivingParents(user)
+            : (user.relationships || []).filter(r => r && (r.type === 'Mother' || r.type === 'Father' || r.category === 'parent'));
+        if (livingParents.length === 0) {
+            user.parentsTried = true;
+            renderGradModalContent(schoolType, true);
+            return;
+        }
+        const bestStatus = Math.max(...livingParents.map(p => p.status ?? 50));
+        const parentChance = bestStatus >= 80 ? 0.45 : bestStatus >= 60 ? 0.30 : 0.10;
+        if (Math.random() < parentChance) {
             gradEnrollSuccess(schoolType, "parents paid your tuition");
         } else {
             user.parentsTried = true;
@@ -465,16 +491,20 @@ export const renderActivities = () => {
         const icon = user.careerTrack === 'pro_athlete' && user.athleteSport && PRO_SPORTS_LEAGUES[user.athleteSport]
             ? PRO_SPORTS_LEAGUES[user.athleteSport].icon
             : (specialTrack?.icon || 'fa-briefcase');
+        const isPolReelection = user.careerTrack === 'politician' && Boolean(user.politicalCareer?.reelectionDue);
         const label = specialTrack ? specialTrack.label : 'Career';
 
         activeCards += `
-            <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2">
+            <div class="bg-slate-800 p-3.5 rounded-xl border ${isPolReelection ? 'border-amber-500/60' : 'border-slate-700'} flex items-center justify-between gap-2">
                 <button type="button" data-action="renderCareerManager" class="flex items-center gap-3 min-w-0 flex-1 text-left hover:opacity-90">
                     <div class="w-10 h-10 rounded-xl bg-blue-900/50 flex items-center justify-center text-blue-400 shrink-0">
                         <i class="fas ${icon}"></i>
                     </div>
                     <div class="min-w-0">
-                        <div class="text-[10px] uppercase font-extrabold tracking-wider text-blue-400">${Utils.escapeHtml(label)}</div>
+                        <div class="flex items-center gap-1.5 flex-wrap">
+                            <span class="text-[10px] uppercase font-extrabold tracking-wider text-blue-400">${Utils.escapeHtml(label)}</span>
+                            ${isPolReelection ? '<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Re-Election Due</span>' : ''}
+                        </div>
                         <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(user.jobTitle)}</h3>
                         <div class="text-xs text-green-400 font-semibold">${Utils.formatMoney(user.jobSalary)}/yr</div>
                     </div>
@@ -483,6 +513,24 @@ export const renderActivities = () => {
                     Browse
                 </button>
             </div>
+        `;
+    }
+
+    if (user.politicalCareer?.activeCampaign && user.careerTrack !== 'politician') {
+        const camp = user.politicalCareer.activeCampaign;
+        activeCards += `
+            <button type="button" data-action="openCampaignModalAction" class="w-full text-left bg-indigo-950/35 p-3.5 rounded-xl border border-indigo-500/50 hover:border-indigo-400 transition flex items-center justify-between gap-2">
+                <div class="flex items-center gap-3 min-w-0">
+                    <div class="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-300 shrink-0">
+                        <i class="fas fa-poll"></i>
+                    </div>
+                    <div class="min-w-0">
+                        <div class="text-[10px] uppercase font-extrabold tracking-wider text-indigo-400">Active Political Campaign</div>
+                        <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(camp.officeTitle || 'Public Office')} (${camp.pollSupport ?? 40}% Polls)</h3>
+                    </div>
+                </div>
+                <i class="fas fa-chevron-right text-indigo-400 text-xs shrink-0"></i>
+            </button>
         `;
     }
 
@@ -563,6 +611,22 @@ export const renderActivities = () => {
                 </button>
             `;
         }
+        if (user.politicalCareer?.retiredHeadOfState && user.careerTrack !== 'politician') {
+            opportunityCards += `
+                <button type="button" data-action="openPoliticianHub" class="w-full text-left bg-amber-950/25 p-3.5 rounded-xl border border-amber-500/40 hover:border-amber-400 transition flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
+                            <i class="fas fa-microphone"></i>
+                        </div>
+                        <div>
+                            <div class="text-[10px] uppercase font-extrabold tracking-wider text-amber-400">Statesperson Emeritus</div>
+                            <h3 class="font-bold text-white text-sm">Former Head of State Hub &amp; Tours</h3>
+                        </div>
+                    </div>
+                    <i class="fas fa-chevron-right text-amber-400 text-xs"></i>
+                </button>
+            `;
+        }
     }
 
     const lockedDisclosureHtml = lockedItems.length > 0 ? `
@@ -597,7 +661,9 @@ export const renderActivities = () => {
             ? 'Unlock in Store'
             : t.key === 'pro_athlete'
                 ? 'Draft Combine & Tryouts ($650K–$58M/yr)'
-                : `${level0.title} · ${Utils.formatMoney(GameLogic.calculateScaledSalary(level0.salary, user.city))}/yr`;
+                : t.key === 'politician' && GameLogic.getLocalizedOfficeTitle
+                    ? `${GameLogic.getLocalizedOfficeTitle('school_board', user.country)} → ${GameLogic.getLocalizedOfficeTitle('head_of_state', user.country)}`
+                    : `${level0.title} · ${Utils.formatMoney(GameLogic.calculateScaledSalary(level0.salary, user.city))}/yr`;
 
         return `
             <button type="button" ${actionAttrs} class="w-full text-left p-3.5 rounded-xl border border-slate-700 bg-slate-800 hover:border-blue-500/50 transition flex items-center justify-between gap-2">
@@ -607,7 +673,7 @@ export const renderActivities = () => {
                     </div>
                     <div class="min-w-0">
                         <h3 class="font-bold text-white text-sm truncate">${t.label}</h3>
-                        <div class="text-xs ${isUnownedPremium ? 'text-amber-400' : 'text-slate-400'} truncate">${subtitle}</div>
+                        <div class="text-xs ${isUnownedPremium ? 'text-amber-400' : 'text-slate-400'} truncate">${Utils.escapeHtml(subtitle)}</div>
                     </div>
                 </div>
                 ${trailingIcon}

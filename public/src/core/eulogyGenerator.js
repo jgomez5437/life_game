@@ -79,7 +79,9 @@ export function generateProceduralEulogy(user, lifeLog = [], cause = null) {
         inPrison, prisonYears, crimesCommitted, prisonEscapes,
         plasticSurgeries, lotteryWins, casinoWins, major, hasGED,
         droppedOut, gradSchoolDegreeTitle, isRetired, retirementPension,
-        yearsInCareer, isMafia, isProAthlete, athleteSport, athleteLeagueName, athleteRings,
+        yearsInCareer, isMafia, isPolitician, highestOfficeTitle, highestPoliticalTier,
+        politicalTermsServed, politicalBillsPassed, politicalImpeached, retiredHeadOfState,
+        isProAthlete, athleteSport, athleteLeagueName, athleteRings,
         athleteMvps, athleteCareerEarnings, industryName, hqName, employees,
         isPublic, propertiesCount, rentalPropertiesCount, topPropertyName,
         topVehicleName, stockPortfolioValue, savingsBalance, generation, ancestorName,
@@ -205,6 +207,25 @@ export function generateProceduralEulogy(user, lifeLog = [], cause = null) {
                 `Dedicating ${pronouns.pos} prime athletic years to ${leagueName}, ${pronouns.sub} battled through grueling physical seasons as a relentless professional competitor.`,
                 `Competing in ${leagueName}, ${name} experienced the roar of packed stadiums and the thrill of professional athletics, earning the respect of teammates and rivals alike.`,
                 `As a dedicated pro athlete in ${leagueName}, ${pronouns.sub} poured heart, sweat, and stamina into every single match on the field.`
+            ]);
+        }
+    } else if (isPolitician) {
+        const officeLabel = highestOfficeTitle || jobTitle || formerJobTitle || 'public official';
+        const billsClause = politicalBillsPassed > 0 ? `, enacting ${politicalBillsPassed} consequential legislative bill${politicalBillsPassed === 1 ? '' : 's'}` : '';
+        if (politicalImpeached) {
+            sentence2 = pick([
+                `Rising through public campaigns to serve as ${officeLabel} in ${country}, ${name} made headlines across history${billsClause} before explosive political scandal culminated in a dramatic impeachment.`,
+                `Entering the political arena as ${officeLabel}, ${pronouns.sub} commanded fierce debates and stormy legislative battles until high-profile controversy ended ${pronouns.pos} tenure via impeachment.`
+            ]);
+        } else if (highestPoliticalTier >= 6 || retiredHeadOfState) {
+            sentence2 = pick([
+                `Answering the highest call of public service, ${name} led ${country} as ${officeLabel}${billsClause}, shaping national policy and addressing world leaders at global diplomatic summits.`,
+                `A towering statesperson of ${country}, ${pronouns.sub} served ${politicalTermsServed > 1 ? `${politicalTermsServed} historic terms` : 'a historic tenure'} culminating as ${officeLabel}${billsClause}, leaving an indelible imprint on civic history.`
+            ]);
+        } else {
+            sentence2 = pick([
+                `Dedicated to civic leadership, ${name} earned voters' trust at the ballot box to serve ${country} as ${officeLabel}${billsClause}.`,
+                `From spirited campaign rallies to live debates, ${pronouns.sub} rose to serve as ${officeLabel} in ${city}, dedicating ${pronouns.pos} public chapter to representing everyday citizens.`
             ]);
         }
     } else if (isMafia) {

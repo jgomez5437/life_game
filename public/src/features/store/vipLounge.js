@@ -75,7 +75,7 @@ export function renderVipLoungeModal() {
                     <i class="fas fa-palette text-amber-400"></i> Exclusive VIP UI Themes
                 </div>
                 
-                <div class="grid grid-cols-3 gap-2">
+                <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <button type="button" data-action="selectTheme" data-args="'dark'" class="py-2.5 px-2 rounded-xl text-xs font-bold transition flex flex-col items-center gap-1.5 ${currentTheme === 'dark' ? 'bg-slate-700 text-white border-2 border-blue-500 shadow-md' : 'bg-slate-800 text-slate-400 border border-slate-700 hover:bg-slate-700/60'}">
                         <i class="fas fa-moon text-blue-400"></i>
                         <span>Dark Slate</span>
@@ -89,6 +89,11 @@ export function renderVipLoungeModal() {
                     <button type="button" data-action="selectTheme" data-args="'onyx-gold'" class="py-2.5 px-2 rounded-xl text-xs font-black transition flex flex-col items-center gap-1.5 ${currentTheme === 'onyx-gold' ? 'bg-gradient-to-r from-amber-600 to-yellow-600 text-slate-950 border-2 border-amber-300 shadow-lg shadow-amber-500/30' : 'bg-amber-950/40 text-amber-300 border border-amber-500/40 hover:bg-amber-900/60'}">
                         <i class="fas fa-gem text-amber-200"></i>
                         <span>Onyx &amp; Gold</span>
+                    </button>
+
+                    <button type="button" data-action="selectTheme" data-args="'obsidian-emerald'" class="py-2.5 px-2 rounded-xl text-xs font-black transition flex flex-col items-center gap-1.5 ${currentTheme === 'obsidian-emerald' ? 'bg-gradient-to-r from-emerald-500 to-teal-500 text-slate-950 border-2 border-emerald-300 shadow-lg shadow-emerald-500/30' : 'bg-emerald-950/40 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-900/60'}">
+                        <i class="fas fa-crown text-emerald-300"></i>
+                        <span>Obsidian &amp; Emerald</span>
                     </button>
                 </div>
             </div>
@@ -138,8 +143,8 @@ export function renderVipLoungeModal() {
  * Changes theme mode dynamically.
  */
 export function selectTheme(themeName) {
-    if (themeName === 'onyx-gold' && !isVipSupporter()) {
-        UI.showModal("VIP Perk Locked", "Onyx & Gold Luxury Theme requires VIP Supporter pack purchase.");
+    if ((themeName === 'onyx-gold' || themeName === 'obsidian-emerald') && !isVipSupporter()) {
+        UI.showModal("VIP Perk Locked", "Onyx & Gold and Obsidian & Emerald Luxury Themes require VIP Supporter pack purchase.");
         return;
     }
 

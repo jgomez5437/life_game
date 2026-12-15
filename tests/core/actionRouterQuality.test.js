@@ -1,0 +1,300 @@
+import { jest } from '@jest/globals';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
+import { state, setVerifiedPurchases, hasPurchasedPack } from '../../public/src/core/state.js';
+import { routeHandlers } from '../../public/src/core/actionRouter.js';
+import { SoundManager, getVolume, setVolume } from '../../public/src/core/soundManager.js';
+import { exportActiveSlotJson, importSlotJson } from '../../public/src/core/saveSlotManager.js';
+import {
+    buildYearSummary,
+    filterLifeLogs,
+    renderLifeLogSection,
+    renderMobileNextStepsBar,
+    setLifeLogFilter,
+    setLifeLogSearch,
+    expandEarlierLifeLogs,
+    dismissMobileNextSteps,
+    resetLifeLogView
+} from '../../public/src/features/player/lifeLogRenderer.js';
+import { renderCharCreation, selectGender, randomizeAllCharacter } from '../../public/src/features/player/charCreationScreen.js';
+import { EulogyGenerator } from '../../public/src/core/eulogyGenerator.js';
+import { GameLogic } from '../../public/src/core/gameLogic.js';
+import { UI } from '../../public/src/ui/ui.js';
+import { renderGodModeEventsTab, godModeFilterEvents } from '../../public/src/features/store/godModeCheatsTab.js';
+
+const __filename = fileURLToPath(import.meta.url);
+const __dirname = path.dirname(__filename);
+const PROJECT_ROOT = path.resolve(__dirname, '../..');
+
+describe('Milestone 2 QOL, Save I/O, ActionRouter & Accessibility', () => {
+    beforeEach(() => {
+        localStorage.clear();
+        setVerifiedPurchases([]);
+        resetLifeLogView();
+        SoundManager.resetSoundManager();
+        state.userAuthId = null;
+        state.accountAchievements = {};
+        document.body.innerHTML = `
+            <div id="header-user-info" role="button" tabindex="0" data-action="openPlayerOverviewModal"></div>
+            <div id="game-container"></div>
+            <div id="bottom-nav">
+                <button id="nav-btn-assets" data-action="renderAssets"></button>
+                <button id="nav-btn-work" data-action="renderActivities"></button>
+                <button id="nav-btn-center" data-action="ageUp"></button>
+                <button id="nav-btn-social" data-action="renderRelationships"></button>
+                <button id="nav-btn-more" data-action="renderMoreDashboard"></button>
+            </div>
+            <div id="modal-overlay" class="hidden">
+                <div role="dialog" aria-modal="true" aria-labelledby="modal-title" tabindex="-1">
+                    <h2 id="modal-title"></h2>
+                    <button id="modal-close-btn"></button>
+                    <div id="modal-content"></div>
+                    <div id="modal-actions"></div>
+                </div>
+            </div>
+        `;
+        state.gameState = {
+            _slotId: 'slot_1',
+            user: {
+                username: 'Alex Mercer',
+                name: 'Alex Mercer',
+                age: 25,
+                gender: 'non-binary',
+                country: 'United States',
+                city: 'New York',
+                money: 25000,
+                health: 80,
+                happiness: 75,
+                smarts: 70,
+                looks: 65,
+                isAlive: true,
+                purchases: [],
+                assets: [],
+                relationships: []
+            },
+            lifeLog: [{ age: 25, events: [{ msg: 'Earned $50,000 salary.', color: 'text-emerald-400' }] }],
+            snapshots: []
+        };
+    });
+
+    test('actionRouter.js has no duplicate keys in routeHandlers and no dead showComingSoon', () => {
+        const src = fs.readFileSync(path.join(PROJECT_ROOT, 'public/src/core/actionRouter.js'), 'utf8');
+        expect(src).not.toContain('showComingSoon');
+        const match = src.match(/export const routeHandlers = \{([\s\S]*?)\n\};/);
+        expect(match).toBeTruthy();
+        const block = match[1];
+        const keys = block
+            .split('\n')
+            .map(l => l.trim())
+            .filter(Boolean)
+            .map(l => l.replace(/,$/, '').split(':')[0].trim());
+        const seen = new Set();
+        const dupes = [];
+        for (const k of keys) {
+            if (seen.has(k)) dupes.push(k);
+            seen.add(k);
+        }
+        expect(dupes).toEqual([]);
+    });
+
+    test('JSON save export/import strips spoofed packs and prototype pollution while preserving verified packs', () => {
+        setVerifiedPurchases(['vip_supporter']);
+        state.gameState.user.purchases = ['vip_supporter'];
+
+        const exportedStr = exportActiveSlotJson();
+        expect(typeof exportedStr).toBe('string');
+        const exported = JSON.parse(exportedStr);
+        expect(exported.gameState.user.purchases).toEqual([]);
+
+        const maliciousPayload = JSON.stringify({
+            __proto__: { polluted: true },
+            constructor: { prototype: { hacked: true } },
+            version: 1,
+            gameState: {
+                purchasedPacks: ['god_mode', 'time_machine'],
+                user: {
+                    username: 'Imported Hero',
+                    name: 'Imported Hero',
+                    age: 30,
+                    money: 90000,
+                    godMode: true,
+                    vipSupporter: true,
+                    purchases: ['god_mode', 'mafia_syndicate', 'politician_pack']
+                }
+            }
+        });
+
+        const res = importSlotJson(maliciousPayload);
+        expect(res.success).toBe(true);
+        expect(state.gameState.user.username).toBe('Imported Hero');
+        expect(state.gameState.user.godMode).toBeUndefined();
+        expect(state.gameState.purchasedPacks).toBeUndefined();
+        // Only server-verified packs stay active
+        expect(hasPurchasedPack('vip_supporter')).toBe(true);
+        expect(hasPurchasedPack('god_mode')).toBe(false);
+        expect(({}).polluted).toBeUndefined();
+    });
+
+    test('SoundManager persists master volume scalar and clamps [0, 1] with expanded presets', () => {
+        expect(getVolume()).toBe(1);
+        expect(setVolume(0.35)).toBe(0.35);
+        expect(localStorage.getItem('life_game_sfx_volume')).toBe('0.35');
+        expect(getVolume()).toBe(0.35);
+        expect(setVolume(2.5)).toBe(1);
+        expect(setVolume(-0.4)).toBe(0);
+        ['promotion', 'study', 'trade', 'crime', 'timeWarp', 'gavel'].forEach(cue => {
+            expect(typeof SoundManager.SOUND_PRESETS[cue]).toBe('function');
+        });
+    });
+
+    test('Year-End Recap, Life Log filtering, search, 12-year pagination, and Mobile Next Steps work seamlessly', () => {
+        const preSnap = { money: 10000, netWorth: 10000, health: 80, happiness: 70, smarts: 60, looks: 60, bizCash: 0 };
+        state.gameState.user.money = 25000;
+        state.gameState.user.health = 82;
+        state.gameState.user.lastAnnualTaxPaid = 3500;
+        const summary = buildYearSummary(preSnap, state.gameState.user);
+        expect(summary.cashDelta).toBe(15000);
+        expect(summary.taxPaid).toBe(3500);
+        expect(summary.statDeltas.health).toBe(2);
+
+        const logs = Array.from({ length: 16 }, (_, idx) => ({
+            age: 30 - idx,
+            summary: idx === 0 ? summary : null,
+            events: [
+                { msg: idx % 2 === 0 ? 'Earned $40,000 bonus.' : 'Caught a cold.', color: idx % 2 === 0 ? 'text-emerald-400' : 'text-red-400' }
+            ]
+        }));
+        state.gameState.lifeLog = logs;
+
+        expect(filterLifeLogs(logs, 'finance', '').length).toBe(8);
+        expect(filterLifeLogs(logs, 'bad', '').length).toBe(8);
+        expect(filterLifeLogs(logs, 'all', 'bonus').length).toBe(8);
+
+        document.getElementById('game-container').innerHTML =
+            renderMobileNextStepsBar(state.gameState.user) +
+            renderLifeLogSection(state.gameState, state.gameState.user, false, false, '');
+
+        expect(document.getElementById('life-history-list').innerHTML).toContain('Show Earlier Years (4 more)');
+        expect(document.getElementById('life-history-list').innerHTML).toContain('Tax -');
+        expect(document.getElementById('mobile-next-steps-bar')).not.toBeNull();
+
+        setLifeLogFilter('bad');
+        expect(document.querySelectorAll('#life-history-list [data-log-age]').length).toBe(8);
+        setLifeLogFilter('all');
+        expandEarlierLifeLogs();
+        expect(document.querySelectorAll('#life-history-list [data-log-age]').length).toBe(16);
+        setLifeLogSearch('cold');
+        expect(document.querySelectorAll('#life-history-list [data-log-age]').length).toBe(8);
+        dismissMobileNextSteps();
+        expect(document.getElementById('mobile-next-steps-bar')).toBeNull();
+    });
+
+    test('Character Creation supports Non-Binary gender, Randomize All, and they/them eulogy pronouns', () => {
+        renderCharCreation();
+        expect(document.getElementById('btn-nonbinary')).not.toBeNull();
+        expect(document.querySelector('[data-action="randomizeAllCharacter"]')).not.toBeNull();
+
+        selectGender('non-binary');
+        expect(document.getElementById('avatar-origin-summary').textContent).toContain('Non-Binary');
+
+        const nbName = GameLogic.getRandomFirstName('non-binary', 0.25);
+        expect(typeof nbName).toBe('string');
+        expect(nbName.length).toBeGreaterThan(1);
+
+        randomizeAllCharacter();
+        expect(document.getElementById('inp-name').value.trim().length).toBeGreaterThan(2);
+
+        const eulogy = EulogyGenerator.generate(state.gameState.user, state.gameState.lifeLog, 'Natural Causes');
+        expect(eulogy.toLowerCase()).toMatch(/\b(they|their|them|themselves)\b/);
+    });
+
+    test('Keyboard shortcuts handle Escape non-blocking modal dismiss, 1-5 tabs, and Enter on role=button', () => {
+        UI.showModal('Non-Blocking Notice', 'Hello!');
+        expect(UI.isModalOpen()).toBe(true);
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        expect(UI.isModalOpen()).toBe(false);
+
+        const tabSpy = jest.fn();
+        const origAssets = routeHandlers.renderAssets;
+        routeHandlers.renderAssets = tabSpy;
+        try {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: '1', bubbles: true }));
+            expect(tabSpy).toHaveBeenCalledTimes(1);
+        } finally {
+            routeHandlers.renderAssets = origAssets;
+        }
+    });
+
+    test('Clicking data-action inputs/ranges does not clobber search or SFX volume, and godModeFilterEvents filters in-place', () => {
+        setVerifiedPurchases(['god_mode']);
+        state.gameState.user.purchases = ['god_mode'];
+        setVolume(0.35);
+
+        document.getElementById('game-container').innerHTML = `
+            <input id="life-log-search-input" type="search" value="promotion" data-action="setLifeLogSearch">
+            <input id="settings-sfx-volume" type="range" min="0" max="1" step="0.05" value="0.35" data-action="setSfxVolume">
+            ${renderGodModeEventsTab(state.gameState.user, '')}
+        `;
+
+        const lifeSearchSpy = jest.spyOn(routeHandlers, 'setLifeLogSearch');
+        const sfxSpy = jest.spyOn(routeHandlers, 'setSfxVolume');
+        const godFilterSpy = jest.spyOn(routeHandlers, 'godModeFilterEvents').mockImplementation((q) => godModeFilterEvents(q));
+
+        try {
+            const lifeSearchEl = document.getElementById('life-log-search-input');
+            const sfxEl = document.getElementById('settings-sfx-volume');
+            const godSearchEl = document.getElementById('god-events-search');
+
+            lifeSearchEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            sfxEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            godSearchEl.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+
+            expect(lifeSearchSpy).not.toHaveBeenCalled();
+            expect(sfxSpy).not.toHaveBeenCalled();
+            expect(godFilterSpy).not.toHaveBeenCalled();
+            expect(lifeSearchEl.value).toBe('promotion');
+            expect(getVolume()).toBe(0.35);
+
+            godSearchEl.value = 'zz_unlikely_no_match_zz';
+            godSearchEl.dispatchEvent(new Event('input', { bubbles: true }));
+
+            expect(godFilterSpy).toHaveBeenCalledWith('zz_unlikely_no_match_zz');
+            expect(document.getElementById('god-events-search')).toBe(godSearchEl);
+            expect(document.getElementById('god-events-list').textContent).toContain('No matching life events found');
+        } finally {
+            lifeSearchSpy.mockRestore();
+            sfxSpy.mockRestore();
+            godFilterSpy.mockRestore();
+        }
+    });
+
+    test('Signed-in JSON import preserves server-hydrated accountAchievements and drops spoofed JSON trophies', () => {
+        state.userAuthId = 'auth-user-42';
+        state.accountAchievements = {
+            billionaire: { id: 'billionaire', unlocked: true, unlockedAt: '2026-01-10T00:00:00.000Z', characterName: 'Founder' }
+        };
+
+        const payload = JSON.stringify({
+            version: 1,
+            gameState: {
+                achievements: {
+                    spoofed_president: { id: 'spoofed_president', unlocked: true, unlockedAt: '2026-02-01T00:00:00.000Z', characterName: 'Spoofer' }
+                },
+                user: {
+                    username: 'Honest Citizen',
+                    name: 'Honest Citizen',
+                    age: 29,
+                    money: 45000
+                }
+            }
+        });
+
+        const res = importSlotJson(payload);
+        expect(res.success).toBe(true);
+        expect(state.gameState.achievements.spoofed_president).toBeUndefined();
+        expect(state.gameState.achievements.billionaire).toBeDefined();
+        expect(state.accountAchievements.spoofed_president).toBeUndefined();
+        expect(state.accountAchievements.billionaire).toBeDefined();
+    });
+});

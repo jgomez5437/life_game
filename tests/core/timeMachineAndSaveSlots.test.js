@@ -1043,7 +1043,41 @@ describe('Time Machine & Multi-Save Slots Engine', () => {
                 { eventId: 'elder_pickleball_championship', npcId: null }
             ]);
         });
+
+        test('reincarnateFromAncestor requires time_machine and spawns Age-0 life preserving ancestor traits and pastLives', async () => {
+            const { reincarnateFromAncestor } = await import('../../public/src/core/timeMachine.js');
+            state.gameState._slotId = 'slot_1';
+            state.gameState.user.generation = 2;
+            state.gameState.user.pastLives = [
+                {
+                    id: 'anc_1',
+                    name: 'Eleanor Vance',
+                    gender: 'female',
+                    country: 'France',
+                    city: 'Paris',
+                    ageAtDeath: 92,
+                    generation: 1,
+                    appearance: { skinTone: 'light', hairStyle: 'longWaves', eyeColor: 'green' }
+                }
+            ];
+
+            state.gameState.user.purchases = [];
+            expect(reincarnateFromAncestor(0)).toBe(false);
+            expect(document.getElementById('modal-title').innerText).toBe('Reincarnation Vault Locked');
+
+            state.gameState.user.purchases = ['time_machine'];
+            expect(reincarnateFromAncestor(0)).toBe(true);
+            expect(state.gameState.user.age).toBe(0);
+            expect(state.gameState.user.username).toBe('Eleanor Vance');
+            expect(state.gameState.user.country).toBe('France');
+            expect(state.gameState.user.city).toBe('Paris');
+            expect(state.gameState.user.generation).toBe(3);
+            expect(state.gameState.user.pastLives.length).toBe(1);
+            expect(state.gameState.user.appearance.hairStyle).toBe('longWaves');
+            expect(state.gameState.lifeLog[0].events[0].msg).toContain('Reincarnation of Eleanor Vance');
+        });
     });
 });
+
 
 

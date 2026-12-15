@@ -20,7 +20,7 @@ function refreshActiveHealthScreen() {
     }
 }
 
-export function openGymModal() {
+export function openGymModal(feedbackBanner = '') {
     const user = state.gameState?.user;
     if (!user) return;
     if ((user.age || 0) < 12) {
@@ -28,12 +28,35 @@ export function openGymModal() {
         return;
     }
 
+    const html = buildGymModalHtml(user, feedbackBanner);
+    UI.showCustomModal({
+        title: "Gym & Fitness",
+        content: html,
+        showCloseBtn: true
+    });
+}
+
+function buildGymModalHtml(user, feedbackBanner = '') {
     const { boost, cost } = GameLogic.calculateOneTimeGymVisit();
     const isMember = Boolean(user.gymMembership);
     const workoutCostLabel = isMember ? 'Free (Member)' : Utils.formatMoney(cost);
+    const maxGymVisits = 4;
+    const visitsUsed = user.gymVisitsThisYear || 0;
+    const visitsLeft = Math.max(0, maxGymVisits - visitsUsed);
+    const dietKey = user.diet || (user.hasBetterDiet ? 'balanced' : 'junk');
+    const dietPlan = GameLogic.getDietPlan ? GameLogic.getDietPlan(dietKey) : { gymBonus: 1 };
+    const effectiveBoost = (dietPlan?.gymBonus || 1) > 1 ? Math.max(boost + 1, Math.round(boost * dietPlan.gymBonus)) : boost;
 
-    const html = `
-        <div class="space-y-3 text-left">
+    const feedbackHtml = feedbackBanner ? `
+        <div class="bg-emerald-950/60 border border-emerald-500/50 rounded-xl px-3 py-2 text-xs text-emerald-200 font-semibold flex items-center gap-2">
+            <i class="fas fa-check-circle text-emerald-400 shrink-0"></i>
+            <span>${Utils.escapeHtml(feedbackBanner)}</span>
+        </div>
+    ` : '';
+
+    return `
+        <div id="gym-modal-body" class="space-y-3 text-left">
+            ${feedbackHtml}
             <div class="p-3 rounded-xl border ${isMember ? 'border-blue-500/60 bg-blue-950/30' : 'border-slate-700 bg-slate-800/80'}">
                 <div class="text-xs text-slate-400 uppercase font-bold tracking-wider">Membership Status</div>
                 <div class="text-sm font-bold text-white mt-0.5 flex items-center gap-2">
@@ -43,10 +66,13 @@ export function openGymModal() {
                 <div class="text-xs text-slate-400 mt-0.5">
                     ${isMember ? '$50/mo ($600/yr) • Unlimited free workouts &amp; +1 annual Health' : 'Pay $20 per visit or join for $50/mo'}
                 </div>
+                <div class="text-[11px] text-cyan-300 font-semibold mt-1">
+                    Annual sessions remaining: ${visitsLeft} / ${maxGymVisits}${(dietPlan?.gymBonus || 1) > 1 ? ' · Keto +Gym Bonus Active' : ''}
+                </div>
             </div>
 
-            <button type="button" data-action="visitGymOneTime" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-between">
-                <span class="flex items-center gap-2"><i class="fas fa-dumbbell"></i> Workout Today (+${boost} Health, +Looks, +3 Happiness)</span>
+            <button type="button" data-action="visitGymOneTime" ${visitsLeft <= 0 ? 'disabled' : ''} class="w-full ${visitsLeft <= 0 ? 'bg-slate-700 opacity-60 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-500'} text-white font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-between">
+                <span class="flex items-center gap-2"><i class="fas fa-dumbbell"></i> ${visitsLeft <= 0 ? 'Annual Limit Reached (4/4)' : `Workout Today (+${effectiveBoost} Health, +Looks, +3 Happiness)`}</span>
                 <span class="font-extrabold">${workoutCostLabel}</span>
             </button>
 
@@ -61,12 +87,6 @@ export function openGymModal() {
             `}
         </div>
     `;
-
-    UI.showCustomModal({
-        title: "Gym & Fitness",
-        content: html,
-        showCloseBtn: true
-    });
 }
 
 export function visitGymOneTime() {
@@ -75,24 +95,41 @@ export function visitGymOneTime() {
         UI.showModal("Too Young", "You must be at least 12 to go to the gym.");
         return;
     }
+    if ((user.gymVisitsThisYear || 0) >= 4) {
+        UI.showModal("Annual Limit Reached", "You've already completed all 4 gym sessions this year. Rest up and come back next year!");
+        return;
+    }
     const { boost, cost } = GameLogic.calculateOneTimeGymVisit();
     const actualCost = user.gymMembership ? 0 : cost;
 
     if (actualCost <= 0 || (user.money || 0) >= actualCost) {
         if (actualCost > 0) user.money -= actualCost;
-        const healthGain = boost;
-        const looksGain = Math.floor(Math.random() * 4) + 2;
+        const dietKey = user.diet || (user.hasBetterDiet ? 'balanced' : 'junk');
+        const dietPlan = GameLogic.getDietPlan ? GameLogic.getDietPlan(dietKey) : { gymBonus: 1 };
+        const gymMult = dietPlan?.gymBonus || 1;
+        const healthGain = gymMult > 1 ? Math.max(boost + 1, Math.round(boost * gymMult)) : boost;
+        const baseLooks = Math.floor(Math.random() * 4) + 2;
+        const looksGain = gymMult > 1 ? Math.round(baseLooks * gymMult) : baseLooks;
+        user.gymVisitsThisYear = (user.gymVisitsThisYear || 0) + 1;
         GameLogic.adjustStat(user, 'health', healthGain);
         GameLogic.adjustStat(user, 'looks', looksGain);
         GameLogic.adjustStat(user, 'happiness', 3);
-        const msg = `Worked out at the gym! Restored +${healthGain}% Health, +3% Happiness, and gained +${looksGain} Looks.`;
+        const bonusNote = gymMult > 1 ? ' (Keto Fitness Bonus!)' : '';
+        const msg = `Worked out at the gym${bonusNote}! Restored +${healthGain}% Health, +3% Happiness, and gained +${looksGain} Looks.`;
         addLog(msg, 'good');
         UI.updateHeader(user);
         if (typeof window.saveGame === 'function') window.saveGame();
         else saveGame();
-        UI.closeAllModals();
-        UI.showModal("Workout Complete", `<p class="text-slate-300 text-sm">${msg}</p>`);
-        refreshActiveHealthScreen();
+
+        const isInlineOpen = Boolean(document.getElementById('gym-modal-body'));
+        if (isInlineOpen && typeof UI.replaceModalContent === 'function') {
+            UI.replaceModalContent("Gym & Fitness", buildGymModalHtml(user, msg), { showCloseBtn: true });
+            refreshActiveHealthScreen();
+        } else {
+            UI.closeAllModals();
+            UI.showModal("Workout Complete", `<p class="text-slate-300 text-sm">${msg}</p>`);
+            refreshActiveHealthScreen();
+        }
     } else {
         UI.showModal("Not enough money", "You cannot afford the one-time gym fee.");
     }
@@ -126,109 +163,12 @@ export function cancelGymMembership() {
     refreshActiveHealthScreen();
 }
 
-export function startBetterDiet() {
-    selectDiet('balanced');
-}
-
-export function cancelBetterDiet() {
-    selectDiet('junk');
-}
-
-export function openDietSelectionModal() {
-    const user = state.gameState.user;
-    if ((user.age || 0) <= 12) {
-        UI.showModal("Too Young", "You must be at least 13 years old to manage your diet plan.");
-        return;
-    }
-    const currentDietId = user.diet || (user.hasBetterDiet ? 'balanced' : 'junk');
-    const plans = Object.values(GameLogic.DIET_PLANS);
-
-    const html = `
-        <div class="space-y-3">
-            <p class="text-xs text-slate-300">Choosing or changing your diet plan requires paying the <strong>first month upfront immediately</strong>.</p>
-            <div class="max-h-80 overflow-y-auto space-y-2 pr-1">
-                ${plans.map(plan => {
-                    const isSelected = currentDietId === plan.id;
-                    const decayPct = Math.round((1 - (plan.healthDecayMod ?? 1)) * 100);
-                    const decayChip = decayPct > 0
-                        ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-emerald-950/60 text-emerald-300 border border-emerald-700/50">-${decayPct}% Aging Decay</span>`
-                        : decayPct < 0
-                            ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-rose-950/60 text-rose-300 border border-rose-700/50">+${Math.abs(decayPct)}% Decay Risk</span>`
-                            : '';
-                    const happyChip = plan.happinessBonus > 0
-                        ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-amber-950/60 text-amber-300 border border-amber-700/50">+${plan.happinessBonus} Happ/yr</span>`
-                        : '';
-                    const gymChip = plan.gymBonus
-                        ? `<span class="text-[10px] font-bold px-1.5 py-0.5 rounded bg-blue-950/60 text-blue-300 border border-blue-700/50">+20% Gym Gain</span>`
-                        : '';
-                    return `
-                        <div class="p-3 rounded-xl border ${isSelected ? 'border-emerald-500 bg-emerald-950/30' : 'border-slate-700 bg-slate-800/80'} transition">
-                            <div class="flex justify-between items-start mb-1.5">
-                                <div>
-                                    <div class="font-bold text-white text-sm flex items-center gap-2">
-                                        ${plan.name}
-                                        ${isSelected ? '<span class="text-[10px] bg-emerald-600 text-white font-bold px-2 py-0.5 rounded-full">ACTIVE</span>' : ''}
-                                    </div>
-                                    <div class="text-xs text-slate-400 mt-0.5">${plan.desc}</div>
-                                </div>
-                                <div class="text-right ml-3 shrink-0">
-                                    <div class="font-bold text-sm ${plan.monthlyCost > 0 ? 'text-emerald-400' : 'text-slate-400'}">
-                                        ${plan.monthlyCost > 0 ? `${Utils.formatMoney(plan.monthlyCost)}/mo` : 'Free'}
-                                    </div>
-                                </div>
-                            </div>
-                            <div class="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-700/50">
-                                <div class="flex flex-wrap gap-1">
-                                    ${decayChip}${happyChip}${gymChip}
-                                </div>
-                                ${isSelected ? `
-                                    <button disabled class="px-3 py-1 bg-slate-700 text-slate-400 text-xs font-bold rounded cursor-not-allowed">Current Plan</button>
-                                ` : `
-                                    <button type="button" data-action="selectDiet" data-args="${plan.id}" class="px-3 py-1 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-bold rounded transition">
-                                        ${plan.monthlyCost > 0 ? `Pay ${Utils.formatMoney(plan.monthlyCost)}` : 'Switch Free'}
-                                    </button>
-                                `}
-                            </div>
-                        </div>
-                    `;
-                }).join('')}
-            </div>
-        </div>
-    `;
-
-    UI.showCustomModal({
-        title: "Choose Diet Plan",
-        content: html,
-        showCloseBtn: true
-    });
-}
-
-export function selectDiet(dietId) {
-    const user = state.gameState.user;
-    const plan = GameLogic.getDietPlan(dietId);
-
-    if (plan.monthlyCost > 0 && (user.money || 0) < plan.monthlyCost) {
-        UI.showModal("Insufficient Funds", `You need ${Utils.formatMoney(plan.monthlyCost)} in cash to pay the upfront month fee for ${plan.name}.`);
-        return;
-    }
-
-    if (plan.monthlyCost > 0) user.money -= plan.monthlyCost;
-    user.diet = dietId;
-    user.hasBetterDiet = (dietId !== 'junk');
-    if (dietId !== 'junk') {
-        user.everChangedFromJunkDiet = true;
-        user.junkFoodStreak = 0;
-    }
-
-    addLog(`Switched diet plan to ${plan.name}.${plan.monthlyCost > 0 ? ` Paid ${Utils.formatMoney(plan.monthlyCost)} upfront.` : ''}`, 'good');
-    UI.updateHeader(user);
-    if (typeof window.saveGame === 'function') window.saveGame();
-    else saveGame();
-    UI.closeAllModals();
-    refreshActiveHealthScreen();
-
-    UI.showModal("Diet Plan Active", `You are now on the <strong>${plan.name}</strong>!${plan.monthlyCost > 0 ? ` Upfront 1-month fee of ${Utils.formatMoney(plan.monthlyCost)} deducted.` : ''}`);
-}
+export {
+    startBetterDiet,
+    cancelBetterDiet,
+    openDietSelectionModal,
+    selectDiet
+} from './moreDietModals.js';
 
 export function openLotteryModal() {
     const user = state.gameState.user;
@@ -370,7 +310,7 @@ export function visitDoctor() {
         return;
     }
 
-    const { boost, cost } = GameLogic.calculateMedicalVisit();
+    const { boost, cost } = GameLogic.calculateMedicalVisit(user);
     UI.showCustomModal({
         title: "Confirm Routine Checkup",
         content: `<p class="text-xs text-slate-300 leading-relaxed">A routine medical checkup costs <strong>${Utils.formatMoney(cost)}</strong> and restores <strong>+${boost} Health</strong>. Would you like to book this visit?</p>`,
@@ -381,13 +321,29 @@ export function visitDoctor() {
     });
 }
 
-export function openMedicalClinicModal() {
+export function openMedicalClinicModal(feedbackBanner = '') {
     const user = state.gameState?.user;
     if (!user) return;
+
+    UI.showCustomModal({
+        title: "Medical Clinic",
+        content: buildMedicalClinicHtml(user, feedbackBanner),
+        showCloseBtn: true
+    });
+}
+
+function buildMedicalClinicHtml(user, feedbackBanner = '') {
     const activeDiseases = Array.isArray(user.diseases) ? user.diseases : [];
     const isMinor = (user.age || 0) < 18;
-    const visitCost = isMinor ? 0 : GameLogic.calculateMedicalVisit().cost;
+    const visitCost = isMinor ? 0 : GameLogic.calculateMedicalVisit(user).cost;
     const costLabel = isMinor ? 'Free (Parents)' : Utils.formatMoney(visitCost);
+
+    const feedbackHtml = feedbackBanner ? `
+        <div class="bg-emerald-950/60 border border-emerald-500/50 rounded-xl px-3 py-2 text-xs text-emerald-200 font-semibold flex items-center gap-2 text-left">
+            <i class="fas fa-check-circle text-emerald-400 shrink-0"></i>
+            <span>${Utils.escapeHtml(feedbackBanner)}</span>
+        </div>
+    ` : '';
 
     const conditionsHtml = activeDiseases.map(d => {
         const def = GameLogic.getDiseaseDefinition ? GameLogic.getDiseaseDefinition(d.id) : null;
@@ -422,8 +378,9 @@ export function openMedicalClinicModal() {
         `;
     }).join('');
 
-    const htmlContent = `
-        <div class="space-y-3">
+    return `
+        <div id="clinic-modal-body" class="space-y-3">
+            ${feedbackHtml}
             <div class="text-xs text-slate-300 text-left">
                 Select a condition to consult a doctor. Treatments have a chance to cure curable conditions or help manage lifelong ones.
             </div>
@@ -437,12 +394,6 @@ export function openMedicalClinicModal() {
             </div>
         </div>
     `;
-
-    UI.showCustomModal({
-        title: "Medical Clinic",
-        content: htmlContent,
-        showCloseBtn: true
-    });
 }
 
 export function treatDisease(diseaseId) {
@@ -469,7 +420,7 @@ export function treatDisease(diseaseId) {
 export function generalCheckup() {
     const user = state.gameState?.user;
     if (!user) return;
-    const { boost, cost: baseCost } = GameLogic.calculateMedicalVisit();
+    const { boost, cost: baseCost } = GameLogic.calculateMedicalVisit(user);
     const isMinor = (user.age || 0) < 18;
     const cost = isMinor ? 0 : baseCost;
 
@@ -483,9 +434,16 @@ export function generalCheckup() {
         UI.updateHeader(user);
         if (typeof window.saveGame === 'function') window.saveGame();
         else saveGame();
-        UI.closeAllModals();
-        UI.showModal("Medical Checkup", `<p class="text-slate-300 text-sm">${Utils.escapeHtml(msg)} (+${boost} Health)</p>`);
-        refreshActiveHealthScreen();
+
+        const isInlineOpen = Boolean(document.getElementById('clinic-modal-body'));
+        if (isInlineOpen && typeof UI.replaceModalContent === 'function') {
+            UI.replaceModalContent("Medical Clinic", buildMedicalClinicHtml(user, `${msg} (+${boost} Health)`), { showCloseBtn: true });
+            refreshActiveHealthScreen();
+        } else {
+            UI.closeAllModals();
+            UI.showModal("Medical Checkup", `<p class="text-slate-300 text-sm">${Utils.escapeHtml(msg)} (+${boost} Health)</p>`);
+            refreshActiveHealthScreen();
+        }
     } else {
         UI.showModal("Not enough money", "You cannot afford to visit the doctor.");
     }

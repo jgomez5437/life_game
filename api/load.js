@@ -2,7 +2,7 @@ import { sql } from '@vercel/postgres';
 import { verifyAuth } from './lib/verifyAuth.js';
 import { checkRateLimit } from './lib/rateLimit.js';
 
-import { sanitizeEntitlements, injectVerifiedPurchases } from './lib/validation.js';
+import { sanitizeEntitlements, injectVerifiedPurchases, sanitizeAccountAchievements } from './lib/validation.js';
 
 export default async function handler(request, response) {
   if (request.method !== 'GET') {
@@ -54,6 +54,9 @@ export default async function handler(request, response) {
     if (userData.game_data) {
       sanitizeEntitlements(userData.game_data);
       injectVerifiedPurchases(userData.game_data, dbPurchases);
+      if (userData.game_data.accountAchievements) {
+        userData.game_data.accountAchievements = sanitizeAccountAchievements(userData.game_data.accountAchievements);
+      }
     }
 
     return response.status(200).json(userData);

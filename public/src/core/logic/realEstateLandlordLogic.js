@@ -3,6 +3,7 @@ import { AvatarLogic } from '../avatarLogic.js';
 import { isAlive } from './playerStatsLogic.js';
 import { getRandomFirstName, getLastName } from './npcGeneratorLogic.js';
 import { calculateUserMonthlyIncome } from './cashflowTaxLogic.js';
+import { calculateCapitalGainsTax } from './taxEngineLogic.js';
 import { calculatePropertyMonthlyOutflow } from './landlordTenantLogic.js';
 export * from './landlordTenantLogic.js';
 
@@ -153,8 +154,9 @@ export function updateOwnedProperties(user) {
             if (asset.condition === undefined) asset.condition = 100;
             if (asset.maxCondition === undefined) asset.maxCondition = 100;
 
-            // Reset annual renovation tracking
+            // Reset annual renovation & listing tracking
             asset.renovatedThisYear = false;
+            asset.listedThisYear = false;
 
             const decay = Math.floor(Math.random() * 3) + 2; // 2-4% condition drop per year
             asset.maxCondition = Math.max(50, asset.maxCondition - 1); // 1% permanent cap degradation per year
@@ -592,10 +594,17 @@ export function calculatePropertySaleTiers(property) {
     ];
 }
 
-export function generatePropertyBuyerOffer(property, tierId) {
+export function generatePropertyBuyerOffer(property, tierId, options = {}) {
     if (!property || !property.value) return { hasOffer: false };
     const tiers = calculatePropertySaleTiers(property);
     const selectedTier = tiers.find(t => t.id === tierId) || tiers[2];
+
+    if (options?.enforceAnnualLimit && property.listedThisYear) {
+        return { hasOffer: false, alreadyListedThisYear: true, tierName: selectedTier.name, listPrice: selectedTier.price };
+    }
+    if (options?.markListed) {
+        property.listedThisYear = true;
+    }
 
     const roll = Math.random();
     if (roll > selectedTier.chance) {
@@ -655,7 +664,11 @@ export function completePropertySale(user, propertyId, offerAmount) {
     const verifiedOfferAmount = property.activeOffer.offerAmount;
     const buyerName = property.activeOffer.buyer?.name || "the buyer";
     const remainingMortgage = (property.mortgage && property.mortgage.remainingBalance > 0) ? property.mortgage.remainingBalance : 0;
-    const netProceeds = verifiedOfferAmount - remainingMortgage;
+    const costBasis = Number(property.purchasePrice) || Number(property.value) || verifiedOfferAmount;
+    const profit = verifiedOfferAmount - costBasis;
+    const policyMod = Number(user.politicalCareer?.activePolicies?.taxModifier) || 0;
+    const capitalGainsTax = profit > 0 ? calculateCapitalGainsTax(profit, user.country, policyMod) : 0;
+    const netProceeds = verifiedOfferAmount - remainingMortgage - capitalGainsTax;
 
     user.money += netProceeds;
     user.assets.splice(index, 1);
@@ -666,6 +679,7 @@ export function completePropertySale(user, propertyId, offerAmount) {
         buyerName,
         offerAmount: verifiedOfferAmount,
         remainingMortgage,
+        capitalGainsTax,
         netProceeds
     };
 }
