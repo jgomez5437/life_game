@@ -6,7 +6,6 @@ import { vacatePoliticalOffice } from './politicianCareerLogic.js';
 
 export function getSchoolSportsDraftBonus(user, sportKey) {
     if (!user || !sportKey) return 0;
-    // Architecture hook for future School Sports Activities feature
     if (Array.isArray(user.schoolSportsHistory)) {
         const entry = user.schoolSportsHistory.find(item => item && (item.sport === sportKey || item.sportKey === sportKey));
         if (entry) {
@@ -69,7 +68,7 @@ export function evaluateAthleteProspect(user, sportKey = 'football') {
         ((martialSkill.xp || 0) / 100) * 4
     ));
 
-    // Future School Activities Hook: 0 to 20 points (defaults to 0)
+    // School sports history: 0 to 20 points (defaults to 0)
     const schoolBonus = getSchoolSportsDraftBonus(user, sportKey);
 
     const prospectScore = Math.min(100, Math.max(0, healthPoints + sportPoints + conditioningPoints + schoolBonus));
@@ -188,6 +187,51 @@ export function generateAthleteContract(sportKey, targetLevel = 0, prospectScore
     };
 }
 
+export function signAthleteContract(user, sportKey, contract, startingLevel, drafted = true) {
+    const { annualSalary: scaledAnnual, signingBonus: scaledBonus } = contract;
+    const league = PRO_SPORTS_LEAGUES[sportKey];
+    if (user.jobTitle && (user.yearsInCareer || 0) > 0) {
+        user.totalYearsWorked = (user.totalYearsWorked || 0) + (user.yearsInCareer || 0);
+    }
+    if (user.careerTrack && user.careerTrack !== 'pro_athlete') {
+        user.lastCareerTrack = user.careerTrack;
+    }
+    user.careerTrack = 'pro_athlete';
+    user.athleteSport = sportKey;
+    user.careerLevel = startingLevel;
+    user.yearsInRole = 0;
+    user.yearsInCareer = 0;
+    user.consecutivePoorYears = 0;
+    user.careerActionTaken = false;
+    user.raiseRequestedThisYear = false;
+    user.jobPerformance = drafted ? 90 : 80;
+    user.jobTitle = league.levels[startingLevel].title;
+    user.jobSalary = scaledAnnual;
+    user.lastJobTitle = user.jobTitle;
+    if (!user.peakJobTitle || scaledAnnual >= (user.peakJobSalary || 0)) {
+        user.peakJobTitle = user.jobTitle;
+        user.peakJobSalary = scaledAnnual;
+    }
+    user.hasSeenJobSalary = true;
+    user.athleteContract = contract;
+    user.money = (user.money || 0) + scaledBonus;
+    user.athleteCareerEarnings = (user.athleteCareerEarnings || 0) + scaledBonus;
+    user.athleteGamesThisYear = 0;
+    user.athleteSeasonActionsThisYear = 0;
+    user.athleteMatchesThisYear = 0;
+    if (user.schoolActivities) {
+        delete user.schoolActivities.invite;
+        delete user.schoolActivities.active.sport;
+    }
+    user.athleteEndorsementThisYear = false;
+    user.athleteRings = user.athleteRings || 0;
+    user.athleteMvps = user.athleteMvps || 0;
+    user.athletePoorSeasons = 0;
+    user.mafiaCrimesThisYear = 0;
+    if (user.politicalCareer?.officeKey) vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: false, grantRetirementIfHead: false });
+    adjustStat(user, 'happiness', drafted ? 30 : 20);
+}
+
 export function attemptAthleteDraft(user, sportKey = 'football') {
     if (!user) return { success: false, message: 'Invalid player state.' };
     if (!Object.hasOwn(PRO_SPORTS_LEAGUES, sportKey)) {
@@ -229,42 +273,7 @@ export function attemptAthleteDraft(user, sportKey = 'football') {
         const contract = generateAthleteContract(sportKey, startingLevel, evaluation.prospectScore, true, draftRound, user.city);
         const { annualSalary: scaledAnnual, signingBonus: scaledBonus } = contract;
 
-        if (user.jobTitle && (user.yearsInCareer || 0) > 0) {
-            user.totalYearsWorked = (user.totalYearsWorked || 0) + (user.yearsInCareer || 0);
-        }
-        if (user.careerTrack && user.careerTrack !== 'pro_athlete') {
-            user.lastCareerTrack = user.careerTrack;
-        }
-        user.careerTrack = 'pro_athlete';
-        user.athleteSport = sportKey;
-        user.careerLevel = startingLevel;
-        user.yearsInRole = 0;
-        user.yearsInCareer = 0;
-        user.consecutivePoorYears = 0;
-        user.careerActionTaken = false;
-        user.raiseRequestedThisYear = false;
-        user.jobPerformance = 90;
-        user.jobTitle = league.levels[startingLevel].title;
-        user.jobSalary = scaledAnnual;
-        user.lastJobTitle = user.jobTitle;
-        if (!user.peakJobTitle || scaledAnnual >= (user.peakJobSalary || 0)) {
-            user.peakJobTitle = user.jobTitle;
-            user.peakJobSalary = scaledAnnual;
-        }
-        user.hasSeenJobSalary = true;
-        user.athleteContract = contract;
-        user.money += scaledBonus;
-        user.athleteCareerEarnings = (user.athleteCareerEarnings || 0) + scaledBonus;
-        user.athleteGamesThisYear = 0;
-        user.athleteSeasonActionsThisYear = 0;
-        user.athleteMatchesThisYear = 0;
-        user.athleteEndorsementThisYear = false;
-        user.athleteRings = user.athleteRings || 0;
-        user.athleteMvps = user.athleteMvps || 0;
-        user.athletePoorSeasons = 0;
-        user.mafiaCrimesThisYear = 0;
-        if (user.politicalCareer?.officeKey) vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: false, grantRetirementIfHead: false });
-        adjustStat(user, 'happiness', 30);
+        signAthleteContract(user, sportKey, contract, startingLevel);
 
         const roundLabel = draftRound === 'round1' ? '1st Round' : draftRound === 'round2' ? '2nd Round' : 'Late Round';
         return {
@@ -324,40 +333,7 @@ export function attemptAthleteTryout(user, sportKey = 'football') {
         const contract = generateAthleteContract(sportKey, 0, evaluation.prospectScore, false, 'late', user.city);
         const scaledAnnual = contract.annualSalary;
 
-        if (user.jobTitle && (user.yearsInCareer || 0) > 0) {
-            user.totalYearsWorked = (user.totalYearsWorked || 0) + (user.yearsInCareer || 0);
-        }
-        if (user.careerTrack && user.careerTrack !== 'pro_athlete') {
-            user.lastCareerTrack = user.careerTrack;
-        }
-        user.careerTrack = 'pro_athlete';
-        user.athleteSport = sportKey;
-        user.careerLevel = 0;
-        user.yearsInRole = 0;
-        user.yearsInCareer = 0;
-        user.consecutivePoorYears = 0;
-        user.careerActionTaken = false;
-        user.raiseRequestedThisYear = false;
-        user.jobPerformance = 80;
-        user.jobTitle = league.levels[0].title;
-        user.jobSalary = scaledAnnual;
-        user.lastJobTitle = user.jobTitle;
-        if (!user.peakJobTitle || scaledAnnual >= (user.peakJobSalary || 0)) {
-            user.peakJobTitle = user.jobTitle;
-            user.peakJobSalary = scaledAnnual;
-        }
-        user.hasSeenJobSalary = true;
-        user.athleteContract = contract;
-        user.athleteGamesThisYear = 0;
-        user.athleteSeasonActionsThisYear = 0;
-        user.athleteMatchesThisYear = 0;
-        user.athleteEndorsementThisYear = false;
-        user.athleteRings = user.athleteRings || 0;
-        user.athleteMvps = user.athleteMvps || 0;
-        user.athletePoorSeasons = 0;
-        user.mafiaCrimesThisYear = 0;
-        if (user.politicalCareer?.officeKey) vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: false, grantRetirementIfHead: false });
-        adjustStat(user, 'happiness', 20);
+        signAthleteContract(user, sportKey, contract, 0, false);
 
         return {
             success: true,

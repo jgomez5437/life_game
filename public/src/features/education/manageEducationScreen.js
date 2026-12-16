@@ -9,6 +9,8 @@ import { UI } from '../../ui/ui.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { saveGame } from '../../core/main.js';
 
+export { schoolActivity, proRecruitment } from './schoolActivitiesScreen.js';
+
 const get = id => document.getElementById(id);
 
 export function renderEducation() {
@@ -121,6 +123,13 @@ export function renderEducation() {
                     <i class="fas fa-chevron-right text-slate-600"></i>
                 </button>
 
+                ${GameLogic.activityStage(user) ? `
+                <button type="button" data-action="schoolActivity" class="bg-slate-800 p-4 rounded-xl border border-slate-700 hover:border-blue-500 flex items-center gap-3 text-left">
+                    <i class="fas fa-trophy text-amber-400"></i>
+                    <div class="flex-1"><h3 class="font-bold text-white">Extracurricular Activities</h3>
+                    <p class="text-xs text-slate-400">${user.schoolActivities?.active?.sport ? 'On a team' : 'Sports tryouts'} · ${user.schoolActivities?.active?.club ? 'Club member' : 'Join a club'} · ${user.universityEnrolled ? 'Go pro' : 'Full rides'}</p></div>
+                    <i class="fas fa-chevron-right text-slate-500"></i>
+                </button>` : ''}
                 <button type="button" data-action="renderClassmates" class="bg-indigo-600 p-4 rounded-xl border border-indigo-500 flex items-center justify-between hover:bg-indigo-500 transition shadow-lg shadow-indigo-900/50 cursor-pointer">
                     <div class="flex items-center gap-3">
                         <div class="w-10 h-10 rounded-full bg-white/20 flex items-center justify-center text-white">

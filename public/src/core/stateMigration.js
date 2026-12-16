@@ -1,3 +1,4 @@
+import { restoreSchoolActivities } from './schoolActivitiesData.js';
 import { state } from './state.js';
 import {
     deepClone,
@@ -656,6 +657,7 @@ export function migrateState(rawState) {
         athleteDraftsEntered,
         athleteTryoutYear,
         schoolSportsHistory,
+        schoolActivities: restoreSchoolActivities(u.schoolActivities, age),
 
         inPrison,
         prisonSentenceRemaining,

@@ -7,6 +7,14 @@ import { MAJORS } from '../../core/constants.js';
 import { GRAD_SCHOOLS } from '../career/occupationScreen.js';
 import { checkPeriodicAchievements } from '../../core/achievementManager.js';
 
+function endSchoolActivities(user) {
+    if (user.schoolActivities) {
+        user.schoolActivities.active = {};
+        user.schoolActivities.scholarships = [];
+        delete user.schoolActivities.stage;
+    }
+}
+
 /**
  * Checks if the user owns the Instant Diplomas store perk.
  */
@@ -26,6 +34,7 @@ export function grantInstantHighSchool() {
         return;
     }
 
+    endSchoolActivities(user);
     user.highSchoolRetained = false;
     user.highSchoolGraduated = true;
     user.universityEnrolled = false;
@@ -63,6 +72,7 @@ export function grantInstantUniversityDegree(major) {
 
     const chosenMajor = major || (user.major ? user.major : (MAJORS[0] || "Computer Science"));
 
+    endSchoolActivities(user);
     user.highSchoolRetained = false;
     user.highSchoolGraduated = true;
     user.universityEnrolled = false;
@@ -105,6 +115,7 @@ export function grantInstantGradDegree(schoolType) {
         return;
     }
 
+    endSchoolActivities(user);
     user.highSchoolRetained = false;
     user.highSchoolGraduated = true;
     user.universityEnrolled = false;
