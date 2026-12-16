@@ -4,7 +4,7 @@ import { GameLogic as game } from '../../../public/src/core/gameLogic.js';
 import { migrateState } from '../../../public/src/core/stateMigration.js';
 import { SCHOOL_TEAMS } from '../../../public/src/core/schoolActivitiesData.js';
 import { handleEducation, handleFinances } from '../../../public/src/features/player/ageUpHandlers.js';
-import { schoolActivity, proRecruitment } from '../../../public/src/features/education/manageEducationScreen.js';
+import { renderEducation, schoolActivity, proRecruitment } from '../../../public/src/features/education/manageEducationScreen.js';
 import { attemptEnrollment, renderActivities } from '../../../public/src/features/career/occupationScreen.js';
 import { buildRecommendations, needsWorkAttention } from '../../../public/src/core/recommendations.js';
 import { showPurchaseSuccessModal } from '../../../public/src/core/main.js';
@@ -63,14 +63,32 @@ test('failed tryouts persist, athletes train for a better chance and try out aga
     expect(join('soccer')).toBeUndefined();
 });
 
-test('school UI shows tryout odds, current role, yearly effort and club options', () => {
+test('school UI keeps actions and progress without instructions or scholarship labels', () => {
     schoolActivity();
     expect(document.body.textContent).toContain('Try out · 58%');
     schoolActivity('join', 'football');
     schoolActivity('effort', 'football');
-    expect(document.body.textContent).toContain('Team Member');
+    expect(document.querySelector('[role="status"]').textContent).toContain('Team Member');
+    schoolActivity();
+    const back = document.querySelector('button[data-action="renderEducation"]');
+    expect(back.textContent.trim()).toBe('Back to Education');
+    expect(back.querySelector('.fa-arrow-left')).not.toBeNull();
+    expect(document.body.textContent).not.toMatch(/full ride|scholarship|Join one team|Try once per sport|Extra effort ·|Team Member/i);
+    const player = state.gameState.user;
+    const record = player.schoolActivities.records[game.activityStage(player) + '/football'];
+    expect(document.querySelector('article strong').textContent).toBe(record.performance + '%');
     expect(document.body.textContent).toContain('Effort used');
     expect(document.body.textContent).toContain('Community Service');
+});
+
+test.each([12, 16, 20])('education and activities keep the compact layout at age %i', age => {
+    Object.assign(user, { age, universityEnrolled: age === 20, highSchoolGraduated: age === 20 });
+    renderEducation();
+    const entry = document.querySelector('[data-action="schoolActivity"]');
+    expect(entry.textContent.trim()).toBe('Extracurricular Activities');
+    schoolActivity();
+    expect(document.querySelectorAll('article').length).toBeGreaterThan(0);
+    expect(document.body.textContent).not.toMatch(/full ride|scholarship|Pro scouts|Join one team|Try once per sport/i);
 });
 
 function graduate() {

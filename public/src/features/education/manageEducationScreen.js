@@ -126,8 +126,7 @@ export function renderEducation() {
                 ${GameLogic.activityStage(user) ? `
                 <button type="button" data-action="schoolActivity" class="bg-slate-800 p-4 rounded-xl border border-slate-700 hover:border-blue-500 flex items-center gap-3 text-left">
                     <i class="fas fa-trophy text-amber-400"></i>
-                    <div class="flex-1"><h3 class="font-bold text-white">Extracurricular Activities</h3>
-                    <p class="text-xs text-slate-400">${user.schoolActivities?.active?.sport ? 'On a team' : 'Sports tryouts'} · ${user.schoolActivities?.active?.club ? 'Club member' : 'Join a club'} · ${user.universityEnrolled ? 'Go pro' : 'Full rides'}</p></div>
+                    <div class="flex-1"><h3 class="font-bold text-white">Extracurricular Activities</h3></div>
                     <i class="fas fa-chevron-right text-slate-500"></i>
                 </button>` : ''}
                 <button type="button" data-action="renderClassmates" class="bg-indigo-600 p-4 rounded-xl border border-indigo-500 flex items-center justify-between hover:bg-indigo-500 transition shadow-lg shadow-indigo-900/50 cursor-pointer">

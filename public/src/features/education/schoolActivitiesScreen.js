@@ -1,6 +1,6 @@
 import { state, addLog, hasPurchasedPack } from '../../core/state.js';
 import { GameLogic } from '../../core/gameLogic.js';
-import { PRO_SPORTS_LEAGUES, SKILL_TRACKS } from '../../core/constants.js';
+import { PRO_SPORTS_LEAGUES } from '../../core/constants.js';
 import { SCHOOL_ACTIVITIES as catalog } from '../../core/schoolActivitiesData.js';
 import { saveGame } from '../../core/main.js';
 import { renderAthleteManager, renderActivities, renderStoreScreen, previewPackDetails } from '../../core/lazyActions.js';
@@ -22,19 +22,16 @@ function activityCard(user, stage, id) {
     const tried = item.sport && data?.attempts[id] === user.age;
     const pro = item.sport && user.careerTrack === 'pro_athlete';
     const join = item.sport ? 'Try out · ' + GameLogic.tryoutChance(user, id) + '%' : 'Join';
-    const skill = SKILL_TRACKS.find(track => track.key === item.skill);
-    const odds = stage === 'high' && GameLogic.fullRideChance(user, id, record);
     return `<article class="p-3 rounded-xl bg-slate-800 border ${active ? 'border-blue-500' : 'border-slate-700'} space-y-2">
         <div class="flex items-center justify-between gap-2">
-            <div><h3 class="font-bold text-sm text-white"><i class="fas fa-${item.icon} text-blue-400 mr-1"></i> ${item.name}</h3>
-            <p class="text-xs text-slate-400">${skill ? skill.shortName + ' · ' : ''}${item.stat[0].toUpperCase() + item.stat.slice(1)}</p></div>
+            <h3 class="font-bold text-sm text-white"><i class="fas fa-${item.icon} text-blue-400 mr-1"></i> ${item.name}</h3>
             ${active ? '<span class="text-xs text-emerald-400 font-bold">Active</span>' :
                 actionButton('join', id, pro ? 'Pro athlete' : tried ? 'Try next year' : current ? 'Slot full' : join, pro || tried || !!current)}
         </div>
-        ${record ? `<div class="flex justify-between text-xs text-slate-300"><span>${GameLogic.activityRole(item, record.performance)} · ${record.years} seasons</span><strong>${record.performance}%</strong></div>
-            <div class="h-2 rounded-full bg-slate-700"><div class="h-2 rounded-full bg-blue-500" style="width:${record.performance}%"></div></div>
-            <p class="text-xs text-slate-400">Extra effort · ${record.effort} years · ${record.awards} awards ${record.lastAward ? '· ' + record.lastAward : ''}</p>` : ''}
-        ${stage !== 'university' ? `<p class="text-xs text-amber-400">${item.scholarship ? 'Full ride eligible' + (odds ? ' · ' + odds + '% at current grades and performance' : '') : 'No activity scholarship'}</p>` : ''}
+        ${record ? `<div class="flex items-center gap-2 text-xs text-slate-300">
+            <div class="flex-1 h-2 rounded-full bg-slate-700"><div class="h-2 rounded-full bg-blue-500" style="width:${record.performance}%"></div></div>
+            <strong>${record.performance}%</strong>
+        </div>` : ''}
         ${active ? `<div class="flex gap-2">${actionButton('effort', id, worked ? 'Effort used' : 'Work Harder', worked)}${actionButton('quit', id, 'Quit')}</div>` : ''}
     </article>`;
 }
@@ -54,17 +51,17 @@ export function schoolActivity(action, id) {
     const cards = ids => ids.map(key => activityCard(user, stage, key)).join('');
     document.getElementById('game-container').innerHTML = `
         <div class="fade-in flex flex-col h-full max-w-lg mx-auto text-white">
-            <button data-action="renderEducation" class="text-left text-xs text-slate-400 py-2"><i class="fas fa-chevron-left"></i> School</button>
+            <div class="mb-3">
+                <button type="button" data-action="renderEducation" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+                    <i class="fas fa-arrow-left"></i> Back to Education
+                </button>
+            </div>
             <h2 class="text-xl font-extrabold mb-2">Extracurricular Activities</h2>
             <div class="flex-1 overflow-y-auto pb-6 space-y-3">
                 ${feedback ? `<div role="status" class="bg-slate-800 rounded-xl p-3 text-sm">${feedback}</div>` : ''}
-                <p class="text-xs text-slate-300">Join one team and one club. Participation is automatic each year. Work harder in one activity each year for extra progress at a cost of 3–6 Happiness.</p>
-                <p class="text-xs text-amber-400">${stage === 'university' ? 'Pro scouts look for 85% performance and 50 Health after a university season. Signing requires the Athlete pack.' :
-                    'For a chance at a full ride, complete two high school seasons, work harder at least once and reach 70% performance with 50% grades.'}</p>
                 ${GameLogic.currentProInvite(user) ? '<button data-action="proRecruitment" class="w-full rounded-xl bg-emerald-700 p-3 font-bold">Go Pro · Review offer</button>' : ''}
                 ${cards(active)}
                 <h3 class="font-bold">Sports</h3>
-                <p class="text-xs text-slate-400">Try once per sport each year. Health, Strength & Conditioning, sport skills and experience improve your odds. Try out again when you change schools.</p>
                 ${cards(choices.filter(key => catalog[key].sport))}
                 <h3 class="font-bold">Clubs</h3>
                 ${cards(choices.filter(key => !catalog[key].sport))}

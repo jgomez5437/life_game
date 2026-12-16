@@ -190,20 +190,45 @@ describe('Milestone 2 QOL, Save I/O, ActionRouter & Accessibility', () => {
         expect(document.getElementById('mobile-next-steps-bar')).toBeNull();
     });
 
-    test('Character Creation supports Non-Binary gender, Randomize All, and they/them eulogy pronouns', () => {
+    test('Character creation limits selection and randomization to Male and Female', () => {
         renderCharCreation();
-        expect(document.getElementById('btn-nonbinary')).not.toBeNull();
+        const buttons = document.querySelectorAll('[data-action="selectGender"]');
+        expect(Array.from(buttons, button => button.textContent.trim())).toEqual(['Male', 'Female']);
         expect(document.querySelector('[data-action="randomizeAllCharacter"]')).not.toBeNull();
 
+        const summary = document.getElementById('avatar-origin-summary');
+        selectGender('male');
         selectGender('non-binary');
-        expect(document.getElementById('avatar-origin-summary').textContent).toContain('Non-Binary');
+        expect(summary.textContent).toContain('Male');
 
+        const random = jest.spyOn(Math, 'random');
+        try {
+            for (const [roll, label] of [[0, 'Male'], [0.99, 'Female']]) {
+                random.mockReturnValueOnce(roll);
+                randomizeAllCharacter();
+                expect(summary.textContent).toContain(label);
+                expect(document.getElementById('inp-name').value.trim().length).toBeGreaterThan(2);
+            }
+        } finally {
+            random.mockRestore();
+        }
+    });
+
+    test('Reopening character creation keeps the highlighted choice in sync with the summary', () => {
+        renderCharCreation();
+        selectGender('female');
+        renderCharCreation();
+        expect(document.getElementById('avatar-origin-summary').textContent).toContain('Female');
+        expect(document.getElementById('btn-female').getAttribute('aria-pressed')).toBe('true');
+        expect(document.getElementById('btn-male').getAttribute('aria-pressed')).toBe('false');
+        selectGender('male');
+        expect(document.getElementById('btn-male').getAttribute('aria-pressed')).toBe('true');
+    });
+
+    test('Existing non-binary characters retain names and they/them eulogy pronouns', () => {
         const nbName = GameLogic.getRandomFirstName('non-binary', 0.25);
         expect(typeof nbName).toBe('string');
         expect(nbName.length).toBeGreaterThan(1);
-
-        randomizeAllCharacter();
-        expect(document.getElementById('inp-name').value.trim().length).toBeGreaterThan(2);
 
         const eulogy = EulogyGenerator.generate(state.gameState.user, state.gameState.lifeLog, 'Natural Causes');
         expect(eulogy.toLowerCase()).toMatch(/\b(they|their|them|themselves)\b/);
