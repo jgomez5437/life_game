@@ -1,5 +1,5 @@
 import { GameLogic } from '../../core/gameLogic.js';
-import { state } from '../../core/state.js';
+import { state, hasPurchasedPack } from '../../core/state.js';
 import { addLog } from '../player/mainScreen.js';
 import { saveGame } from '../../core/main.js';
 import { UI } from '../../ui/ui.js';
@@ -8,12 +8,18 @@ import { PRO_SPORTS_LEAGUES } from '../../core/constants.js';
 import { SoundManager } from '../../core/soundManager.js';
 import { renderAthleteManager } from './jobCareerManagerScreen.js';
 
-let _currentProSportTab = 'football';
+function canEnterLeague(sportKey) {
+    if (!hasPurchasedPack('athlete_pack')) {
+        UI.showModal('Athlete Pack Required', 'Unlock Athlete & Pro Sports in The Spot to enter a league.');
+        return false;
+    }
+    return state.gameState?.user?.careerTrack !== 'pro_athlete' && Object.hasOwn(PRO_SPORTS_LEAGUES, sportKey);
+}
 
 export function openProSportsEntryModal(selectedSportKey = 'football') {
     const user = state.gameState.user;
     if (!user) return;
-    _currentProSportTab = selectedSportKey;
+    if (!canEnterLeague(selectedSportKey)) return;
 
     const prospect = GameLogic.evaluateAthleteProspect(user, selectedSportKey);
     const league = prospect.league;
@@ -46,14 +52,15 @@ export function openProSportsEntryModal(selectedSportKey = 'football') {
     const sportSkill = GameLogic.getSkillState(user, league.skillKey);
     const condSkill = GameLogic.getSkillState(user, 'conditioning');
 
+    const formatOdds = odds => odds > 0 && odds < 0.001 ? '&lt;0.1' : Number((odds * 100).toFixed(1));
     const draftEntered = Boolean(user.athleteDraftsEntered?.[selectedSportKey]);
     const triedThisYear = user.athleteTryoutYear?.[selectedSportKey] === user.age;
-    const isDraftEligible = user.age >= 18 && user.age <= 23 && !draftEntered && prospect.passedPhysical;
-    const isTryoutEligible = user.age >= 18 && user.age <= 35 && !triedThisYear && prospect.passedPhysical;
+    const isDraftEligible = user.age >= 18 && user.age <= 23 && !draftEntered && prospect.eligible;
+    const isTryoutEligible = user.age >= 18 && user.age <= 35 && !triedThisYear && prospect.eligible && prospect.tryoutOdds > 0;
 
-    const gradeBadgeCls = prospect.prospectScore >= 75
+    const gradeBadgeCls = prospect.gradeCode.startsWith('A')
         ? 'bg-emerald-950/80 text-emerald-300 border border-emerald-700/60'
-        : prospect.prospectScore >= 50
+        : prospect.gradeCode === 'B'
             ? 'bg-blue-950/80 text-blue-300 border border-blue-700/60'
             : 'bg-amber-950/80 text-amber-300 border border-amber-700/60';
 
@@ -74,7 +81,7 @@ export function openProSportsEntryModal(selectedSportKey = 'football') {
                 </div>
                 <div class="text-right shrink-0">
                     <div class="text-[10px] uppercase font-bold text-slate-400">Pay Range</div>
-                    <div class="text-xs font-black text-white">${Utils.formatMoney(league.levels[0].salary)}–${Utils.formatMoney(league.levels[4].salary)}</div>
+                    <div class="text-xs font-black text-white">${Utils.formatMoney(GameLogic.calculateScaledSalary(league.levels[0].salary, user.city))}–${Utils.formatMoney(GameLogic.calculateScaledSalary(league.levels[4].salary, user.city))}</div>
                 </div>
             </div>
 
@@ -105,10 +112,10 @@ export function openProSportsEntryModal(selectedSportKey = 'football') {
                     </div>
                 </div>
 
-                ${!prospect.passedPhysical ? `
+                ${!prospect.eligible ? `
                     <div class="p-2 rounded-lg bg-red-950/60 border border-red-800/60 text-red-300 text-[11px] flex items-center gap-2">
                         <i class="fas fa-exclamation-triangle shrink-0"></i>
-                        <span>Heal above 50% Health to pass the team physical.</span>
+                        <span>${prospect.warnings.join(' ')}</span>
                     </div>
                 ` : ''}
             </div>
@@ -124,14 +131,14 @@ export function openProSportsEntryModal(selectedSportKey = 'football') {
                             <span class="text-[10px] font-bold text-slate-400">Ages 18–23</span>
                         </div>
                         <p class="text-[11px] text-slate-400 leading-snug">Multi-year rookie deals + signing bonus.</p>
-                        <div class="text-[11px] font-bold text-emerald-400 mt-1.5">Odds: ${Math.round(prospect.draftOdds * 100)}%</div>
+                        <div class="text-[11px] font-bold text-emerald-400 mt-1.5">Odds: ${formatOdds(prospect.draftOdds)}%</div>
                     </div>
                     <button type="button" data-action="enterProSportsDraft" data-args="&apos;${selectedSportKey}&apos;" ${!isDraftEligible ? 'disabled' : ''} class="w-full py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 ${
                         isDraftEligible
                             ? 'bg-emerald-600 hover:bg-emerald-500 text-white shadow'
                             : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
                     }">
-                        <i class="fas fa-file-contract"></i> ${draftEntered ? 'Draft Already Entered' : user.age > 23 ? 'Age Exceeded (23)' : !prospect.passedPhysical ? 'Failed Physical' : 'Declare for Draft'}
+                        <i class="fas fa-file-contract"></i> ${draftEntered ? 'Draft Already Entered' : user.age > 23 ? 'Age Exceeded (23)' : !prospect.passedPhysical ? 'Failed Physical' : !prospect.eligible ? 'Training Required' : 'Declare for Draft'}
                     </button>
                 </div>
 
@@ -143,15 +150,15 @@ export function openProSportsEntryModal(selectedSportKey = 'football') {
                             </span>
                             <span class="text-[10px] font-bold text-slate-400">Ages 18–35</span>
                         </div>
-                        <p class="text-[11px] text-slate-400 leading-snug">1–2 yr trial deal at ${Utils.formatMoney(league.levels[0].salary)}/yr.</p>
-                        <div class="text-[11px] font-bold text-cyan-400 mt-1.5">Odds: ${Math.round(prospect.tryoutOdds * 100)}%</div>
+                        <p class="text-[11px] text-slate-400 leading-snug">1–2 yr trial deal at ${Utils.formatMoney(GameLogic.calculateScaledSalary(league.levels[0].salary, user.city))}/yr.</p>
+                        <div class="text-[11px] font-bold text-cyan-400 mt-1.5">Odds: ${formatOdds(prospect.tryoutOdds)}%</div>
                     </div>
                     <button type="button" data-action="enterProSportsTryout" data-args="&apos;${selectedSportKey}&apos;" ${!isTryoutEligible ? 'disabled' : ''} class="w-full py-2 px-3 rounded-lg text-xs font-bold transition flex items-center justify-center gap-1.5 ${
                         isTryoutEligible
                             ? 'bg-indigo-600 hover:bg-indigo-500 text-white shadow'
                             : 'bg-slate-800 text-slate-500 border border-slate-700 cursor-not-allowed'
                     }">
-                        <i class="fas fa-shoe-prints"></i> ${triedThisYear ? 'Tried Out This Year' : user.age > 35 ? 'Age Limit (35)' : !prospect.passedPhysical ? 'Failed Physical' : 'Attend Tryout'}
+                        <i class="fas fa-shoe-prints"></i> ${triedThisYear ? 'Tried Out This Year' : user.age > 35 ? 'Age Limit (35)' : !prospect.passedPhysical ? 'Failed Physical' : !prospect.eligible ? 'Training Required' : !prospect.tryoutOdds ? 'Improve Skills or Conditioning' : 'Attend Tryout'}
                     </button>
                 </div>
             </div>
@@ -177,7 +184,9 @@ export function selectProSportTab(sportKey) {
 
 export function enterProSportsDraft(sportKey) {
     const user = state.gameState.user;
+    if (!canEnterLeague(sportKey)) return;
     const result = GameLogic.attemptAthleteDraft(user, sportKey);
+    if (result.reason) return UI.showModal('Entry Requirements', result.message);
     const joined = result.success && result.drafted;
     addLog(result.message, joined ? 'major' : 'bad');
     if (typeof saveGame === 'function') saveGame();
@@ -222,7 +231,9 @@ export function enterProSportsDraft(sportKey) {
 
 export function enterProSportsTryout(sportKey) {
     const user = state.gameState.user;
+    if (!canEnterLeague(sportKey)) return;
     const result = GameLogic.attemptAthleteTryout(user, sportKey);
+    if (result.reason) return UI.showModal('Entry Requirements', result.message);
     const joined = result.success && result.signed;
     addLog(result.message, joined ? 'major' : 'bad');
     if (typeof saveGame === 'function') saveGame();

@@ -326,7 +326,7 @@ export function migrateState(rawState) {
     const athleteMvps = toNum(u.athleteMvps, 0, 0);
     const athleteDraftsEntered = (u.athleteDraftsEntered && typeof u.athleteDraftsEntered === 'object' && !Array.isArray(u.athleteDraftsEntered)) ? u.athleteDraftsEntered : {};
     const athleteTryoutYear = (u.athleteTryoutYear && typeof u.athleteTryoutYear === 'object' && !Array.isArray(u.athleteTryoutYear)) ? u.athleteTryoutYear : {};
-    const schoolSportsHistory = (u.schoolSportsHistory && typeof u.schoolSportsHistory === 'object' && !Array.isArray(u.schoolSportsHistory)) ? u.schoolSportsHistory : {};
+    const schoolSportsHistory = (u.schoolSportsHistory && typeof u.schoolSportsHistory === 'object') ? u.schoolSportsHistory : {};
 
     // 6. Prison State
     const prisonSentenceRemaining = toNum(u.prisonSentenceRemaining, 0, 0);

@@ -656,7 +656,7 @@ describe('Part-Time Quit Modal Bugfix & Part-Time Raises', () => {
 
             // Switching directly from Part-Time -> Mafia Syndicate preserves tenure & clears stale flags
             const switcher = state.gameState.user;
-            switcher.purchases = ['mafia_syndicate', 'athlete_career'];
+            switcher.purchases = ['mafia_syndicate', 'athlete_pack'];
             switcher.yearsInCareer = 3;
             switcher.consecutivePoorYears = 1;
             switcher.raiseRequestedThisYear = true;
@@ -674,6 +674,7 @@ describe('Part-Time Quit Modal Bugfix & Part-Time Raises', () => {
             switcher.mafiaCrimesThisYear = 2;
             switcher.raiseRequestedThisYear = true;
             jest.spyOn(Math, 'random').mockReturnValue(0.0);
+            switcher.skills = { basketball: { xp: 60 } };
             const draftRes = GameLogic.attemptAthleteDraft(switcher, 'basketball');
             expect(draftRes.success).toBe(true);
             expect(switcher.totalYearsWorked).toBe(5);
@@ -683,10 +684,10 @@ describe('Part-Time Quit Modal Bugfix & Part-Time Raises', () => {
 
         test('enterProSportsDraft keeps Combine out of stack when drafted and preserves Draft Results modal when undrafted', () => {
             const user = state.gameState.user;
-            user.purchases = ['athlete_career'];
+            user.purchases = ['athlete_pack'];
             user.age = 20;
             user.health = 95;
-            user.skills = { basketball: { xp: 80, level: 3 }, conditioning: { xp: 80, level: 3 } };
+            user.skills = { football: { xp: 60 }, basketball: { xp: 80, level: 3 }, conditioning: { xp: 80, level: 3 } };
 
             // 1. Undrafted path: Draft Results stays on top and returns to refreshed Combine when dismissed
             jest.spyOn(Math, 'random').mockReturnValue(0.99);

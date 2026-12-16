@@ -84,7 +84,8 @@ export async function handleFinances(user) {
     let processedPoliticalAgeUp = false;
     let politicalRetiredWithSalaryThisTurn = false;
     if (user.jobTitle) {
-        user.yearsInCareer = (user.yearsInCareer || 0) + 1;
+        // Political service is counted when processPoliticalAgeUp pays the term salary.
+        if (user.careerTrack !== 'politician') user.yearsInCareer = (user.yearsInCareer || 0) + 1;
         
         if (user.careerTrack === 'mafia_syndicate') {
             const crimes = user.mafiaCrimesThisYear || 0;
@@ -285,8 +286,8 @@ export async function handleFinances(user) {
                         }
 
                         user.careerLevel = targetLvl;
-                        const newContract = GameLogic.generateAthleteContract(user.athleteSport, targetLvl, 70, false);
-                        const scaledNewSalary = GameLogic.calculateScaledSalary(newContract.annualSalary, user.city);
+                        const newContract = GameLogic.generateAthleteContract(user.athleteSport, targetLvl, 70, false, 'late', user.city);
+                        const scaledNewSalary = newContract.annualSalary;
                         user.jobSalary = scaledNewSalary;
                         user.jobTitle = league.levels[targetLvl].title;
                         user.lastJobTitle = user.jobTitle;
@@ -298,7 +299,7 @@ export async function handleFinances(user) {
                         user.yearsInRole = 0;
 
                         if (newContract.signingBonus > 0) {
-                            const scaledBonus = GameLogic.calculateScaledSalary(newContract.signingBonus, user.city);
+                            const scaledBonus = newContract.signingBonus;
                             user.money += scaledBonus;
                             user.athleteCareerEarnings = (user.athleteCareerEarnings || 0) + scaledBonus;
                             addLog(`CONTRACT EXTENSION! Signed a new ${newContract.totalYears}-Year, ${Utils.formatMoney(newContract.totalValue)} ${newContract.contractType} as ${user.jobTitle}! Salary: ${Utils.formatMoney(scaledNewSalary)}/yr with a ${Utils.formatMoney(scaledBonus)} extension bonus!`, 'major');

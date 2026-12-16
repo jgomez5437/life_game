@@ -73,38 +73,37 @@ export function evaluateAthleteProspect(user, sportKey = 'football') {
     const schoolBonus = getSchoolSportsDraftBonus(user, sportKey);
 
     const prospectScore = Math.min(100, Math.max(0, healthPoints + sportPoints + conditioningPoints + schoolBonus));
-    const score = passedPhysical ? prospectScore : 0;
+    const trained = sportSkill.xp >= 25;
+    const eligible = passedPhysical && trained;
+    const score = eligible ? prospectScore : 0;
+    const readiness = (sportSkill.xp / 100) ** 2 * (score / 100) ** 1.5;
+    const draftOdds = 0.90 * readiness;
+    const agePenalty = Math.max(0, (user.age ?? 18) - 28) * 0.04;
+    const tryoutOdds = Math.max(0, 0.75 * readiness - agePenalty);
+
+    const warnings = [];
+    if (!passedPhysical) warnings.push('Failed team medical physical (Health must be at least 50%)');
+    if (!trained) warnings.push(`Train to at least 25 XP in ${league.name} before applying.`);
 
     let grade = 'D Longshot';
     let gradeCode = 'D';
     if (!passedPhysical) {
         grade = 'D (Failed Physical - Health < 50)';
-        gradeCode = 'D';
-    } else if (prospectScore >= 90) {
-        grade = 'A+ 1st-Round Lottery Lock';
+    } else if (!trained) {
+        grade = 'Training required';
+    } else if (draftOdds >= 0.75) {
+        grade = 'A+ Elite Prospect';
         gradeCode = 'A+';
-    } else if (prospectScore >= 75) {
+    } else if (draftOdds >= 0.50) {
         grade = 'A 1st-Round Prospect';
         gradeCode = 'A';
-    } else if (prospectScore >= 50) {
-        grade = 'B+ Mid-Round Prospect';
+    } else if (draftOdds >= 0.20) {
+        grade = 'B Mid-Round Prospect';
         gradeCode = 'B';
-    } else if (prospectScore >= 35) {
+    } else if (draftOdds >= 0.05) {
         grade = 'C Developmental Prospect';
         gradeCode = 'C';
     }
-
-    const draftOdds = passedPhysical
-        ? Math.min(0.96, Math.max(0.15, 0.15 + (prospectScore / 100) * 0.80))
-        : 0;
-
-    const age = user.age || 18;
-    const agePenalty = age > 28 ? (age - 28) * 0.04 : 0;
-    const tryoutOdds = passedPhysical
-        ? Math.min(0.88, Math.max(0.08, 0.10 + (prospectScore / 100) * 0.75 - agePenalty))
-        : 0;
-
-    const warnings = passedPhysical ? [] : ['Failed team medical physical (Health must be at least 50%)'];
 
     return {
         prospectScore,
@@ -114,7 +113,7 @@ export function evaluateAthleteProspect(user, sportKey = 'football') {
         conditioningPoints,
         schoolBonus,
         passedPhysical,
-        eligible: passedPhysical,
+        eligible,
         warnings,
         grade,
         gradeCode,
@@ -124,7 +123,7 @@ export function evaluateAthleteProspect(user, sportKey = 'football') {
     };
 }
 
-export function generateAthleteContract(sportKey, targetLevel = 0, prospectScore = 50, isDraft = false, draftRound = 'late') {
+export function generateAthleteContract(sportKey, targetLevel = 0, prospectScore = 50, isDraft = false, draftRound = 'late', city) {
     const league = PRO_SPORTS_LEAGUES[sportKey] || PRO_SPORTS_LEAGUES.football;
     const level = league.levels[targetLevel] || league.levels[0];
     let totalYears = 2;
@@ -158,8 +157,8 @@ export function generateAthleteContract(sportKey, targetLevel = 0, prospectScore
     } else if (targetLevel === 1) {
         totalYears = 3;
         annualSalary = level.salary;
-        contractType = 'Starter Extension';
-        signingBonus = 0;
+        contractType = isDraft ? 'Rookie Scale' : 'Starter Extension';
+        signingBonus = isDraft ? league.signingBonuses.round1 : 0;
     } else if (targetLevel === 2) {
         totalYears = 4;
         annualSalary = level.salary;
@@ -177,6 +176,8 @@ export function generateAthleteContract(sportKey, targetLevel = 0, prospectScore
         signingBonus = Math.round(level.salary * 0.2);
     }
 
+    annualSalary = calculateScaledSalary(annualSalary, city);
+    signingBonus = calculateScaledSalary(signingBonus, city);
     return {
         contractType,
         totalYears,
@@ -189,7 +190,10 @@ export function generateAthleteContract(sportKey, targetLevel = 0, prospectScore
 
 export function attemptAthleteDraft(user, sportKey = 'football') {
     if (!user) return { success: false, message: 'Invalid player state.' };
-    const league = PRO_SPORTS_LEAGUES[sportKey] || PRO_SPORTS_LEAGUES.football;
+    if (!Object.hasOwn(PRO_SPORTS_LEAGUES, sportKey)) {
+        return { success: false, reason: 'invalid_sport', message: 'Select a valid league.' };
+    }
+    const league = PRO_SPORTS_LEAGUES[sportKey];
 
     if (user.age < 18 || user.age > 23) {
         return { success: false, reason: 'ineligible_age', message: 'You must be between ages 18 and 23 to declare for the draft combine.' };
@@ -205,22 +209,25 @@ export function attemptAthleteDraft(user, sportKey = 'football') {
         return { success: false, reason: 'failed_physical', message: 'You failed the pre-draft medical physical examination! Pro sports teams require at least 50 Health.' };
     }
 
+    if (!evaluation.eligible) {
+        return { success: false, reason: 'insufficient_training', message: evaluation.warnings[0] };
+    }
+
     user.athleteDraftsEntered[sportKey] = true;
     const isDrafted = Math.random() < evaluation.draftOdds;
 
     if (isDrafted) {
         let draftRound = 'late';
         let startingLevel = 0;
-        if (evaluation.prospectScore >= 75) {
+        if (['A', 'A+'].includes(evaluation.gradeCode)) {
             draftRound = 'round1';
-            if (evaluation.prospectScore >= 90) startingLevel = 1;
-        } else if (evaluation.prospectScore >= 50) {
+            if (evaluation.gradeCode === 'A+') startingLevel = 1;
+        } else if (evaluation.gradeCode === 'B') {
             draftRound = 'round2';
         }
 
-        const contract = generateAthleteContract(sportKey, startingLevel, evaluation.prospectScore, true, draftRound);
-        const scaledAnnual = calculateScaledSalary(contract.annualSalary, user.city);
-        const scaledBonus = calculateScaledSalary(contract.signingBonus, user.city);
+        const contract = generateAthleteContract(sportKey, startingLevel, evaluation.prospectScore, true, draftRound, user.city);
+        const { annualSalary: scaledAnnual, signingBonus: scaledBonus } = contract;
 
         if (user.jobTitle && (user.yearsInCareer || 0) > 0) {
             user.totalYearsWorked = (user.totalYearsWorked || 0) + (user.yearsInCareer || 0);
@@ -249,6 +256,8 @@ export function attemptAthleteDraft(user, sportKey = 'football') {
         user.money += scaledBonus;
         user.athleteCareerEarnings = (user.athleteCareerEarnings || 0) + scaledBonus;
         user.athleteGamesThisYear = 0;
+        user.athleteSeasonActionsThisYear = 0;
+        user.athleteMatchesThisYear = 0;
         user.athleteEndorsementThisYear = false;
         user.athleteRings = user.athleteRings || 0;
         user.athleteMvps = user.athleteMvps || 0;
@@ -282,7 +291,10 @@ export function attemptAthleteDraft(user, sportKey = 'football') {
 
 export function attemptAthleteTryout(user, sportKey = 'football') {
     if (!user) return { success: false, message: 'Invalid player state.' };
-    const league = PRO_SPORTS_LEAGUES[sportKey] || PRO_SPORTS_LEAGUES.football;
+    if (!Object.hasOwn(PRO_SPORTS_LEAGUES, sportKey)) {
+        return { success: false, reason: 'invalid_sport', message: 'Select a valid league.' };
+    }
+    const league = PRO_SPORTS_LEAGUES[sportKey];
 
     if (user.age < 18 || user.age > 35) {
         return { success: false, reason: 'ineligible_age', message: 'Free Agent Walk-On Tryouts are available between ages 18 and 35.' };
@@ -298,12 +310,19 @@ export function attemptAthleteTryout(user, sportKey = 'football') {
         return { success: false, reason: 'failed_physical', message: 'You failed the team medical physical examination! Pro sports teams require at least 50 Health.' };
     }
 
+    if (!evaluation.eligible) {
+        return { success: false, reason: 'insufficient_training', message: evaluation.warnings[0] };
+    }
+    if (!evaluation.tryoutOdds) {
+        return { success: false, reason: 'no_chance', message: 'Improve your skills or conditioning to offset the tryout age penalty.' };
+    }
+
     user.athleteTryoutYear[sportKey] = user.age;
     const isSigned = Math.random() < evaluation.tryoutOdds;
 
     if (isSigned) {
-        const contract = generateAthleteContract(sportKey, 0, evaluation.prospectScore, false);
-        const scaledAnnual = calculateScaledSalary(contract.annualSalary, user.city);
+        const contract = generateAthleteContract(sportKey, 0, evaluation.prospectScore, false, 'late', user.city);
+        const scaledAnnual = contract.annualSalary;
 
         if (user.jobTitle && (user.yearsInCareer || 0) > 0) {
             user.totalYearsWorked = (user.totalYearsWorked || 0) + (user.yearsInCareer || 0);

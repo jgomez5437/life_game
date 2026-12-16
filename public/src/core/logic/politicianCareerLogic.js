@@ -7,6 +7,7 @@
  * progression across all 6 country-localized office tiers.
  */
 
+import { POLL_GAINS, normalizePolls, shiftPolls } from './campaignPolls.js';
 import { adjustStat, isAlive, calculateScaledSalary } from './playerStatsLogic.js';
 import {
     POLITICAL_OFFICES,
@@ -25,7 +26,6 @@ import {
 } from './politicianAgendaLogic.js';
 import {
     generateElectionRival,
-    applyRivalCampaignSwing,
     giveRetiredSpeakingTour
 } from './politicianRivalAndPostOfficeLogic.js';
 
@@ -137,6 +137,7 @@ export function ensurePoliticalCareer(user) {
     if (pol.activeCampaign && typeof pol.activeCampaign !== 'object') {
         pol.activeCampaign = null;
     }
+    normalizePolls(pol.activeCampaign);
     return pol;
 }
 
@@ -248,7 +249,7 @@ export function startPoliticalCampaign(user, officeKey, party = 'Independent', r
     const existingWarChest = pol.campaignWarChest || 0;
     pol.campaignWarChest = 0;
 
-    const initialSupport = clamp(Math.round(38 + elig.qualificationBonus - elig.felonyPenalty), 14, 72);
+    const initialSupport = clamp(Math.round(38 + elig.qualificationBonus * 0.3 - elig.felonyPenalty), 30, 52);
     const debateQuestions = pickDebateQuestionIds(3, rng, elig.office.tier);
     const rival = generateElectionRival(elig.office, validParty, initialSupport, rng);
 
@@ -298,29 +299,26 @@ export function fundraiseForCampaign(user, mode = 'grassroots', rng = Math.rando
         const heatGain = Math.round(12 + rng() * 6);
         camp.budget += raised;
         camp.pacDonations += raised;
-        camp.pollSupport = clamp(camp.pollSupport + 2, 10, 92);
-        applyRivalCampaignSwing(camp, 0);
         pol.scandalHeat = clamp(pol.scandalHeat + heatGain, 0, 100);
         return {
             ok: true,
             mode: 'pac',
             raised,
             scandalDelta: heatGain,
-            message: `Super PAC gala injected $${raised.toLocaleString()} into your war chest! (+2% Poll Support, +${heatGain} Scandal Heat)`
+            message: `Super PAC gala injected $${raised.toLocaleString()} into your war chest! (+${heatGain} Scandal Heat)`
         };
     }
 
     const raised = Math.round((2500 + tierScale * 6000) * approvalMult * (0.85 + rng() * 0.3));
     camp.budget += raised;
     camp.grassrootsDonations += raised;
-    camp.pollSupport = clamp(camp.pollSupport + 3, 10, 92);
-    applyRivalCampaignSwing(camp, 0);
+    const { playerGain } = shiftPolls(camp, POLL_GAINS.grassroots);
     return {
         ok: true,
         mode: 'grassroots',
         raised,
         scandalDelta: 0,
-        message: `Grassroots small-donor drive raised $${raised.toLocaleString()} cleanly! (+3% Poll Support)`
+        message: `Grassroots small-donor drive raised $${raised.toLocaleString()} cleanly! (+${playerGain} poll points)`
     };
 }
 
@@ -334,9 +332,9 @@ export function runCampaignActivity(user, activityType = 'rally') {
 
     const rec = camp.recommendedWarChest || 15000;
     const specs = {
-        rally: { cost: Math.max(1000, Math.round(rec * 0.14)), pollGain: 5, approvalGain: 2, heatDrop: 0, label: 'Town Hall Rally' },
-        tv_ads: { cost: Math.max(2500, Math.round(rec * 0.25)), pollGain: 8, approvalGain: 1, heatDrop: 0, label: 'Media & TV Blitz' },
-        canvass: { cost: Math.max(500, Math.round(rec * 0.06)), pollGain: 4, approvalGain: 2, heatDrop: 2, label: 'Door-to-Door Canvass' }
+        rally: { cost: Math.max(1000, Math.round(rec * 0.14)), approvalGain: 2, heatDrop: 0, label: 'Town Hall Rally' },
+        tv_ads: { cost: Math.max(2500, Math.round(rec * 0.25)), approvalGain: 1, heatDrop: 0, label: 'Media & TV Blitz' },
+        canvass: { cost: Math.max(500, Math.round(rec * 0.06)), approvalGain: 2, heatDrop: 2, label: 'Door-to-Door Canvass' }
     };
     const spec = specs[activityType];
     if (!spec) return { ok: false, message: 'Unknown campaign activity.' };
@@ -346,8 +344,7 @@ export function runCampaignActivity(user, activityType = 'rally') {
 
     camp.budget -= spec.cost;
     camp.activitiesUsed += 1;
-    camp.pollSupport = clamp(camp.pollSupport + spec.pollGain, 10, 92);
-    applyRivalCampaignSwing(camp, spec.pollGain >= 8 ? -3 : (spec.pollGain >= 5 ? -2 : -1));
+    const { playerGain } = shiftPolls(camp, POLL_GAINS[activityType]);
     pol.approvalRating = clamp(pol.approvalRating + spec.approvalGain, 0, 100);
     if (spec.heatDrop > 0) pol.scandalHeat = clamp(pol.scandalHeat - spec.heatDrop, 0, 100);
     adjustStat(user, 'happiness', 2);
@@ -355,7 +352,7 @@ export function runCampaignActivity(user, activityType = 'rally') {
     return {
         ok: true,
         cost: spec.cost,
-        pollGain: spec.pollGain,
+        pollGain: playerGain,
         message: `${spec.label} energized voters! Poll support is now ${camp.pollSupport}%. (-$${spec.cost.toLocaleString()} Campaign Budget)`
     };
 }
@@ -380,10 +377,8 @@ export function answerDebateQuestion(user, choiceIndex) {
     const choice = q.choices[choiceIndex];
     const leadershipBonus = getLeadershipXp(user) >= 50 && choice.supportDelta > 0 ? 1 : 0;
     const smartsBonus = (user.smarts ?? 50) >= choice.smartsReq && choice.supportDelta > 0 ? 2 : 0;
-    const totalSupportDelta = choice.supportDelta + leadershipBonus + smartsBonus;
-
-    camp.pollSupport = clamp(camp.pollSupport + totalSupportDelta, 10, 92);
-    applyRivalCampaignSwing(camp, totalSupportDelta > 0 ? -2 : (totalSupportDelta < 0 ? 2 : 0));
+    const points = clamp(Math.round((choice.supportDelta + leadershipBonus + smartsBonus) / 3), -3, 3);
+    const { playerGain: totalSupportDelta } = shiftPolls(camp, points, -Math.sign(points));
     camp.debateScore += totalSupportDelta;
     pol.approvalRating = clamp(pol.approvalRating + (choice.approvalDelta || 0), 0, 100);
     camp.debateIndex += 1;
@@ -424,14 +419,15 @@ export function resolveElectionDay(user, rng = Math.random) {
 
     const localizedTitle = getLocalizedOfficeTitle(office.key, user.country || 'United States');
     const warRatio = Math.min(1.5, camp.budget / Math.max(1, office.recommendedWarChest));
-    const warBonus = Math.round((warRatio - 0.35) * 6);
-    const debateBonus = camp.debateScore >= 12 ? 3 : camp.debateScore >= 6 ? 1 : camp.debateScore < 0 ? -3 : 0;
+    const warBonus = Math.round((warRatio - 0.35) * 2.5);
     const scandalDrag = Math.round((pol.scandalHeat || 0) * 0.22);
-    const rivalPressure = camp.rival ? clamp(Math.round(((camp.rival.pollSupport ?? 48) - 48) * 0.25), -6, 6) : 0;
     const variance = (rng() - 0.5) * 8;
 
-    const rawVote = camp.pollSupport + warBonus + debateBonus - scandalDrag - rivalPressure + variance;
-    const voteShare = Math.round(clamp(rawVote, 12.0, 88.0) * 10) / 10;
+    // Older campaigns without a named rival used two-way polling.
+    const rivalSupport = camp.rival?.pollSupport ?? (100 - camp.pollSupport);
+    const undecided = 100 - camp.pollSupport - rivalSupport;
+    const rawVote = camp.pollSupport + undecided / 2 + warBonus - scandalDrag + variance;
+    const voteShare = Math.round(clamp(rawVote, 30, 70) * 10) / 10;
     const rivalVoteShare = Math.round((100 - voteShare) * 10) / 10;
     const won = voteShare >= 50.1;
     const landslide = won && voteShare >= 65.0;
@@ -478,6 +474,10 @@ export function resolveElectionDay(user, rng = Math.random) {
             ensureWeeklyAgenda(pol);
         }
 
+        if (user.careerTrack !== 'politician') {
+            if (user.jobTitle) user.totalYearsWorked = (user.totalYearsWorked || 0) + (user.yearsInCareer || 0);
+            user.yearsInCareer = 0;
+        }
         user.careerTrack = 'politician';
         user.careerLevel = office.tier - 1;
         user.jobTitle = localizedTitle;
@@ -489,6 +489,8 @@ export function resolveElectionDay(user, rng = Math.random) {
         user.hasSeenJobSalary = true;
         user.athleteContract = null;
         user.athleteGamesThisYear = 0;
+        user.athleteSeasonActionsThisYear = 0;
+        user.athleteMatchesThisYear = 0;
         user.athleteEndorsementThisYear = false;
         user.athletePoorSeasons = 0;
         user.mafiaCrimesThisYear = 0;

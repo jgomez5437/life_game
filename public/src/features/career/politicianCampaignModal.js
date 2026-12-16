@@ -1,3 +1,4 @@
+import { POLL_GAINS, pollGain } from '../../core/logic/campaignPolls.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
@@ -249,7 +250,7 @@ export function buildCampaignModalHtml(user, feedbackBanner = '') {
                 <div class="grid grid-cols-2 gap-2">
                     <button type="button" data-action="politicalFundraise" data-args="&apos;grassroots&apos;" ${fundraisesLeft <= 0 ? 'disabled' : ''} class="p-2 rounded-lg border text-left transition ${fundraisesLeft <= 0 ? 'bg-slate-800/50 border-slate-800 text-slate-500 cursor-not-allowed' : 'bg-emerald-950/40 border-emerald-500/40 hover:bg-emerald-900/50 text-white'}">
                         <div class="text-xs font-bold"><i class="fas fa-users text-emerald-400 mr-1"></i>Grassroots</div>
-                        <div class="text-[10px] text-slate-300">+Clean funds, +3% Poll</div>
+                        <div class="text-[10px] text-slate-300">+Clean funds, +${pollGain(camp.pollSupport, POLL_GAINS.grassroots)}% Poll</div>
                     </button>
                     <button type="button" data-action="politicalFundraise" data-args="&apos;pac&apos;" ${fundraisesLeft <= 0 ? 'disabled' : ''} class="p-2 rounded-lg border text-left transition ${fundraisesLeft <= 0 ? 'bg-slate-800/50 border-slate-800 text-slate-500 cursor-not-allowed' : 'bg-rose-950/30 border-rose-500/40 hover:bg-rose-900/40 text-white'}">
                         <div class="text-xs font-bold"><i class="fas fa-briefcase text-rose-400 mr-1"></i>Super PAC</div>
@@ -266,15 +267,15 @@ export function buildCampaignModalHtml(user, feedbackBanner = '') {
                 <div class="grid grid-cols-3 gap-1.5">
                     <button type="button" data-action="politicalCampaignAction" data-args="&apos;canvass&apos;" ${activitiesLeft <= 0 ? 'disabled' : ''} class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-center disabled:opacity-40 transition">
                         <div class="text-[11px] font-bold text-white">Canvass</div>
-                        <div class="text-[9px] text-emerald-400">+4% Poll, -Heat</div>
+                        <div class="text-[9px] text-emerald-400">+${pollGain(camp.pollSupport, POLL_GAINS.canvass)}% Poll, -Heat</div>
                     </button>
                     <button type="button" data-action="politicalCampaignAction" data-args="&apos;rally&apos;" ${activitiesLeft <= 0 ? 'disabled' : ''} class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-center disabled:opacity-40 transition">
                         <div class="text-[11px] font-bold text-white">Rally</div>
-                        <div class="text-[9px] text-sky-400">+5% Poll</div>
+                        <div class="text-[9px] text-sky-400">+${pollGain(camp.pollSupport, POLL_GAINS.rally)}% Poll</div>
                     </button>
                     <button type="button" data-action="politicalCampaignAction" data-args="&apos;tv_ads&apos;" ${activitiesLeft <= 0 ? 'disabled' : ''} class="p-2 rounded-lg bg-slate-800 hover:bg-slate-700 border border-slate-700 text-center disabled:opacity-40 transition">
                         <div class="text-[11px] font-bold text-white">TV Blitz</div>
-                        <div class="text-[9px] text-amber-400">+8% Poll</div>
+                        <div class="text-[9px] text-amber-400">+${pollGain(camp.pollSupport, POLL_GAINS.tv_ads)}% Poll</div>
                     </button>
                 </div>
             </div>

@@ -661,6 +661,8 @@ export function joinSpecialCareer(trackKey) {
 }
 
 export function confirmJoinSpecialCareer(trackKey) {
+    // Drafts and elections have separate entry requirements and outcomes.
+    if (trackKey !== 'mafia_syndicate') return;
     const user = state.gameState.user;
     UI.hideModal();
 
