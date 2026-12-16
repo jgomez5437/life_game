@@ -7,10 +7,11 @@ import { AchievementManager, resetAchievements, isAchievementUnlocked, getSingle
 import { generateProceduralEulogy, harvestLifeProfile, classifyArchetype } from '../../../public/src/core/eulogyGenerator.js';
 import { getPackById } from '../../../api/lib/validation.js';
 import { STORE_PACKS } from '../../../public/src/features/store/storeScreen.js';
-import { openPoliticianHub, startPoliticalRun, renderPoliticianManager, politicalSetCategoryHours, politicalApplyAgendaPreset, politicalOppoResearch, politicalAttackAd, politicalPostOfficeGig } from '../../../public/src/features/career/politicianScreen.js';
+import { openPoliticianHub, politicalFundraise, startPoliticalRun, renderPoliticianManager, politicalSetCategoryHours, politicalApplyAgendaPreset, politicalOppoResearch, politicalAttackAd, politicalPostOfficeGig } from '../../../public/src/features/career/politicianScreen.js';
 import { buildPoliticianEntryModalHtml, buildCampaignModalHtml } from '../../../public/src/features/career/politicianCampaignModal.js';
-import { buildPoliticalAgendaModalHtml } from '../../../public/src/features/career/politicianAgendaModal.js';
+import { buildPoliticalAgendaHtml } from '../../../public/src/features/career/politicianAgenda.js';
 import { LIFE_EVENTS, EventManager } from '../../../public/src/core/eventManager.js';
+import { getSlotsStore } from '../../../public/src/core/saveSlotManager.js';
 import { migrateState } from '../../../public/src/core/stateMigration.js';
 import { renderAvatar } from '../../../public/src/ui/avatarRenderer.js';
 import { joinSpecialCareer, confirmJoinSpecialCareer } from '../../../public/src/features/career/careerJobsScreen.js';
@@ -724,8 +725,57 @@ describe('Politician & Head of State Expansion Pack', () => {
             const html = document.getElementById('game-container').innerHTML;
             expect(html).not.toContain('Backroom Bribe');
             expect(html).not.toContain('politicalAcceptBribe');
-            expect(html).toContain('Weekly Policy Agenda');
-            expect(html).toContain('openPoliticalAgendaModal');
+            expect(html).toContain('Adjust Working Hours');
+            expect(html).not.toContain('politicalPublicEvent');
+            expect(html).not.toContain('Diplomatic Summits');
+            const view = document.getElementById('game-container');
+            renderPoliticianManager('hours');
+            expect(view.querySelector('[data-action="renderCareerManager"]')).toBeTruthy();
+            expect(view.querySelector('input[type="range"]')).toBeTruthy();
+            politicalApplyAgendaPreset('light');
+            expect(view.textContent).toContain('30 /');
+            const store = getSlotsStore();
+            state.gameState = store.slots[store.activeSlotId].data;
+            renderPoliticianManager();
+            expect(view.textContent).toContain('30 hrs/week');
+        });
+
+        test('campaign actions refresh the incumbent overview under Campaign HQ', () => {
+            state.gameState.user = createBaseUser({
+                careerTrack: 'politician', jobTitle: 'Mayor', money: 500000,
+                politicalCareer: { officeKey: 'mayor', tier: 3, scandalHeat: 60 }
+            });
+            const view = document.getElementById('game-container');
+            renderPoliticianManager();
+            expect(view.textContent).toContain('Campaign for Office');
+            startPoliticalRun('school_board');
+            const initialPoll = state.gameState.user.politicalCareer.activeCampaign.pollSupport;
+            expect(view.textContent).toContain('Campaign HQ');
+            politicalFundraise('pac');
+            expect(view.textContent).toContain(`${initialPoll + 2}% polls`);
+            expect(view.textContent).toContain('Impeachment risk');
+            UI.closeAllModals();
+        });
+
+        test('political detail screens filter choices by office and remaining actions', () => {
+            state.gameState.user = createBaseUser({
+                careerTrack: 'politician', jobTitle: 'President',
+                politicalCareer: { officeKey: 'head_of_state', tier: 6 }
+            });
+            const view = document.getElementById('game-container');
+            renderPoliticianManager('summits');
+            expect(view.querySelector('[data-action="politicalDiplomaticSummit"]')).toBeTruthy();
+            renderPoliticianManager('events');
+            expect(view.querySelectorAll('[data-action="politicalPublicEvent"]')).toHaveLength(3);
+            const bill = GameLogic.POLITICAL_BILLS.find(b => b.minTier <= 6 && (!b.maxTier || b.maxTier >= 6));
+            state.gameState.user.politicalCareer.billsPassed.push(bill.id);
+            renderPoliticianManager('bills');
+            expect(view.querySelector('[data-action="politicalPassBill"]:disabled').textContent).toContain('Enacted');
+            state.gameState.user.politicalCareer.actionsThisYear = 3;
+            renderPoliticianManager('events');
+            expect(view.querySelectorAll('button:disabled')).toHaveLength(3);
+            renderPoliticianManager('stats');
+            expect(view.textContent).toContain('Scandal Heat');
         });
 
         test('political_backroom_bribe conditions, tier-scaled payouts, named party archetypes, and all 4 resolutions work cleanly', () => {
@@ -986,7 +1036,7 @@ describe('Politician & Head of State Expansion Pack', () => {
 
             // Modal UI renders all 9 categories for Head of State
             state.gameState.user = polUser;
-            const agendaHtml = buildPoliticalAgendaModalHtml(polUser);
+            const agendaHtml = buildPoliticalAgendaHtml(polUser);
             expect(agendaHtml).toContain('9 Categories');
             expect(agendaHtml).toContain('Foreign Policy');
 
@@ -1230,7 +1280,7 @@ describe('Politician & Head of State Expansion Pack', () => {
             const presetRes = GameLogic.applyPoliticalAgendaPreset(sbUser, 'max_grind');
             expect(presetRes.totalHours).toBe(72);
 
-            const modalHtml = buildPoliticalAgendaModalHtml(sbUser);
+            const modalHtml = buildPoliticalAgendaHtml(sbUser);
             expect(modalHtml).toContain('72 / 72 hrs/wk');
             expect(modalHtml).toContain('data-live-target="agenda-hrs-education"');
             expect(modalHtml).toContain('id="agenda-hrs-education"');

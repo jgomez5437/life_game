@@ -17,6 +17,15 @@ import { CAREER_TRACKS, PART_TIME_JOBS } from '../../public/src/core/constants.j
 
 describe('Recommendations & Shared Career Eligibility Engine', () => {
 
+    test.each([
+        [{ reelectionDue: true }, 'openPoliticianHub', []],
+        [{ scandalHeat: 75 }, 'renderPoliticianManager', ['events']],
+        [{ weeklyAgenda: { education: 20, economy: 20, health: 20 } }, 'renderPoliticianManager', ['hours']]
+    ])('political shortcut opens the relevant screen for %j', (politicalCareer, action, args) => {
+        const recs = buildRecommendations({ age: 45, health: 60, careerTrack: 'politician', politicalCareer });
+        expect(recs.find(rec => rec.id.startsWith('politician-'))).toMatchObject({ action, args });
+    });
+
     describe('Felony & Criminal Record Guards', () => {
         test('hasFelonyRecord detects guilty felony convictions', () => {
             expect(hasFelonyRecord(null)).toBe(false);

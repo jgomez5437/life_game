@@ -703,9 +703,8 @@ export function confirmJoinSpecialCareer(trackKey) {
     user.athletePoorSeasons = 0;
     if (user.politicalCareer?.officeKey && typeof GameLogic.vacatePoliticalOffice === 'function') GameLogic.vacatePoliticalOffice(user);
 
-    if (typeof saveGame === 'function') saveGame();
-
     addLog(`You swore the oath and were initiated into ${track.label} as a ${level.title}.`, 'major');
+    if (typeof saveGame === 'function') saveGame();
     renderActivities();
 }
 

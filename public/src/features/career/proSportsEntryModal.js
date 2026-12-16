@@ -178,11 +178,12 @@ export function selectProSportTab(sportKey) {
 export function enterProSportsDraft(sportKey) {
     const user = state.gameState.user;
     const result = GameLogic.attemptAthleteDraft(user, sportKey);
+    const joined = result.success && result.drafted;
+    addLog(result.message, joined ? 'major' : 'bad');
     if (typeof saveGame === 'function') saveGame();
     UI.updateHeader(user);
 
-    if (result.success && result.drafted) {
-        addLog(result.message, 'major');
+    if (joined) {
         SoundManager.play('milestone');
         if (UI.isModalOpen()) UI.hideModal();
         UI.showModal("Drafted into Pro League!", `
@@ -208,7 +209,6 @@ export function enterProSportsDraft(sportKey) {
         `);
         renderAthleteManager();
     } else {
-        addLog(result.message, 'bad');
         openProSportsEntryModal(sportKey);
         UI.showModal("Draft Results", `
             <div class="text-center space-y-3">
@@ -223,11 +223,12 @@ export function enterProSportsDraft(sportKey) {
 export function enterProSportsTryout(sportKey) {
     const user = state.gameState.user;
     const result = GameLogic.attemptAthleteTryout(user, sportKey);
+    const joined = result.success && result.signed;
+    addLog(result.message, joined ? 'major' : 'bad');
     if (typeof saveGame === 'function') saveGame();
     UI.updateHeader(user);
 
-    if (result.success && result.signed) {
-        addLog(result.message, 'major');
+    if (joined) {
         SoundManager.play('milestone');
         if (UI.isModalOpen()) UI.hideModal();
         UI.showModal("Pro Tryout Successful!", `
@@ -249,7 +250,6 @@ export function enterProSportsTryout(sportKey) {
         `);
         renderAthleteManager();
     } else {
-        addLog(result.message, 'bad');
         openProSportsEntryModal(sportKey);
         UI.showModal("Tryout Feedback", `
             <div class="text-center space-y-3">

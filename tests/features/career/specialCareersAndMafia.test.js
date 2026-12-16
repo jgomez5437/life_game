@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import { state } from '../../../public/src/core/state.js';
 import { SPECIAL_CAREER_TRACKS } from '../../../public/src/core/main.js';
 import { joinSpecialCareer, confirmJoinSpecialCareer } from '../../../public/src/features/career/careerJobsScreen.js';
-import { attemptMafiaCrime } from '../../../public/src/features/career/jobCareerManagerScreen.js';
+import { attemptMafiaCrime, renderCareerManager } from '../../../public/src/features/career/jobCareerManagerScreen.js';
 import { GameLogic } from '../../../public/src/core/gameLogic.js';
 import { ageUp } from '../../../public/src/features/player/mainScreen.js';
 import { UI } from '../../../public/src/ui/ui.js';
@@ -49,6 +49,36 @@ describe('Special Careers & Mafia Syndicate System', () => {
                 purchases: ['mafia_syndicate']
             }
         };
+    });
+
+    test('manager shows quota, all five risks and the confirmed exit last', () => {
+        Object.assign(state.gameState.user, { careerTrack: 'mafia_syndicate', jobTitle: 'Associate', mafiaCrimesThisYear: 3 });
+        renderCareerManager();
+        const view = document.getElementById('game-container');
+        expect(view.textContent).toContain('Yearly Quota 3 / 3 · Met');
+        const jobs = [...view.querySelectorAll('[data-action="attemptMafiaCrime"]')];
+        expect(jobs.map(btn => btn.textContent.match(/(Low|Medium|High) Risk/)[1]))
+            .toEqual(['Low', 'Medium', 'Medium', 'Low', 'High']);
+        expect(view.querySelectorAll('button')[6].dataset.action).toBe('confirmQuitCareer');
+    });
+
+    test('the fifth successful job saves its log and disables jobs until next year', () => {
+        Object.assign(state.gameState.user, { careerTrack: 'mafia_syndicate', jobTitle: 'Muscle', mafiaCrimesThisYear: 4 });
+        const roll = jest.spyOn(Math, 'random').mockReturnValueOnce(0);
+        try {
+            attemptMafiaCrime('shakedown');
+        } finally {
+            roll.mockRestore();
+        }
+        const view = document.getElementById('game-container');
+        expect(view.querySelectorAll('[data-action="attemptMafiaCrime"]:disabled')).toHaveLength(5);
+        expect(view.querySelector('[data-action="confirmQuitCareer"]').disabled).toBe(false);
+        const saved = JSON.parse(localStorage.getItem('life_game_save'));
+        expect(saved.user.mafiaCrimesThisYear).toBe(5);
+        expect(saved.lifeLog[0].events[0].msg).toContain('Extortion');
+        state.gameState.user.mafiaCrimesThisYear = 0;
+        renderCareerManager();
+        expect(view.querySelectorAll('button:disabled')).toHaveLength(0);
     });
 
     describe('SPECIAL_CAREER_TRACKS Catalog', () => {
