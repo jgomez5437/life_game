@@ -1,3 +1,4 @@
+import { propertyLabel } from '../propertyCatalog.js';
 import { addLog } from '../state.js';
 import { AvatarLogic } from '../avatarLogic.js';
 import { isAlive } from './playerStatsLogic.js';
@@ -98,7 +99,7 @@ export function acceptTenantLease(user, propertyId, applicantId) {
         renewalPending: false
     };
 
-    return { success: true, propertyName: property.name, tenant: property.tenant };
+    return { success: true, propertyName: propertyLabel(property), tenant: property.tenant };
 }
 
 export function processRentalIncome(user, stateRef) {
@@ -130,7 +131,7 @@ export function processRentalIncome(user, stateRef) {
                 const missedMonths = 2;
                 const missedAmount = asset.tenant.monthlyRent * missedMonths;
                 annualRent -= missedAmount;
-                addLog(`Tenant ${asset.tenant.name} fell behind on 2 months of rent for ${asset.name}.`, 'bad');
+                addLog(`Tenant ${asset.tenant.name} fell behind on 2 months of rent for ${propertyLabel(asset)}.`, 'bad');
 
                 if (stateRef && stateRef.gameState) {
                     if (!stateRef.gameState.pendingTenantEvents) stateRef.gameState.pendingTenantEvents = [];
@@ -141,7 +142,7 @@ export function processRentalIncome(user, stateRef) {
                         stateRef.gameState.pendingTenantEvents.push({
                             eventType: 'overdue',
                             propertyId: asset.id,
-                            propertyName: asset.name,
+                            propertyName: propertyLabel(asset),
                             tenantId: asset.tenant.id,
                             tenantName: asset.tenant.name,
                             tenant: asset.tenant,
@@ -154,7 +155,7 @@ export function processRentalIncome(user, stateRef) {
             } else if (asset.tenant.quality === 'good' && Math.random() < 0.10) {
                 const missedMonths = 1;
                 annualRent -= asset.tenant.monthlyRent * missedMonths;
-                addLog(`Tenant ${asset.tenant.name} paid 1 month late for ${asset.name}.`, 'bad');
+                addLog(`Tenant ${asset.tenant.name} paid 1 month late for ${propertyLabel(asset)}.`, 'bad');
             }
 
             annualRent = Math.max(0, annualRent);
@@ -162,7 +163,7 @@ export function processRentalIncome(user, stateRef) {
             totalCollectedThisYear += annualRent;
 
             if (annualRent > 0) {
-                addLog(`Collected $${annualRent.toLocaleString()} in rental income from ${asset.name}.`, 'good');
+                addLog(`Collected $${annualRent.toLocaleString()} in rental income from ${propertyLabel(asset)}.`, 'good');
             }
         }
     });
@@ -196,7 +197,7 @@ export function processTenantEvents(user, stateRef) {
                     );
                 }
 
-                addLog(`Tenant ${lapsedTenantName}'s expired lease on ${asset.name} was not renewed and lapsed. Property is now vacant.`, 'neutral');
+                addLog(`Tenant ${lapsedTenantName}'s expired lease on ${propertyLabel(asset)} was not renewed and lapsed. Property is now vacant.`, 'neutral');
                 return;
             }
 
@@ -219,7 +220,7 @@ export function processTenantEvents(user, stateRef) {
                         stateRef.gameState.pendingTenantEvents.push({
                             eventType: 'lease_expiration',
                             propertyId: asset.id,
-                            propertyName: asset.name,
+                            propertyName: propertyLabel(asset),
                             tenantId: asset.tenant.id,
                             tenantName: asset.tenant.name,
                             tenant: asset.tenant,
@@ -232,13 +233,13 @@ export function processTenantEvents(user, stateRef) {
                     const expiredTenantName = asset.tenant.name;
                     asset.isRented = false;
                     asset.tenant = null;
-                    addLog(`Tenant ${expiredTenantName}'s lease on ${asset.name} has expired. Property is now vacant.`, 'neutral');
+                    addLog(`Tenant ${expiredTenantName}'s lease on ${propertyLabel(asset)} has expired. Property is now vacant.`, 'neutral');
                 }
             } else {
                 const roll = Math.random();
                 if (roll < 0.15) {
                     const repairCost = Math.max(300, Math.floor(asset.value * 0.005));
-                    addLog(`Tenant ${asset.tenant.name} caused property damage on ${asset.name}.`, 'bad');
+                    addLog(`Tenant ${asset.tenant.name} caused property damage on ${propertyLabel(asset)}.`, 'bad');
 
                     if (stateRef && stateRef.gameState) {
                         if (!stateRef.gameState.pendingTenantEvents) stateRef.gameState.pendingTenantEvents = [];
@@ -249,7 +250,7 @@ export function processTenantEvents(user, stateRef) {
                             stateRef.gameState.pendingTenantEvents.push({
                                 eventType: 'damage',
                                 propertyId: asset.id,
-                                propertyName: asset.name,
+                                propertyName: propertyLabel(asset),
                                 tenantId: asset.tenant.id,
                                 tenantName: asset.tenant.name,
                                 tenant: asset.tenant,
@@ -292,7 +293,7 @@ export function evictTenant(user, propertyId) {
     property.isRented = false;
     property.tenant = null;
 
-    return { success: true, propertyName: property.name, tenantName };
+    return { success: true, propertyName: propertyLabel(property), tenantName };
 }
 
 // --- PROPERTY MANAGER ---
@@ -449,7 +450,7 @@ export function collectManagedRent(user, asset, report) {
 
     report.properties.push({
         propertyId: asset.id,
-        propertyName: asset.name,
+        propertyName: propertyLabel(asset),
         tenantName: tenant.name,
         monthlyRent: monthly,
         gross,
@@ -503,7 +504,7 @@ export function processManagedTenant(user, asset, report) {
 
     if (tenant.leaseYears <= 0) {
         const renewChance = tenant.repairNeglect > 0 ? MANAGER_NEGLECTED_RENEWAL_CHANCE : MANAGER_BASE_RENEWAL_CHANCE;
-        let leaveReason = `${tenant.name} chose not to renew at ${asset.name}`;
+        let leaveReason = `${tenant.name} chose not to renew at ${propertyLabel(asset)}`;
 
         if (Math.random() < renewChance) {
             const years = Math.floor(Math.random() * 3) + 1;
@@ -512,13 +513,13 @@ export function processManagedTenant(user, asset, report) {
                 tenant.monthlyRent = newRent;
                 tenant.leaseYears = years;
                 tenant.repairNeglect = 0;
-                const text = `Renewed ${tenant.name}'s lease at ${asset.name} for ${years} year${years === 1 ? '' : 's'} at $${newRent.toLocaleString()}/mo (+5%).`;
+                const text = `Renewed ${tenant.name}'s lease at ${propertyLabel(asset)} for ${years} year${years === 1 ? '' : 's'} at $${newRent.toLocaleString()}/mo (+5%).`;
                 report.activity.push({ type: 'renewal', icon: 'fa-file-signature', text });
                 return;
             }
-            leaveReason = `${tenant.name} declined the 5% increase and moved out of ${asset.name}`;
+            leaveReason = `${tenant.name} declined the 5% increase and moved out of ${propertyLabel(asset)}`;
         } else if (tenant.repairNeglect > 0) {
-            leaveReason = `${tenant.name} moved out of ${asset.name}, unhappy about unrepaired issues`;
+            leaveReason = `${tenant.name} moved out of ${propertyLabel(asset)}, unhappy about unrepaired issues`;
         }
 
         const newTenant = placeReplacementTenant(asset);
@@ -535,7 +536,7 @@ export function processManagedTenant(user, asset, report) {
         report.repairs.push({
             id: `repair_${asset.id}_${report.age}_${report.repairs.length}`,
             propertyId: asset.id,
-            propertyName: asset.name,
+            propertyName: propertyLabel(asset),
             tenantName: tenant.name,
             type: def.type,
             icon: def.icon,
@@ -578,13 +579,13 @@ export function resolveManagerRepair(user, repairId, approve) {
         property.condition = Math.min(property.maxCondition, property.condition + repair.conditionGain);
         pm.lifetimeRepairSpend = (pm.lifetimeRepairSpend || 0) + repair.cost;
         repair.status = 'approved';
-        return { success: true, status: 'approved', repair, propertyName: property.name };
+        return { success: true, status: 'approved', repair, propertyName: propertyLabel(property) };
     }
 
     property.condition = Math.max(0, property.condition - repair.conditionLoss);
     if (property.tenant) property.tenant.repairNeglect = (property.tenant.repairNeglect || 0) + 1;
     repair.status = 'declined';
-    return { success: true, status: 'declined', repair, propertyName: property.name };
+    return { success: true, status: 'declined', repair, propertyName: propertyLabel(property) };
 }
 
 export function calculatePropertyMonthlyOutflow(assets) {

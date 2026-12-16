@@ -1,3 +1,4 @@
+import { propertyLabel } from '../../core/propertyCatalog.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { saveGame } from '../../core/main.js';
@@ -46,10 +47,10 @@ export const openTenantScreening = (propertyId) => {
     `).join('');
 
     UI.showCustomModal({
-        title: `Screen Applicants - ${Utils.escapeHtml(property.name)}`,
+        title: `Screen Applicants - ${Utils.escapeHtml(propertyLabel(property))}`,
         content: `
             <div class="space-y-3 text-left">
-                <p class="text-slate-300 text-xs">Choose a tenant for <strong class="text-white">${Utils.escapeHtml(property.name)}</strong>:</p>
+                <p class="text-slate-300 text-xs">Choose a tenant for <strong class="text-white">${Utils.escapeHtml(propertyLabel(property))}</strong>:</p>
                 <div class="space-y-2.5 max-h-[360px] overflow-y-auto pr-1">
                     ${applicantsHtml}
                 </div>
@@ -98,7 +99,7 @@ export const confirmEvictTenant = (propertyId) => {
 
     UI.showConfirm(
         'Evict Tenant?',
-        `Evict <strong>${Utils.escapeHtml(property.tenant.name)}</strong> from ${Utils.escapeHtml(property.name)}? Rental income will stop immediately.`,
+        `Evict <strong>${Utils.escapeHtml(property.tenant.name)}</strong> from ${Utils.escapeHtml(propertyLabel(property))}? Rental income will stop immediately.`,
         'Evict Tenant',
         () => evictTenantAction(propertyId),
         'Cancel'
@@ -350,7 +351,7 @@ export const evictTenantFromEvent = (propertyId) => {
     if (result.success) {
         addLog(`Evicted tenant ${result.tenantName} from ${result.propertyName}. Property is now vacant.`, 'bad');
         UI.updateHeader(user);
-        UI.showModal("Tenant Evicted", `You evicted ${result.tenantName} from ${result.propertyName}. The property is now vacant.`, () => processNextTenantDefaultEvent());
+        UI.showModal("Tenant Evicted", `You evicted ${Utils.escapeHtml(result.tenantName)} from ${Utils.escapeHtml(result.propertyName)}. The property is now vacant.`, () => processNextTenantDefaultEvent());
     } else {
         processNextTenantDefaultEvent();
     }

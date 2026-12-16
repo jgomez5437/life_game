@@ -1,3 +1,5 @@
+import { propertyLabel } from '../../core/propertyCatalog.js';
+import { propertyIcon } from '../../ui/propertyIcons.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { saveGame } from '../../core/main.js';
@@ -22,7 +24,6 @@ export const renderPropertyManager = (id) => {
     if (property.condition === undefined) property.condition = 100;
     if (property.maxCondition === undefined) property.maxCondition = 100;
 
-    const style = GameLogic.getPropertyIcon(property.type);
     const hasMortgage = property.mortgage && property.mortgage.remainingBalance > 0;
     const remainingBalance = hasMortgage ? property.mortgage.remainingBalance : 0;
     const monthlyPayment = hasMortgage ? property.mortgage.monthlyPayment : 0;
@@ -45,11 +46,11 @@ export const renderPropertyManager = (id) => {
 
             <div class="text-center mb-5">
                 <div class="w-20 h-20 rounded-full bg-slate-800 flex items-center justify-center border-4 border-slate-700 mx-auto mb-3">
-                    <i class="fas ${style.icon} ${style.color} text-3xl"></i>
+                    ${propertyIcon(property.type)}
                 </div>
                 <h2 class="text-2xl font-bold text-white">${Utils.escapeHtml(property.name)}</h2>
                 <div class="text-green-400 font-bold text-lg mt-0.5">${Utils.formatMoney(property.value)}</div>
-                <p class="text-slate-400 text-xs capitalize">${Utils.escapeHtml(property.type)}</p>
+                <p class="text-slate-400 text-xs capitalize">${Utils.escapeHtml(property.type)}${property.city ? ` · ${Utils.escapeHtml(property.city)}` : ''}</p>
             </div>
 
             <!-- CONDITION & UPKEEP CARD -->
@@ -225,7 +226,7 @@ export const openPropertyRenovationModal = (id) => {
     }).join('');
 
     UI.showCustomModal({
-        title: `Renovations - ${Utils.escapeHtml(property.name)}`,
+        title: `Renovations - ${Utils.escapeHtml(propertyLabel(property))}`,
         content: `
             <div class="space-y-3 text-left">
                 <p class="text-xs text-slate-400">Renovations raise your property's max condition cap and boost market value. Limited to once per year.</p>
@@ -446,11 +447,11 @@ export const payOffMortgage = (id) => {
         user.money -= cost;
         property.mortgage = null;
 
-        addLog(`Paid off remaining mortgage of ${Utils.formatMoney(cost)} on ${property.name}!`, 'good');
+        addLog(`Paid off remaining mortgage of ${Utils.formatMoney(cost)} on ${propertyLabel(property)}!`, 'good');
         saveGame();
         UI.updateHeader(user);
         renderPropertyManager(id);
-        UI.showModal("Mortgage Paid Off!", `You now own ${Utils.escapeHtml(property.name)} free and clear!`);
+        UI.showModal("Mortgage Paid Off!", `You now own ${Utils.escapeHtml(propertyLabel(property))} free and clear!`);
     }
 };
 
@@ -480,7 +481,7 @@ export const openSellPropertyModal = (id) => {
             <div class="bg-slate-900 p-4 rounded-xl border border-slate-700 text-center">
                 <div class="text-xs text-slate-400 font-bold uppercase">Estimated Market Value</div>
                 <div class="text-2xl font-bold text-green-400 mt-1">${Utils.formatMoney(property.value)}</div>
-                <div class="text-xs text-slate-400 mt-1">${Utils.escapeHtml(property.name)}</div>
+                <div class="text-xs text-slate-400 mt-1">${Utils.escapeHtml(propertyLabel(property))}</div>
             </div>
 
             ${alreadyListed ? `
@@ -496,7 +497,7 @@ export const openSellPropertyModal = (id) => {
     `;
 
     UI.showCustomModal({
-        title: `Sell Property - ${Utils.escapeHtml(property.name)}`,
+        title: `Sell Property - ${Utils.escapeHtml(propertyLabel(property))}`,
         content: modalHtml,
         showCloseBtn: true
     });
@@ -508,11 +509,11 @@ export const submitPropertyListing = (propertyId, tierId) => {
     if (!property) return;
 
     if (property.listedThisYear) {
-        UI.showModal("Annual Listing Limit", `You have already listed ${Utils.escapeHtml(property.name)} this year. Wait until next year to try another asking price.`);
+        UI.showModal("Annual Listing Limit", `You have already listed ${Utils.escapeHtml(propertyLabel(property))} this year. Wait until next year to try another asking price.`);
         return;
     }
 
-    const result = GameLogic.generatePropertyBuyerOffer(property, tierId, { enforceAnnualLimit: true, markListed: true });
+    const result = GameLogic.generatePropertyBuyerOffer(property, tierId, { enforceAnnualLimit: true, markListed: true, user });
 
     if (result.hasOffer) {
         saveGame();
@@ -525,7 +526,7 @@ export const submitPropertyListing = (propertyId, tierId) => {
                     </div>
                     <h3 class="text-white font-bold text-lg">Offer Received!</h3>
                     <p class="text-slate-300 text-sm mt-1">
-                        <span class="font-bold text-white">${Utils.escapeHtml(buyer.name)}</span> submitted an offer to purchase <span class="font-bold text-white">${Utils.escapeHtml(property.name)}</span>.
+                        <span class="font-bold text-white">${Utils.escapeHtml(buyer.name)}</span> submitted an offer to purchase <span class="font-bold text-white">${Utils.escapeHtml(propertyLabel(property))}</span>.
                     </p>
                     <div class="mt-3 bg-slate-900 p-3 rounded-lg border border-slate-700 space-y-1.5 text-xs text-left">
                         <div class="flex justify-between">
@@ -538,9 +539,15 @@ export const submitPropertyListing = (propertyId, tierId) => {
                                 <span class="font-bold text-yellow-400">-${Utils.formatMoney(result.remainingMortgage)}</span>
                             </div>
                         ` : ''}
+                        ${result.capitalGainsTax > 0 ? `
+                            <div class="flex justify-between">
+                                <span class="text-slate-400">Capital gains tax</span>
+                                <span class="font-bold text-yellow-400">-${Utils.formatMoney(result.capitalGainsTax)}</span>
+                            </div>
+                        ` : ''}
                         <div class="flex justify-between border-t border-slate-800 pt-1.5 text-sm">
-                            <span class="text-white font-bold">Net Cash Proceeds:</span>
-                            <span class="font-bold text-green-300">${Utils.formatMoney(result.netProceeds)}</span>
+                            <span class="text-white font-bold">${result.netProceeds < 0 ? 'Cash due at sale' : 'Net cash proceeds'}</span>
+                            <span class="font-bold ${result.netProceeds < 0 ? 'text-red-400' : 'text-green-300'}">${Utils.formatMoney(Math.abs(result.netProceeds))}</span>
                         </div>
                     </div>
                 </div>
@@ -556,7 +563,7 @@ export const submitPropertyListing = (propertyId, tierId) => {
             </div>
         `;
 
-        const offerTitle = `Buyer Offer - ${Utils.escapeHtml(property.name)}`;
+        const offerTitle = `Buyer Offer - ${Utils.escapeHtml(propertyLabel(property))}`;
         if (UI.isModalOpen()) {
             UI.replaceModalContent(offerTitle, modalHtml, { showCloseBtn: true });
         } else {
@@ -567,10 +574,10 @@ export const submitPropertyListing = (propertyId, tierId) => {
             });
         }
     } else {
+        addLog(`Listed ${propertyLabel(property)} at ${result.tierName} (${Utils.formatMoney(result.listPrice)}), but no buyers submitted an offer.`, 'neutral');
         saveGame();
-        addLog(`Listed ${property.name} at ${result.tierName} (${Utils.formatMoney(result.listPrice)}), but no buyers submitted an offer.`, 'neutral');
         UI.closeAllModals();
-        UI.showModal("No Offers Received", `No buyers submitted an offer for ${Utils.escapeHtml(property.name)} at this price point. You can try listing it again at a different price point.`);
+        UI.showModal("No Offers Received", `No buyers submitted an offer for ${Utils.escapeHtml(propertyLabel(property))} at this price point. You can list it again next year.`);
     }
 };
 
@@ -579,6 +586,10 @@ export const acceptBuyerOffer = (propertyId) => {
     const result = GameLogic.completePropertySale(user, propertyId);
 
     if (result.success) {
+        const pending = state.gameState.pendingTenantEvents;
+        if (Array.isArray(pending)) {
+            state.gameState.pendingTenantEvents = pending.filter(event => event.propertyId !== propertyId);
+        }
         const buyerName = result.buyerName || "the buyer";
         const taxNote = result.capitalGainsTax > 0 ? ` (${Utils.formatMoney(result.capitalGainsTax)} capital gains tax)` : '';
         if (result.remainingMortgage > 0) {
