@@ -7,6 +7,7 @@
  * Tier 3+ officials.
  */
 
+import { shiftPolls } from './campaignPolls.js';
 import { AvatarLogic } from '../avatarLogic.js';
 import { adjustStat, isAlive } from './playerStatsLogic.js';
 import { getRandomFirstName, getRandomLastName } from './npcGeneratorLogic.js';
@@ -56,7 +57,7 @@ export function generateElectionRival(office, playerParty = 'Independent', initi
     const weakness = pickFrom(RIVAL_WEAKNESSES, rng);
     const id = `rival_${office?.key || 'office'}_${Math.floor(rng() * 1e9)}`;
     const appearance = AvatarLogic.generateRandomAppearance(id, gender);
-    const pollSupport = clamp(Math.round(90 - initialPlayerSupport - (rng() * 6)), 24, 58);
+    const pollSupport = clamp(Math.round(90 - initialPlayerSupport - (rng() * 6)), 30, 58);
 
     return {
         id,
@@ -78,10 +79,7 @@ export function generateElectionRival(office, playerParty = 'Independent', initi
 }
 
 export function applyRivalCampaignSwing(camp, rivalDelta = 0) {
-    if (!camp?.rival) return;
-    const maxRival = Math.max(8, Math.min(82, 100 - (Number(camp.pollSupport) || 0)));
-    const next = (Number(camp.rival.pollSupport) || 45) + (Number(rivalDelta) || 0);
-    camp.rival.pollSupport = clamp(next, 8, maxRival);
+    if (camp?.rival) shiftPolls(camp, 0, rivalDelta);
 }
 
 export function runOppositionResearch(user, rng = Math.random) {
@@ -137,37 +135,17 @@ export function runAttackAd(user, rng = Math.random) {
     camp.rival.attackAdsUsed = (camp.rival.attackAdsUsed || 0) + 1;
 
     const targeted = Boolean(camp.rival.weaknessDiscovered);
-    let rivalDrop = 0;
-    let playerGain = 0;
-    let heatGain = 7;
-    let backfired = false;
-
-    if (targeted) {
-        rivalDrop = 6 + Math.floor(rng() * 4);
-        playerGain = 4;
-        heatGain = 7;
-    } else {
-        heatGain = 13;
-        if (rng() < 0.25) {
-            backfired = true;
-            rivalDrop = -4;
-            playerGain = -2;
-        } else {
-            rivalDrop = 3 + Math.floor(rng() * 3);
-            playerGain = 2;
-        }
-    }
-
-    camp.pollSupport = clamp((camp.pollSupport || 40) + playerGain, 10, 92);
-    const maxRival = Math.max(8, Math.min(82, 100 - camp.pollSupport));
-    camp.rival.pollSupport = clamp((camp.rival.pollSupport || 45) - rivalDrop, 8, maxRival);
+    const heatGain = targeted ? 7 : 13;
+    const backfired = !targeted && rng() < 0.25;
+    const playerPoints = targeted ? 2 : backfired ? -1 : 1;
+    const rivalPoints = targeted ? -3 - Math.floor(rng() * 4) / 2
+        : backfired ? 2 : -1.5 - Math.floor(rng() * 3) / 2;
+    const { playerGain, rivalDrop } = shiftPolls(camp, playerPoints, rivalPoints);
     pol.scandalHeat = clamp((pol.scandalHeat || 0) + heatGain, 0, 100);
 
-    const message = targeted
-        ? `Targeted Attack Ad ${camp.rival.weaknessAdAngle || 'hit hard'}! ${camp.rival.name} fell -${rivalDrop}% while you rose +${playerGain}% (+${heatGain}% Scandal Heat).`
-        : backfired
-            ? `Unfocused mudslinging backfired! Voters sympathized with ${camp.rival.name} (+4% rival, ${playerGain}% you, +${heatGain}% Scandal Heat).`
-            : `Blind attack ad dented ${camp.rival.name} (-${rivalDrop}% rival, +${playerGain}% you, +${heatGain}% Scandal Heat).`;
+    const outcome = targeted ? `Targeted Attack Ad ${camp.rival.weaknessAdAngle || 'hit hard'}`
+        : backfired ? 'Blind attack ad backfired' : 'Blind attack ad';
+    const message = `${outcome}! Polls now show you at ${camp.pollSupport}% and ${camp.rival.name} at ${camp.rival.pollSupport}% (+${heatGain}% Scandal Heat).`;
 
     return {
         ok: true,

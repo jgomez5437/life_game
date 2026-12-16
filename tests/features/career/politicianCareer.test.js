@@ -582,7 +582,7 @@ describe('Politician & Head of State Expansion Pack', () => {
                 health: 95,
                 smarts: 90,
                 looks: 85,
-                skills: { athleticism: { xp: 100, certified: true }, leadership: { xp: 100, certified: true } }
+                skills: { basketball: { xp: 100, certified: true }, leadership: { xp: 100, certified: true } }
             });
             jest.spyOn(Math, 'random').mockReturnValue(0.01);
             const draftRes = GameLogic.attemptAthleteDraft(draftedPol, 'basketball');
@@ -659,7 +659,7 @@ describe('Politician & Head of State Expansion Pack', () => {
                 careerTrack: 'corporate',
                 jobTitle: 'Analyst',
                 jobSalary: 65000,
-                skills: { athleticism: { xp: 100, certified: true } },
+                skills: { basketball: { xp: 100, certified: true } },
                 politicalCareer: {
                     officeKey: null,
                     activeCampaign: { ...activeCamp }
@@ -752,7 +752,7 @@ describe('Politician & Head of State Expansion Pack', () => {
             const initialPoll = state.gameState.user.politicalCareer.activeCampaign.pollSupport;
             expect(view.textContent).toContain('Campaign HQ');
             politicalFundraise('pac');
-            expect(view.textContent).toContain(`${initialPoll + 2}% polls`);
+            expect(view.textContent).toContain(`${initialPoll}% polls`);
             expect(view.textContent).toContain('Impeachment risk');
             UI.closeAllModals();
         });
@@ -1289,6 +1289,23 @@ describe('Politician & Head of State Expansion Pack', () => {
             expect(sbUser.health).toBeLessThan(95);
             expect(sbUser.politicalCareer.overworkYearsInTerm).toBe(1);
             expect(ageRes.logs.some(l => l.msg.includes('Severe overwork (72 hrs/wk)'))).toBe(true);
+        });
+
+        test('winning office closes the athlete contract and counts each year of service once', async () => {
+            const user = createBaseUser({
+                careerTrack: 'pro_athlete', jobTitle: 'Starting Five', yearsInCareer: 4, totalYearsWorked: 2,
+                athleteContract: { yearsRemaining: 1 }, athleteMatchesThisYear: 2, athleteSeasonActionsThisYear: 3
+            });
+            state.gameState.user = user;
+            const { campaign } = GameLogic.startPoliticalCampaign(user, 'school_board', 'Independent', () => 0.5);
+            campaign.pollSupport = 60;
+            expect(GameLogic.resolveElectionDay(user, () => 0.5).won).toBe(true);
+            expect(user).toMatchObject({
+                careerTrack: 'politician', athleteContract: null, athleteMatchesThisYear: 0,
+                athleteSeasonActionsThisYear: 0, yearsInCareer: 0, totalYearsWorked: 6
+            });
+            await handleFinances(user);
+            expect(user.yearsInCareer).toBe(1);
         });
 
         test('handleFinances invokes processPoliticalAgeUp once and does not double-pay pension + salary on Head of State term limit', async () => {

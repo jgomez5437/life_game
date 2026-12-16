@@ -3,6 +3,8 @@
  * and event-engine payload sanitizers.
  */
 
+import { normalizePolls } from './logic/campaignPolls.js';
+
 export function sanitizeLifeEventFlags(rawFlags) {
     if (!rawFlags || typeof rawFlags !== 'object' || Array.isArray(rawFlags)) {
         return undefined;
@@ -235,6 +237,7 @@ export function sanitizePoliticalCareer(rawPol, toNum, toStr, toBool) {
         rival
     } : null;
 
+    normalizePolls(activeCampaign);
     const officeKey = rawPol.officeKey ? toStr(rawPol.officeKey, null) : null;
     let weeklyAgenda = null;
     if (officeKey && rawPol.weeklyAgenda && typeof rawPol.weeklyAgenda === 'object' && !Array.isArray(rawPol.weeklyAgenda)) {

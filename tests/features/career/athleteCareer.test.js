@@ -2,8 +2,10 @@ import { jest } from '@jest/globals';
 import { state } from '../../../public/src/core/state.js';
 import { SPECIAL_CAREER_TRACKS, PRO_SPORTS_LEAGUES } from '../../../public/src/core/constants.js';
 import { GameLogic } from '../../../public/src/core/gameLogic.js';
+import { migrateState } from '../../../public/src/core/stateMigration.js';
 import { ageUp } from '../../../public/src/features/player/mainScreen.js';
 import {
+    confirmJoinSpecialCareer,
     openProSportsEntryModal,
     selectProSportTab,
     enterProSportsDraft,
@@ -117,6 +119,88 @@ describe('Athlete and Pro Sports Purchasable Track', () => {
     });
 
     describe('Prospect Evaluation & Scoring', () => {
+        test('generic hiring cannot skip drafts or elections and sports actions check pack ownership', () => {
+            const user = state.gameState.user;
+            user.purchases.push('politician_pack');
+            confirmJoinSpecialCareer('pro_athlete');
+            confirmJoinSpecialCareer('politician');
+            expect(user.careerTrack).toBeNull();
+            user.purchases = [];
+            enterProSportsDraft('basketball');
+            enterProSportsTryout('basketball');
+            expect(user.athleteDraftsEntered).toEqual({});
+            expect(user.athleteTryoutYear).toEqual({});
+            expect(document.getElementById('modal-title').textContent).toContain('Athlete Pack Required');
+        });
+
+        test('training, scouting and spent attempts survive a save round trip', () => {
+            const user = state.gameState.user;
+            user.skills.football.xp = 0;
+            user.schoolSportsHistory = [{ sport: 'football', performance: 'varsity' }];
+            expect(GameLogic.executeEnrollSkillCourse(user, 'football', 1).success).toBe(true);
+            const before = GameLogic.evaluateAthleteProspect(user, 'football');
+            expect(before.eligible).toBe(true);
+            expect(before.schoolBonus).toBe(8);
+            const random = jest.spyOn(Math, 'random').mockReturnValue(0.99);
+            try {
+                expect(GameLogic.attemptAthleteDraft(user, 'football').drafted).toBe(false);
+                expect(GameLogic.attemptAthleteTryout(user, 'football').signed).toBe(false);
+            } finally {
+                random.mockRestore();
+            }
+            const restored = migrateState(JSON.parse(JSON.stringify(state.gameState))).user;
+            expect(GameLogic.evaluateAthleteProspect(restored, 'football').draftOdds).toBe(before.draftOdds);
+            expect(GameLogic.attemptAthleteDraft(restored, 'football').reason).toBe('already_drafted');
+            expect(GameLogic.attemptAthleteTryout(restored, 'football').reason).toBe('already_tried_this_year');
+        });
+
+        test('healthy school board director must train in the selected sport before either attempt', () => {
+            const user = state.gameState.user;
+            user.health = 99;
+            user.careerTrack = 'politician';
+            user.politicalCareer = { officeKey: 'school_board' };
+            user.skills.football.xp = 0;
+            openProSportsEntryModal('football');
+            const modal = document.getElementById('modal-content');
+            expect(modal.textContent).toContain('25 XP');
+            expect(modal.querySelectorAll('button[data-action^="enterProSports"]:disabled')).toHaveLength(2);
+            for (const xp of [0, 24]) {
+                user.skills.football.xp = xp;
+                expect(GameLogic.evaluateAthleteProspect(user, 'football')).toMatchObject({
+                    eligible: false, draftOdds: 0, tryoutOdds: 0
+                });
+                expect(GameLogic.attemptAthleteDraft(user, 'football').reason).toBe('insufficient_training');
+                expect(GameLogic.attemptAthleteTryout(user, 'football').reason).toBe('insufficient_training');
+            }
+            expect(user.athleteDraftsEntered.football).toBeUndefined();
+            expect(user.athleteTryoutYear.football).toBeUndefined();
+            expect(user.politicalCareer.officeKey).toBe('school_board');
+        });
+
+        test.each(['basketball', 'football', 'soccer', 'baseball'])('%s rewards training and shows the actual odds', sport => {
+            const user = state.gameState.user;
+            user.health = 100;
+            user.skills = {};
+            for (const xp of [25, 60, 100]) {
+                user.skills[sport] = { xp, certified: xp === 100 };
+                user.skills.conditioning = { xp, certified: xp === 100 };
+                const prospect = GameLogic.evaluateAthleteProspect(user, sport);
+                const readiness = (xp / 100) ** 2 * (prospect.prospectScore / 100) ** 1.5;
+                expect(prospect.draftOdds).toBeCloseTo(0.9 * readiness, 6);
+                expect(prospect.tryoutOdds).toBeCloseTo(0.75 * readiness, 6);
+                openProSportsEntryModal(sport);
+                const content = document.getElementById('modal-content').textContent;
+                for (const odds of [prospect.draftOdds, prospect.tryoutOdds]) {
+                    expect(content).toContain(`Odds: ${Number((odds * 100).toFixed(1))}%`);
+                }
+            }
+            user.age = 35;
+            expect(GameLogic.evaluateAthleteProspect(user, sport).tryoutOdds).toBeCloseTo(0.47);
+            user.skills[sport] = { xp: 25 };
+            expect(GameLogic.attemptAthleteTryout(user, sport).reason).toBe('no_chance');
+            expect(user.athleteTryoutYear[sport]).toBeUndefined();
+        });
+
         test('fails physical health gate if user health < 50', () => {
             const user = state.gameState.user;
             user.health = 45;
@@ -142,7 +226,7 @@ describe('Athlete and Pro Sports Purchasable Track', () => {
             expect(evalResult.passedPhysical).toBe(true);
             expect(evalResult.score).toBeGreaterThanOrEqual(75);
             expect(['A', 'A+']).toContain(evalResult.gradeCode);
-            expect(evalResult.draftOdds).toBeGreaterThan(0.7);
+            expect(evalResult.draftOdds).toBeCloseTo(0.776, 3);
         });
 
         test('forward-compatible school sports history bonus boosts prospect score', () => {
@@ -201,6 +285,9 @@ describe('Athlete and Pro Sports Purchasable Track', () => {
             const originalRandom = Math.random;
             Math.random = () => 0.05;
 
+            user.city = 'New York';
+            user.athleteSeasonActionsThisYear = 3;
+            user.athleteMatchesThisYear = 2;
             const initialMoney = user.money;
             const res = GameLogic.attemptAthleteDraft(user, 'basketball');
 
@@ -216,6 +303,11 @@ describe('Athlete and Pro Sports Purchasable Track', () => {
             expect(res.annualSalary).toBe(user.jobSalary);
             expect(user.athleteContract.totalValue).toBe(user.athleteContract.annualSalary * user.athleteContract.totalYears);
             expect(user.money).toBe(initialMoney + res.signingBonus);
+            expect(res.signingBonus).toBe(GameLogic.calculateScaledSalary(PRO_SPORTS_LEAGUES.basketball.signingBonuses.round1, user.city));
+            expect(res.contract.annualSalary).toBe(user.jobSalary);
+            expect(res.contract.signingBonus).toBe(res.signingBonus);
+            expect(user.athleteSeasonActionsThisYear).toBe(0);
+            expect(user.athleteMatchesThisYear).toBe(0);
             expect(user.athleteDraftsEntered.basketball).toBe(true);
         });
     });
