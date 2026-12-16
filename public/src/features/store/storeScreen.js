@@ -104,6 +104,7 @@ export const STORE_PACKS = [
         desc: 'Draft into professional sports leagues. Win championship rings, sign multi-million dollar contracts, and enter the Hall of Fame.',
         features: [
             'Pro Football, Basketball, Soccer & Baseball Leagues',
+            'Sign pro contracts earned through university sports',
             'Draft Combine & Mega Contract Negotiations',
             'Championship Rings & MVP Trophies',
             'Endorsement Deals & Sports Hall of Fame'

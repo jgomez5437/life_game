@@ -1,3 +1,5 @@
+import { SCHOOL_ACTIVITIES } from '../../core/schoolActivitiesData.js';
+import { saveGame } from '../../core/main.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state, hasPurchasedPack } from '../../core/state.js';
 import { renderLifeDashboard, renderDeathScreen, addLog, refreshClassmates } from '../player/mainScreen.js';
@@ -36,7 +38,7 @@ function renderUniversityModalContent(selectedMajor = null, isUpdate = false) {
     const cashBtn = `<button type="button" data-action="attemptEnrollment" data-args="&apos;cash&apos;" ${cashDisabled ? 'disabled' : ''} class="w-full bg-green-600 hover:bg-green-500 disabled:bg-slate-700 disabled:opacity-50 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Cash (${Utils.formatMoney(40000)})</button>`;
     const loanBtn = `<button type="button" data-action="attemptEnrollment" data-args="&apos;loan&apos;" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Student Loans</button>`;
     
-    const scholarChance = Math.max(0, Math.min(0.70, ((user.schoolPerformance || 50) - 30) / 100));
+    const scholarChance = Math.max(0, Math.min(0.70, ((user.schoolPerformance ?? 50) - 30) / 100));
     const scholarOdds = Math.round(scholarChance * 100);
     const scholarBtn = user.scholarshipTried
         ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> Denied</button>`
@@ -62,6 +64,12 @@ function renderUniversityModalContent(selectedMajor = null, isUpdate = false) {
             <span class="text-xs uppercase font-bold text-slate-400">4-Year Tuition</span>
             <span class="text-white font-extrabold text-sm">${Utils.formatMoney(40000)}</span>
         </div>
+        ${GameLogic.activityScholarships(user).map(id => `
+            <button type="button" data-action="attemptEnrollment" data-args="activity,${id}" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white p-3 rounded-xl mb-2 text-left">
+                <strong>Accept full ride · ${SCHOOL_ACTIVITIES[id].name}</strong>
+                <span class="block text-xs">University of ${Utils.escapeHtml(user.city)} · All four years paid · Guaranteed spot</span>
+                <span class="block text-xs">Choose one offer before your next birthday.</span>
+            </button>`).join('')}
         ${instantBtn}
         <div class="grid grid-cols-2 gap-2">
             ${cashBtn}
@@ -81,10 +89,15 @@ function renderUniversityModalContent(selectedMajor = null, isUpdate = false) {
         });
     }
 }
-export function attemptEnrollment(method) {
+export function attemptEnrollment(method, id) {
     const user = state.gameState.user;
-    const major = get('major-select').value;
+    const major = get('major-select')?.value;
+    if (!major || user.universityEnrolled || user.universityGraduated) return;
     
+    if (method === 'activity') {
+        if (GameLogic.recruitStudent(user, id)) enrollSuccess(major, 'earned a full ride for ' + SCHOOL_ACTIVITIES[id].name);
+        return;
+    }
     if (method === 'instant') {
         UI.hideModal();
         grantInstantUniversityDegree(major);
@@ -101,7 +114,7 @@ export function attemptEnrollment(method) {
     }
     else if (method === 'scholarship') {
         if (user.scholarshipTried) return;
-        const perfScore = user.schoolPerformance || 50;
+        const perfScore = user.schoolPerformance ?? 50;
         const chance = Math.max(0, Math.min(0.70, (perfScore - 30) / 100));
         const roll = Math.random();
         if (roll < chance) {
@@ -133,6 +146,8 @@ export function attemptEnrollment(method) {
 }
 function enrollSuccess(major, methodMsg) {
     const user = state.gameState.user;
+    if (user.schoolActivities) user.schoolActivities.scholarships = [];
+    user.universitySchoolYear = 0;
     user.universityEnrolled = true;
     user.isStudent = true;
     user.major = major;
@@ -144,6 +159,7 @@ function enrollSuccess(major, methodMsg) {
     addLog(`Enrolled in University of ${user.city} for ${major}. You ${methodMsg}. (+10 Happiness)`, 'good');
     UI.updateHeader(user);
     refreshClassmates(user);
+    saveGame();
     renderActivities();
 }
 
@@ -343,6 +359,17 @@ export const renderActivities = () => {
     let opportunityCards = '';
     const lockedItems = [];
 
+    const invite = GameLogic.currentProInvite(user);
+    if (invite) {
+        activeCards += `<button data-action="proRecruitment" class="w-full rounded-xl p-3 bg-emerald-700 text-left text-white">
+            <strong>${invite.deal ? 'Review contract' : 'Go Pro'} · ${SCHOOL_ACTIVITIES[invite.id].name}</strong>
+            <span class="block text-xs">Respond before your next birthday</span></button>`;
+    }
+    if (GameLogic.activityScholarships(user).length) {
+        activeCards += `<button data-action="openUniversityModal" class="w-full rounded-xl p-3 bg-emerald-700 text-left text-white">
+            <strong>Full ride available</strong><span class="block text-xs">Choose a major and accept before your next birthday</span></button>`;
+    }
+
     // Active Company
     if (user.hasBusiness) {
         activeCards += `
@@ -363,7 +390,7 @@ export const renderActivities = () => {
 
     // Active vs Opportunity: Education
     if (user.gradSchoolEnrolled) {
-        const perf = user.schoolPerformance || 50;
+        const perf = user.schoolPerformance ?? 50;
         activeCards += `
             <button type="button" data-action="renderEducation" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition">
                 <div class="flex items-center justify-between gap-2">
@@ -381,7 +408,7 @@ export const renderActivities = () => {
             </button>
         `;
     } else if (user.universityEnrolled) {
-        const perf = user.schoolPerformance || 50;
+        const perf = user.schoolPerformance ?? 50;
         activeCards += `
             <button type="button" data-action="renderEducation" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition">
                 <div class="flex items-center justify-between gap-2">
@@ -399,7 +426,7 @@ export const renderActivities = () => {
             </button>
         `;
     } else if (user.age >= 5 && ((user.age < 18 && !user.highSchoolGraduated) || user.highSchoolRetained)) {
-        const perf = user.schoolPerformance || 50;
+        const perf = user.schoolPerformance ?? 50;
         activeCards += `
             <button type="button" data-action="renderEducation" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition">
                 <div class="flex items-center justify-between gap-2">
@@ -492,7 +519,8 @@ export const renderActivities = () => {
             ? PRO_SPORTS_LEAGUES[user.athleteSport].icon
             : (specialTrack?.icon || 'fa-briefcase');
         const isPolReelection = user.careerTrack === 'politician' && Boolean(user.politicalCareer?.reelectionDue);
-        const label = specialTrack ? specialTrack.label : 'Career';
+        const label = user.careerTrack === 'pro_athlete' && user.athleteContract?.team
+            ? user.athleteContract.team : specialTrack?.label || 'Career';
 
         activeCards += `
             <div class="bg-slate-800 p-3.5 rounded-xl border ${isPolReelection ? 'border-amber-500/60' : 'border-slate-700'} flex items-center justify-between gap-2">

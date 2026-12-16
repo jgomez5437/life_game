@@ -21,6 +21,8 @@ export const ACTION_TO_MODULE = {
 
     // Education & Career
     renderEducation: 'manageEducation',
+    schoolActivity: 'manageEducation',
+    proRecruitment: 'manageEducation',
     workHarder: 'manageEducation',
     skipSchool: 'manageEducation',
     renderClassmates: 'manageEducation',

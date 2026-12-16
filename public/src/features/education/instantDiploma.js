@@ -1,3 +1,4 @@
+import { endSchoolActivities } from '../../core/schoolActivitiesData.js';
 import { state, hasPurchasedPack } from '../../core/state.js';
 import { addLog, refreshClassmates } from '../player/mainScreen.js';
 import { saveGame } from '../../core/main.js';
@@ -26,6 +27,7 @@ export function grantInstantHighSchool() {
         return;
     }
 
+    endSchoolActivities(user);
     user.highSchoolRetained = false;
     user.highSchoolGraduated = true;
     user.universityEnrolled = false;
@@ -63,6 +65,7 @@ export function grantInstantUniversityDegree(major) {
 
     const chosenMajor = major || (user.major ? user.major : (MAJORS[0] || "Computer Science"));
 
+    endSchoolActivities(user);
     user.highSchoolRetained = false;
     user.highSchoolGraduated = true;
     user.universityEnrolled = false;
@@ -105,6 +108,7 @@ export function grantInstantGradDegree(schoolType) {
         return;
     }
 
+    endSchoolActivities(user);
     user.highSchoolRetained = false;
     user.highSchoolGraduated = true;
     user.universityEnrolled = false;

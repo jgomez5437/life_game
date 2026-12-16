@@ -112,6 +112,7 @@ export function openProSportsEntryModal(selectedSportKey = 'football') {
                     </div>
                 </div>
 
+                ${prospect.schoolBonus ? `<p class="text-xs text-emerald-400">School sports · +${prospect.schoolBonus}/20 scouting points</p>` : ''}
                 ${!prospect.eligible ? `
                     <div class="p-2 rounded-lg bg-red-950/60 border border-red-800/60 text-red-300 text-[11px] flex items-center gap-2">
                         <i class="fas fa-exclamation-triangle shrink-0"></i>

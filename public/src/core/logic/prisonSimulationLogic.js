@@ -1,3 +1,4 @@
+import { endSchoolActivities } from '../schoolActivitiesData.js';
 import { Utils } from '../../ui/utils.js';
 import { AvatarLogic } from '../avatarLogic.js';
 import { clampStat, adjustStat, isAlive } from './playerStatsLogic.js';
@@ -144,6 +145,7 @@ export function initPrisonState(user, verdictResult) {
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons = 0;
     user.mafiaCrimesThisYear = 0;
+    endSchoolActivities(user);
     user.universityEnrolled = false;
     user.gradSchoolEnrolled = false;
     user.isStudent = false;

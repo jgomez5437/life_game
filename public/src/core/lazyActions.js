@@ -77,6 +77,8 @@ export const renderJobMarket = lazy('partTimeJobs', 'renderJobMarket');
 
 // Education
 export const renderEducation = lazy('manageEducation', 'renderEducation');
+export const schoolActivity = lazy('manageEducation', 'schoolActivity');
+export const proRecruitment = lazy('manageEducation', 'proRecruitment');
 export const workHarder = lazy('manageEducation', 'workHarder');
 export const skipSchool = lazy('manageEducation', 'skipSchool');
 export const renderClassmates = lazy('manageEducation', 'renderClassmates');

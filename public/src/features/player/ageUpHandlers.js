@@ -295,6 +295,7 @@ export async function handleFinances(user) {
                             user.peakJobTitle = user.jobTitle;
                             user.peakJobSalary = scaledNewSalary;
                         }
+                        if (user.athleteContract.team) newContract.team = user.athleteContract.team;
                         user.athleteContract = newContract;
                         user.yearsInRole = 0;
 
@@ -554,8 +555,9 @@ export function refreshClassmates(user) {
 }
 
 export function handleEducation(user) {
+    GameLogic.completeActivitySeason(user, addLog);
     // 1. High School Logic
-    if (user.age === 18 || (user.age === 19 && user.highSchoolRetained)) {
+    if (!user.highSchoolGraduated && !user.universityEnrolled && (user.age === 18 || (user.age === 19 && user.highSchoolRetained))) {
         if (user.schoolPerformance > 25) {
             GameLogic.adjustStat(user, 'happiness', 15);
             addLog("You graduated High School! Enroll in University or find a job. (+15 Happiness)", 'good');
@@ -629,6 +631,7 @@ export function handleEducation(user) {
         }
     }
 
+    GameLogic.finishSchoolStage(user, addLog);
     // 4. Transitions
     if (user.age === 12) {
         addLog("Started Middle School.", 'good');

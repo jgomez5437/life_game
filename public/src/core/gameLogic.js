@@ -20,6 +20,8 @@ import * as businessFinance from './logic/businessFinanceLogic.js';
 import * as realEstateLandlord from './logic/realEstateLandlordLogic.js';
 import * as investments from './logic/investmentsLogic.js';
 import * as crimePrison from './logic/crimePrisonLogic.js';
+import * as schoolActivities from './logic/schoolActivitiesLogic.js';
+export * from './logic/schoolActivitiesLogic.js';
 import * as athleteCareer from './logic/athleteCareerLogic.js';
 import * as politicianData from './logic/politicianCareerData.js';
 import * as politicianCareer from './logic/politicianCareerLogic.js';
@@ -107,6 +109,7 @@ export {
 } from './logic/politicianCareerLogic.js';
 
 export const GameLogic = {
+    ...schoolActivities,
     // Player Stats, Sanitization, City CoL & Suggestions
     calculateFightOutcome: playerStats.calculateFightOutcome,
     calculatePeerPressureOutcome: playerStats.calculatePeerPressureOutcome,
