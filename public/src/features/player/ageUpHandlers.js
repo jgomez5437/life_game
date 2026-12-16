@@ -557,7 +557,7 @@ export function refreshClassmates(user) {
 export function handleEducation(user) {
     GameLogic.completeActivitySeason(user, addLog);
     // 1. High School Logic
-    if (user.age === 18 || (user.age === 19 && user.highSchoolRetained)) {
+    if (!user.highSchoolGraduated && !user.universityEnrolled && (user.age === 18 || (user.age === 19 && user.highSchoolRetained))) {
         if (user.schoolPerformance > 25) {
             GameLogic.adjustStat(user, 'happiness', 15);
             addLog("You graduated High School! Enroll in University or find a job. (+15 Happiness)", 'good');

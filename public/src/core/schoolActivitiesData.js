@@ -74,3 +74,12 @@ export function restoreSchoolActivities(raw, age) {
     }
     return data;
 }
+
+export function endSchoolActivities(user) {
+    if (user.schoolActivities) {
+        user.schoolActivities.active = {};
+        user.schoolActivities.scholarships = [];
+        delete user.schoolActivities.stage;
+        delete user.schoolActivities.invite;
+    }
+}

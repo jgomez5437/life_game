@@ -145,7 +145,7 @@ export function migrateState(rawState) {
     const universityGraduated = toBool(u.universityGraduated, false);
     const major = toStr(u.major, '');
     const schoolActions = toNum(u.schoolActions || u.school_actions, 0, 0);
-    const schoolPerformance = toNum(u.schoolPerformance || u.school_performance, 50, 0, 100);
+    const schoolPerformance = toNum(u.schoolPerformance ?? u.school_performance, 50, 0, 100);
     const highSchoolRetained = toBool(u.highSchoolRetained || u.high_school_retained, false);
     const gradSchoolEnrolled = toBool(u.gradSchoolEnrolled || u.grad_school_enrolled, false);
     const gradSchoolType = u.gradSchoolType || u.grad_school_type ? toStr(u.gradSchoolType || u.grad_school_type, null) : null;

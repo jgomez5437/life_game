@@ -1,3 +1,4 @@
+import { endSchoolActivities } from '../../core/schoolActivitiesData.js';
 import { state, hasPurchasedPack } from '../../core/state.js';
 import { addLog, refreshClassmates } from '../player/mainScreen.js';
 import { saveGame } from '../../core/main.js';
@@ -6,14 +7,6 @@ import { Utils } from '../../ui/utils.js';
 import { MAJORS } from '../../core/constants.js';
 import { GRAD_SCHOOLS } from '../career/occupationScreen.js';
 import { checkPeriodicAchievements } from '../../core/achievementManager.js';
-
-function endSchoolActivities(user) {
-    if (user.schoolActivities) {
-        user.schoolActivities.active = {};
-        user.schoolActivities.scholarships = [];
-        delete user.schoolActivities.stage;
-    }
-}
 
 /**
  * Checks if the user owns the Instant Diplomas store perk.

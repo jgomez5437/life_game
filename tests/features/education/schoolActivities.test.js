@@ -6,6 +6,8 @@ import { SCHOOL_TEAMS } from '../../../public/src/core/schoolActivitiesData.js';
 import { handleEducation, handleFinances } from '../../../public/src/features/player/ageUpHandlers.js';
 import { schoolActivity, proRecruitment } from '../../../public/src/features/education/manageEducationScreen.js';
 import { attemptEnrollment, renderActivities } from '../../../public/src/features/career/occupationScreen.js';
+import { buildRecommendations, needsWorkAttention } from '../../../public/src/core/recommendations.js';
+import { showPurchaseSuccessModal } from '../../../public/src/core/main.js';
 import { UI } from '../../../public/src/ui/ui.js';
 
 let user, random;
@@ -86,6 +88,8 @@ test('choose one of two full rides after saving and enroll with guaranteed membe
     graduate();
     reload();
     expect(game.activityScholarships(user)).toEqual(['basketball', 'debate']);
+    const next = buildRecommendations(user).filter(rec => rec.action === 'openUniversityModal');
+    expect(next.map(rec => rec.id)).toEqual(['full-ride']);
     attemptEnrollment('activity', 'basketball');
     user = state.gameState.user;
     expect(user).toMatchObject({ universityEnrolled: true, major: 'Biology', studentLoans: 0, money: 5000 });
@@ -169,7 +173,10 @@ test('players without the pack can visit the store and return to the same offer'
     expect(modal.mock.calls.at(-1)[0].content).toContain('Athlete & Pro Sports');
     expect(game.universityContract(state.gameState.user)).toEqual(offer);
     setVerifiedPurchases(['athlete_pack']);
-    proRecruitment();
+    reload();
+    await showPurchaseSuccessModal('athlete_pack');
+    expect(modal.mock.calls.at(-1)[0].content).toContain('returnFromStore');
+    proRecruitment('returnFromStore');
     expect(modal.mock.calls.at(-1)[0].content).toContain('Sign Contract');
     expect(modal.mock.calls.at(-1)[0].title).toBe(offer.team);
 });
@@ -203,6 +210,11 @@ test('decline or age past an offer without signing', () => {
 test('legacy team history survives migration', () => {
     user.schoolSportsHistory = [{ sportKey: 'soccer', performance: 'mvp' }];
     reload();
+    expect(game.getSchoolSportsDraftBonus(user, 'soccer')).toBe(15);
+    join('baseball');
+    advance();
+    reload();
+    expect(game.getSchoolSportsDraftBonus(user, 'baseball')).toBeGreaterThan(0);
     expect(game.getSchoolSportsDraftBonus(user, 'soccer')).toBe(15);
 });
 
@@ -273,4 +285,43 @@ test('major award boosts a qualified prospect and the season resolves only once'
     expect(record).toMatchObject({ years: 1, awards: 1, performance: 85 });
     game.universityContract(user, true);
     expect(user.schoolActivities.invite.deal.round).toBe('round2');
+});
+
+test('a current offer gets priority even with a job and clears when enrollment is interrupted', () => {
+    recruit('soccer');
+    user.jobTitle = 'Barista';
+    expect(needsWorkAttention(user)).toBe(true);
+    expect(buildRecommendations(user)[0].action).toBe('proRecruitment');
+    const record = user.schoolActivities.records['university/soccer'];
+    game.initPrisonState(user, { sentenceYears: 1 });
+    expect(user.schoolActivities.active).toEqual({});
+    expect(game.currentProInvite(user)).toBeNull();
+    expect(user.schoolActivities.records['university/soccer']).toBe(record);
+    expect(join('chess')).toBeUndefined();
+});
+
+test('an early diploma does not trigger high school graduation during university', () => {
+    Object.assign(user, { age: 17, highSchoolGraduated: true, universityEnrolled: true });
+    join('chess');
+    advance();
+    expect(user.isStudent).toBe(true);
+    expect(user.universitySchoolYear).toBe(1);
+    expect(user.schoolActivities.active.club).toBe('chess');
+});
+
+test('zero grades survive a save and cannot become scholarship-eligible on reload', () => {
+    user.schoolPerformance = 0;
+    reload();
+    expect(user.schoolPerformance).toBe(0);
+    expect(game.fullRideChance(user, 'soccer', { performance: 100, effort: 3, years: 3 })).toBe(0);
+});
+
+test('offer uses league pay scaled exactly once and is unavailable at mandatory retirement', () => {
+    recruit('basketball');
+    const offer = game.universityContract(user, true);
+    const expected = game.generateAthleteContract('basketball', 0, 0, true, 'round2', user.city);
+    expect(offer).toMatchObject(expected);
+    user.age = 41;
+    advance();
+    expect(user.schoolActivities.invite).toBeUndefined();
 });

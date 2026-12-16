@@ -38,7 +38,7 @@ function renderUniversityModalContent(selectedMajor = null, isUpdate = false) {
     const cashBtn = `<button type="button" data-action="attemptEnrollment" data-args="&apos;cash&apos;" ${cashDisabled ? 'disabled' : ''} class="w-full bg-green-600 hover:bg-green-500 disabled:bg-slate-700 disabled:opacity-50 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Cash (${Utils.formatMoney(40000)})</button>`;
     const loanBtn = `<button type="button" data-action="attemptEnrollment" data-args="&apos;loan&apos;" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 px-2 rounded-xl text-xs transition">Student Loans</button>`;
     
-    const scholarChance = Math.max(0, Math.min(0.70, ((user.schoolPerformance || 50) - 30) / 100));
+    const scholarChance = Math.max(0, Math.min(0.70, ((user.schoolPerformance ?? 50) - 30) / 100));
     const scholarOdds = Math.round(scholarChance * 100);
     const scholarBtn = user.scholarshipTried
         ? `<button disabled class="w-full bg-slate-800 border border-red-500/30 text-red-400 font-bold py-2.5 px-2 rounded-xl text-xs cursor-not-allowed flex items-center justify-center gap-1"><i class="fas fa-times-circle"></i> Denied</button>`
@@ -114,7 +114,7 @@ export function attemptEnrollment(method, id) {
     }
     else if (method === 'scholarship') {
         if (user.scholarshipTried) return;
-        const perfScore = user.schoolPerformance || 50;
+        const perfScore = user.schoolPerformance ?? 50;
         const chance = Math.max(0, Math.min(0.70, (perfScore - 30) / 100));
         const roll = Math.random();
         if (roll < chance) {
@@ -359,8 +359,8 @@ export const renderActivities = () => {
     let opportunityCards = '';
     const lockedItems = [];
 
-    const invite = user.schoolActivities?.invite;
-    if (invite?.age === user.age && user.careerTrack !== 'pro_athlete') {
+    const invite = GameLogic.currentProInvite(user);
+    if (invite) {
         activeCards += `<button data-action="proRecruitment" class="w-full rounded-xl p-3 bg-emerald-700 text-left text-white">
             <strong>${invite.deal ? 'Review contract' : 'Go Pro'} · ${SCHOOL_ACTIVITIES[invite.id].name}</strong>
             <span class="block text-xs">Respond before your next birthday</span></button>`;
@@ -390,7 +390,7 @@ export const renderActivities = () => {
 
     // Active vs Opportunity: Education
     if (user.gradSchoolEnrolled) {
-        const perf = user.schoolPerformance || 50;
+        const perf = user.schoolPerformance ?? 50;
         activeCards += `
             <button type="button" data-action="renderEducation" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition">
                 <div class="flex items-center justify-between gap-2">
@@ -408,7 +408,7 @@ export const renderActivities = () => {
             </button>
         `;
     } else if (user.universityEnrolled) {
-        const perf = user.schoolPerformance || 50;
+        const perf = user.schoolPerformance ?? 50;
         activeCards += `
             <button type="button" data-action="renderEducation" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition">
                 <div class="flex items-center justify-between gap-2">
@@ -426,7 +426,7 @@ export const renderActivities = () => {
             </button>
         `;
     } else if (user.age >= 5 && ((user.age < 18 && !user.highSchoolGraduated) || user.highSchoolRetained)) {
-        const perf = user.schoolPerformance || 50;
+        const perf = user.schoolPerformance ?? 50;
         activeCards += `
             <button type="button" data-action="renderEducation" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition">
                 <div class="flex items-center justify-between gap-2">

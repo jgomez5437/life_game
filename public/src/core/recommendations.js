@@ -124,6 +124,7 @@ export function countDegreeCareers() {
 export function needsWorkAttention(user) {
     if (!user) return false;
     return (
+        Boolean(GameLogic.currentProInvite(user) || GameLogic.activityScholarships(user).length) ||
         ((user.age || 0) >= 18 && user.age < 65 && !user.isStudent && !user.universityEnrolled && !user.gradSchoolEnrolled && !user.jobTitle && !user.hasBusiness && !user.isRetired) ||
         (user.careerTrack === 'mafia_syndicate' && (user.mafiaCrimesThisYear || 0) < 3) ||
         (user.careerTrack === 'pro_athlete' && (user.athleteGamesThisYear || 0) < 3) ||
@@ -271,7 +272,7 @@ function workHarderRec(user) {
 }
 
 function universityRec(user) {
-    if (user.universityGraduated || user.universityEnrolled || user.gradSchoolEnrolled) return null;
+    if (user.universityGraduated || user.universityEnrolled || user.gradSchoolEnrolled || GameLogic.activityScholarships(user).length) return null;
     if ((user.age || 0) < 18 && !user.highSchoolGraduated) return null;
     if (user.highSchoolRetained) return null;
     return {
@@ -300,6 +301,25 @@ export function buildRecommendations(user) {
     const recs = [];
     const push = (r) => { if (r) recs.push(r); };
     const age = user.age || 0;
+
+    // Show expiring offers even when the student already has a job.
+    const offer = GameLogic.currentProInvite(user);
+    if (offer) {
+        push({
+            id: 'pro-offer', kind: 'cta', tone: 'good', icon: 'fa-trophy',
+            title: offer.deal ? 'Review your pro contract' : 'Go pro in ' + PRO_SPORTS_LEAGUES[offer.id].name.replace(/^Pro /, ''),
+            subtitle: 'Respond before your next birthday.',
+            action: 'proRecruitment', args: [], actionLabel: 'Review'
+        });
+    }
+    if (GameLogic.activityScholarships(user).length) {
+        push({
+            id: 'full-ride', kind: 'cta', tone: 'good', icon: 'fa-graduation-cap',
+            title: 'Full university scholarship available',
+            subtitle: 'Choose a major before your next birthday.',
+            action: 'openUniversityModal', args: [], actionLabel: 'Review'
+        });
+    }
 
     // ── Global alerts ────────────────────────────────────────────────────────
     if ((user.money || 0) < 0) {

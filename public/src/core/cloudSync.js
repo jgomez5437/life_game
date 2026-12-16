@@ -375,9 +375,10 @@ export async function showPurchaseSuccessModal(packId) {
             </button>
         `;
     } else if (packId === 'athlete_pack') {
+        const offer = GameLogic.currentProInvite(state.gameState?.user);
         actionBtnHtml = `
-            <button data-action="renderActivities" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20">
-                <i class="fas fa-football-ball"></i> Open Pro Sports Hub
+            <button ${offer ? 'data-action="proRecruitment" data-args="returnFromStore"' : 'data-action="renderActivities"'} class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20">
+                <i class="fas fa-football-ball"></i> ${offer ? 'Review Pro Contract' : 'Open Pro Sports Hub'}
             </button>
         `;
     }

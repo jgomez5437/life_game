@@ -9,7 +9,7 @@ const slot = item => item.sport ? 'sport' : 'club';
 const ensure = user => user.schoolActivities ??= restoreSchoolActivities(null, user.age);
 
 export function activityStage(user, age = user.age) {
-    if (age < 12 || user.gradSchoolEnrolled || user.universityGraduated) return null;
+    if (age < 12 || user.inPrison || user.gradSchoolEnrolled || user.universityGraduated) return null;
     if (user.universityEnrolled) return 'university';
     if (user.highSchoolGraduated || user.hasGED || (age >= 18 && !user.highSchoolRetained)) return null;
     return age < 14 ? 'middle' : 'high';
@@ -162,8 +162,7 @@ export function completeActivitySeason(user, log) {
         } else {
             history[id] = { ...history[id], bonus: best };
         }
-        if (stage === 'university' && user.age >= 18 && record.performance >= 85 &&
-            user.health >= 50 && user.careerTrack !== 'pro_athlete') {
+        if (stage === 'university' && canTurnPro(user) && record.performance >= 85 && user.health >= 50) {
             data.invite = { id, age: user.age };
             log('Pro ' + item.name + ' scouts want to recruit you! Visit Work & Education before your next birthday.', 'good');
         }
@@ -189,8 +188,8 @@ export function finishSchoolStage(user, log) {
 
 export function activityScholarships(user) {
     const data = user.schoolActivities;
-    return data?.graduationAge === user.age && user.highSchoolGraduated && !user.universityEnrolled && !user.universityGraduated
-        ? data.scholarships : [];
+    return data && !user.inPrison && data.graduationAge === user.age && user.highSchoolGraduated && !user.universityEnrolled && !user.universityGraduated
+        ? data.scholarships || [] : [];
 }
 
 export function recruitStudent(user, id) {
@@ -200,13 +199,25 @@ export function recruitStudent(user, id) {
     return true;
 }
 
+// All leagues retire athletes at 42. A final-season invitation survives graduation.
+function canTurnPro(user) {
+    return !user.inPrison && user.age >= 18 && user.age < 42 && user.careerTrack !== 'pro_athlete'
+        && (user.universityEnrolled || user.universityGraduated);
+}
+
+export function currentProInvite(user) {
+    const invite = user?.schoolActivities?.invite;
+    if (!invite || invite.age !== user.age || !canTurnPro(user) || !Object.hasOwn(SCHOOL_TEAMS, invite.id)) return null;
+    const record = user.schoolActivities.records?.['university/' + invite.id];
+    return record?.years > 0 && record.performance >= 85 ? invite : null;
+}
+
 export function universityContract(user, generate = false) {
-    const invite = user.schoolActivities?.invite;
-    if (!invite || invite.age !== user.age || user.age < 18 || user.careerTrack === 'pro_athlete') return null;
+    const invite = currentProInvite(user);
+    if (!invite) return null;
     const { id } = invite;
-    const record = user.schoolActivities.records['university/' + id];
-    if (!record?.years || record.performance < 85) return null;
     if (!invite.deal && generate) {
+        const record = user.schoolActivities.records['university/' + id];
         let tier = record.performance >= 95 ? 2 : record.performance >= 90 ? 1 : 0;
         if (record.awards && evaluateAthleteProspect(user, id).prospectScore >= 75) tier = Math.min(2, tier + 1);
         const teams = SCHOOL_TEAMS[id];

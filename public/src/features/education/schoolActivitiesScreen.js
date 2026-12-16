@@ -61,7 +61,7 @@ export function schoolActivity(action, id) {
                 <p class="text-xs text-slate-300">Join one team and one club. Participation is automatic each year. Work harder in one activity each year for extra progress at a cost of 3–6 Happiness.</p>
                 <p class="text-xs text-amber-400">${stage === 'university' ? 'Pro scouts look for 85% performance and 50 Health after a university season. Signing requires the Athlete pack.' :
                     'For a chance at a full ride, complete two high school seasons, work harder at least once and reach 70% performance with 50% grades.'}</p>
-                ${user.schoolActivities?.invite?.age === user.age ? '<button data-action="proRecruitment" class="w-full rounded-xl bg-emerald-700 p-3 font-bold">Go Pro · Review offer</button>' : ''}
+                ${GameLogic.currentProInvite(user) ? '<button data-action="proRecruitment" class="w-full rounded-xl bg-emerald-700 p-3 font-bold">Go Pro · Review offer</button>' : ''}
                 ${cards(active)}
                 <h3 class="font-bold">Sports</h3>
                 <p class="text-xs text-slate-400">Try once per sport each year. Health, Strength & Conditioning, sport skills and experience improve your odds. Try out again when you change schools.</p>
@@ -74,8 +74,9 @@ export function schoolActivity(action, id) {
 
 export function proRecruitment(action) {
     const user = state.gameState.user;
-    const invite = user.schoolActivities?.invite;
-    if (!invite || invite.age !== user.age) return;
+    if (action === 'returnFromStore') UI.hideModal();
+    const invite = GameLogic.currentProInvite(user);
+    if (!invite) return;
     if (action === 'store') {
         UI.hideModal();
         return renderStoreScreen('career').then(() => previewPackDetails('athlete_pack'));
