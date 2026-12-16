@@ -36,7 +36,7 @@ export function sanitizeCompletedEventsHistory(rawHistory) {
 export function sanitizePendingEvents(rawPending) {
     if (!Array.isArray(rawPending)) return [];
     return rawPending
-        .filter(p => p && typeof p === 'object' && typeof p.eventId === 'string' && p.eventId.trim() !== '')
+        .filter(p => p && typeof p === 'object' && p.resolved !== true && typeof p.eventId === 'string' && p.eventId.trim() !== '')
         .map(p => ({
             eventId: p.eventId.trim(),
             npcId: typeof p.npcId === 'string' && p.npcId.trim() !== '' ? p.npcId.trim() : null

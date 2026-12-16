@@ -119,8 +119,8 @@ export const processNextLifeEvent = () => {
     const user = state.gameState.user;
     const evt = LIFE_EVENTS[item.eventId];
 
-    if (!evt) {
-        // Unknown or deprecated event, skip safely
+    if (item.resolved || !Object.hasOwn(LIFE_EVENTS, item.eventId)) {
+        // Skip retired events and choices already applied before a reload.
         queue.shift();
         processNextLifeEvent();
         return;
@@ -129,7 +129,7 @@ export const processNextLifeEvent = () => {
     // Resolve target NPC if applicable
     let targetNPC = null;
     if (item.npcId && user.relationships) {
-        targetNPC = user.relationships.find(r => r.id === item.npcId) || null;
+        targetNPC = user.relationships.find(r => String(r.id) === String(item.npcId)) || null;
     } else if (evt.getTargetNPC) {
         targetNPC = evt.getTargetNPC(user, state.gameState);
     }
@@ -223,27 +223,22 @@ export const processNextLifeEvent = () => {
 
 export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElementId = null) => {
     const queue = state.gameState?.pendingEvents;
-    if (!queue || queue.length === 0) {
-        UI.hideModal();
-        renderLifeDashboard(state.gameState);
-        return;
-    }
-
+    const item = queue?.[0];
+    if (!item || item.resolved || item.eventId !== eventId || !Object.hasOwn(LIFE_EVENTS, eventId)) return;
+    // The saved target is authoritative even if the router coerced its ID to a number.
+    const npcId = item.npcId ?? targetNpcId;
     const user = state.gameState.user;
     const evt = LIFE_EVENTS[eventId];
-    if (!evt) {
-        queue.shift();
-        UI.hideModal();
-        processNextLifeEvent();
-        return;
-    }
 
     let targetNPC = null;
-    if (targetNpcId && user.relationships) {
-        targetNPC = user.relationships.find(r => r.id === targetNpcId) || null;
+    if (npcId != null && user.relationships) {
+        targetNPC = user.relationships.find(r => String(r.id) === String(npcId)) || null;
     } else if (evt.getTargetNPC) {
         targetNPC = evt.getTargetNPC(user, state.gameState);
     }
+
+    const choice = evt.render(user, targetNPC).options.find(option => option.id === choiceId);
+    if (!choice || choice.disabled) return;
 
     let selectedValue = null;
     if (selectElementId && typeof document !== 'undefined') {
@@ -257,6 +252,8 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
     const context = selectedValue ? { selectedValue, selectedMajor: selectedValue } : undefined;
     const result = evt.resolve(user, targetNPC, choiceId, context);
 
+    // Keep navigation locked through the outcome while preventing duplicate rewards.
+    item.resolved = true;
     if (result?.log) {
         addLog(result.log, result.logType || 'neutral');
     }
@@ -306,7 +303,8 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
         </div>
     `;
 
-    UI.replaceModalContent('Event Outcome', outcomeHtml);
+    UI.replaceModalContent('Event Outcome', outcomeHtml, { resetScroll: true });
+    saveGame();
     if (typeof document !== 'undefined') {
         const closeBtn = document.getElementById('modal-close-btn');
         if (closeBtn) {
@@ -317,9 +315,8 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
 
 export const finishLifeEvent = () => {
     const queue = state.gameState?.pendingEvents;
-    if (queue && queue.length > 0) {
-        queue.shift();
-    }
+    if (!queue?.[0]?.resolved) return;
+    queue.shift();
     UI.hideModal();
     processNextLifeEvent();
 };

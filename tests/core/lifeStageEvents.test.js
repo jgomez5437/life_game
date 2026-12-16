@@ -89,3 +89,37 @@ test('hackathon requirements follow the description and the outcome shows one ac
     expect(outcome.match(/School Perf/g)).toHaveLength(1);
     expect(outcome).toContain('+4 School Perf');
 });
+
+test('a completed choice survives reload without paying twice or losing the following event', () => {
+    document.body.innerHTML = '<div id="modal-overlay" class="hidden"><div role="dialog"><div id="modal-content"></div></div></div>';
+    const next = { eventId: 'flu_season', npcId: null };
+    state.gameState = {
+        user: { ...employee, name: 'Alex', relationships: [], health: 85, assets: [] },
+        pendingEvents: [{ eventId: finance.id, npcId: null }, next], lifeLog: []
+    };
+    processNextLifeEvent();
+    selectLifeEventChoice(retirement.id, 'consult', null);
+    selectLifeEventChoice(finance.id, 'unknown', null);
+    expect(state.gameState.user.money).toBe(2000);
+    selectLifeEventChoice(finance.id, 'save', null);
+    selectLifeEventChoice(finance.id, 'save', null);
+    const restored = migrateState(JSON.parse(JSON.stringify(state.gameState)));
+    expect(restored.user.money).toBe(1000);
+    expect(restored.user.investments.savings).toBe(1000);
+    expect(restored.pendingEvents).toEqual([next]);
+    expect(restored.lifeLog[0].events).toHaveLength(1);
+});
+
+test('a workshop respects school eligibility, mastery and the active club', () => {
+    const user = { age: 14, schoolActivities: { active: { club: 'chess' } } };
+    expect(clubs.condition({ ...user, hasGED: true })).toBe(false);
+    expect(clubs.condition({ ...user, universityGraduated: true })).toBe(false);
+    clubs.resolve(user, null, 'leadership');
+    expect(user.schoolActivities.active.club).toBe('chess');
+    expect(user.skills.leadership.xp).toBe(10);
+    for (const key of ['leadership', 'coding', 'design']) user.skills[key].xp = 100;
+    expect(clubs.condition(user)).toBe(false);
+    const forced = clubs.render(user).options.find(o => !o.disabled);
+    expect(forced.id).toBe('pass');
+    expect(clubs.resolve(user, null, forced.id).log).toBeTruthy();
+});

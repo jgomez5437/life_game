@@ -1,4 +1,5 @@
 import { GameLogic } from '../gameLogic.js';
+import { activityStage } from '../logic/schoolActivitiesLogic.js';
 import { Utils } from '../../ui/utils.js';
 
 const clubs = [
@@ -7,7 +8,7 @@ const clubs = [
     { id: 'design', title: 'Design the yearbook', description: 'Turn class photos into a cover everyone will remember.', icon: 'fa-palette', color: 'purple' }
 ];
 
-const once = { oncePerLife: true, probability: 0.25, priority: 25 };
+const once = { getTargetNPC: () => null, oncePerLife: true, probability: 0.25, priority: 25 };
 const clubGain = (user, id) => Math.min(10, 100 - GameLogic.getSkillXp(user, id));
 const loanPayment = user => Math.min(1000, user.studentLoans || 0);
 function consultingFee(user) {
@@ -19,19 +20,20 @@ export const LIFE_STAGE_EVENTS = {
     discover_your_talent: {
         ...once,
         id: 'discover_your_talent', category: 'school', minAge: 12, maxAge: 14,
-        // Middle and high school enrollment is implicit until graduation.
-        condition: user => user.age >= 12 && user.age <= 14 && !user.highSchoolGraduated &&
-            !user.universityEnrolled && !user.gradSchoolEnrolled && !user.inPrison &&
+        condition: user => user.age <= 14 && ['middle', 'high'].includes(activityStage(user)) &&
             clubs.some(club => clubGain(user, club.id) > 0),
         render: user => ({
-            title: 'Discover Your Talent', badge: 'School clubs', badgeColor: 'bg-indigo-600',
-            narrative: 'Three clubs meet on Thursday afternoons. Which project will you commit to this term?',
-            options: clubs.map(club => {
-                const gain = clubGain(user, club.id);
-                return { ...club, disabled: !gain, badge: gain ? `+${gain} ${club.id} XP` : 'Already mastered' };
-            })
+            title: 'Discover Your Talent', badge: 'School workshop', badgeColor: 'bg-indigo-600',
+            narrative: 'Your school is hosting a one-day workshop. Which project will you try?',
+            options: clubs.every(club => !clubGain(user, club.id))
+                ? [{ id: 'pass', title: 'Let another student take the spot', description: 'You already mastered these skills.', color: 'slate' }]
+                : clubs.map(club => {
+                    const gain = clubGain(user, club.id);
+                    return { ...club, disabled: !gain, badge: gain ? `+${gain} ${club.id} XP` : 'Already mastered' };
+                })
         }),
         resolve(user, npc, id) {
+            if (id === 'pass') return { log: 'You gave another student your workshop spot.', logType: 'neutral' };
             if (!clubs.some(club => club.id === id)) return;
             const gain = clubGain(user, id);
             GameLogic.getSkillState(user, id).xp += gain;
@@ -48,8 +50,8 @@ export const LIFE_STAGE_EVENTS = {
             title: 'Get Ahead Financially', badge: 'Personal finance', badgeColor: 'bg-emerald-600',
             narrative: `You have ${Utils.formatMoney(user.money)} in cash and owe ${Utils.formatMoney(user.studentLoans)} in student loans. Where should your next paycheck go?`,
             options: [
-                { id: 'repay', title: `Pay ${Utils.formatMoney(loanPayment(user))} toward debt`, description: 'Make an extra payment on your student loans.', icon: 'fa-graduation-cap', color: 'blue' },
-                { id: 'save', title: `Save ${Utils.formatMoney(1000)}`, description: 'Earn 3.5% annual interest in high-yield savings.', icon: 'fa-piggy-bank', color: 'emerald' },
+                { id: 'repay', title: `Pay ${Utils.formatMoney(loanPayment(user))} toward debt`, description: 'Make an extra payment on your student loans.', icon: 'fa-graduation-cap', color: 'blue', disabled: !(user.studentLoans > 0 && user.money >= loanPayment(user)) },
+                { id: 'save', title: `Save ${Utils.formatMoney(1000)}`, description: 'Earn 3.5% annual interest in high-yield savings.', icon: 'fa-piggy-bank', color: 'emerald', disabled: !(user.money >= 1000) },
                 { id: 'keep', title: 'Keep the cash', description: 'Leave your balance available for upcoming bills.', icon: 'fa-wallet', color: 'slate' }
             ]
         }),

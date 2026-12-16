@@ -2495,13 +2495,7 @@ body.obsidian-emerald-mode .ui-toast-neutral .ui-toast-icon {
 
 
 /* Shared sheets and dialogs. Keep a single scroll area even with browser chrome open. */
-#modal-overlay {
-    padding-top: max(.5rem, env(safe-area-inset-top));
-    padding-bottom: max(.5rem, env(safe-area-inset-bottom));
-    padding-inline: max(.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
-}
 #modal-overlay > [role="dialog"] {
-    max-height: min(94dvh, 100%);
     padding: clamp(.875rem, 4vw, 1.5rem);
     overflow-wrap: anywhere;
     container-type: inline-size;
@@ -2513,8 +2507,6 @@ body.obsidian-emerald-mode .ui-toast-neutral .ui-toast-icon {
 #modal-title { line-height: 1.25; text-wrap: balance; }
 #modal-header:has(#modal-title.hidden + #modal-close-btn.hidden) { display: none; }
 #modal-content {
-    min-height: 0;
-    overscroll-behavior: contain;
     scroll-padding-block: .75rem;
     padding-right: 0;
 }
@@ -2526,7 +2518,6 @@ body.obsidian-emerald-mode .ui-toast-neutral .ui-toast-icon {
 #modal-overlay :is(button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
     min-height: 44px;
 }
-#modal-close-btn { min-width: 44px; }
 /* Preserve the switch track while extending its touch target. */
 #modal-content button.toggle-switch {
     flex: none;

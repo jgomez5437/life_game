@@ -129,10 +129,11 @@ function _pushCurrentModal() {
     }
 }
 
-function setModalBody(html) {
+function setModalBody(html, resetScroll = true) {
     const body = _elements.modalContent;
     if (!body) return;
     body.innerHTML = html;
+    if (!resetScroll) return;
     body.scrollTop = 0;
     // Short viewports scroll the entire dialog instead of just its content.
     const dialog = body.closest('[role="dialog"]');
@@ -752,7 +753,7 @@ export const UI = {
                 _elements.modalTitle.classList.remove('hidden');
             }
         }
-        setModalBody(htmlContent);
+        setModalBody(htmlContent, extraOptions?.resetScroll === true);
         // Clear any existing action buttons since this is a content-only replacement
         if (_elements.modalActions) {
             _elements.modalActions.innerHTML = '';
