@@ -31,6 +31,42 @@
             -webkit-user-select: text;
         }
 
+        /* Keep the header and actions inside the visible viewport as browser bars move. */
+        #modal-overlay {
+            max-height: 100dvh;
+            padding-top: max(var(--modal-gap), env(safe-area-inset-top));
+            padding-bottom: max(var(--modal-gap), env(safe-area-inset-bottom));
+            padding-left: max(var(--modal-gap), env(safe-area-inset-left));
+            padding-right: max(var(--modal-gap), env(safe-area-inset-right));
+            --modal-gap: 0.5rem;
+        }
+
+        #modal-overlay > [role="dialog"] {
+            max-height: 88vh;
+            max-height: min(88dvh, 100%);
+        }
+
+        @media (min-width: 640px) {
+            #modal-overlay {
+                --modal-gap: 1rem;
+            }
+
+            #modal-overlay > [role="dialog"] {
+                max-height: 85vh;
+                max-height: min(85dvh, 100%);
+            }
+        }
+
+        #modal-content {
+            min-height: 0;
+            overscroll-behavior-y: contain;
+        }
+
+        #modal-close-btn {
+            width: 44px;
+            height: 44px;
+        }
+
         #feedback-message-input {
             resize: vertical;
             min-height: 7rem;

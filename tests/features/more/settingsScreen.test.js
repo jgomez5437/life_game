@@ -59,7 +59,7 @@ describe('Settings Screen & Sign Out Functionality', () => {
         state.auth0Client = null;
     });
 
-    test('openSettingsModal displays Guest Local Mode, Login button, Save Slots, version 1.7.2, without duplicate Achievements/Time Machine cards or bottom close button', () => {
+    test('openSettingsModal displays Guest Local Mode, Login button, Save Slots, version 1.7.2, and Back to Game without duplicate Achievements/Time Machine cards', () => {
         state.userAuthId = null;
         state.userEmail = null;
         
@@ -76,7 +76,7 @@ describe('Settings Screen & Sign Out Functionality', () => {
         expect(content.innerHTML).toContain('Bottom Navigation Bar');
         expect(content.innerHTML).toContain('data-action="toggleSettingBottomNav"');
         expect(content.innerHTML).toContain('Version 1.7.2');
-        expect(content.innerHTML).not.toContain('data-action="hideModal"');
+        expect(content.querySelector('[data-action="hideModal"]').textContent.trim()).toBe('Back to Game');
         expect(content.innerHTML).not.toContain('data-action="promptSignOut"');
     });
 
