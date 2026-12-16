@@ -21,7 +21,7 @@ export function getMarketplaceTabsHtml(activeMarket, user) {
                 const locked = age < t.minAge;
                 const active = activeMarket === t.id;
                 return `
-                    <button type="button" data-action="${t.action}" class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition whitespace-nowrap ${
+                    <button type="button" data-action="${t.action}" class="py-2 px-1.5 rounded-lg text-[11px] sm:text-xs font-bold flex items-center justify-center gap-1.5 transition flex-wrap ${
                         active
                             ? 'bg-blue-600 text-white shadow-sm'
                             : (locked ? 'text-slate-500 hover:text-slate-300' : 'text-slate-400 hover:text-white')
@@ -106,13 +106,13 @@ export const renderVehicleDealer = (showroomCategory) => {
 
             <!-- Showroom Tabs -->
             <div class="flex bg-slate-900 p-1 rounded-xl mb-3 border border-slate-700 text-[11px] sm:text-xs gap-1 shrink-0">
-                <button type="button" data-action="renderVehicleDealer" data-args="'used'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition whitespace-nowrap ${currentVehicleShowroom === 'used' ? 'bg-slate-800 text-amber-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
+                <button type="button" data-action="renderVehicleDealer" data-args="'used'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition ${currentVehicleShowroom === 'used' ? 'bg-slate-800 text-amber-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
                     <i class="fas fa-wrench mr-1"></i>Used Lot
                 </button>
-                <button type="button" data-action="renderVehicleDealer" data-args="'mall'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition whitespace-nowrap ${currentVehicleShowroom === 'mall' ? 'bg-slate-800 text-blue-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
+                <button type="button" data-action="renderVehicleDealer" data-args="'mall'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition ${currentVehicleShowroom === 'mall' ? 'bg-slate-800 text-blue-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
                     <i class="fas fa-car mr-1"></i>Auto Mall
                 </button>
-                <button type="button" data-action="renderVehicleDealer" data-args="'exotic'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition whitespace-nowrap ${currentVehicleShowroom === 'exotic' ? 'bg-slate-800 text-purple-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
+                <button type="button" data-action="renderVehicleDealer" data-args="'exotic'" class="flex-1 py-2 px-1.5 rounded-lg font-bold text-center transition ${currentVehicleShowroom === 'exotic' ? 'bg-slate-800 text-purple-400 border border-slate-600 shadow' : 'text-slate-400 hover:text-white'}">
                     <i class="fas fa-fire mr-1"></i>Exotics
                 </button>
             </div>

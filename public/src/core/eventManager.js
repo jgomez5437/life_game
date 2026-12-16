@@ -12,6 +12,7 @@ import { ADULT_CHILDREN_EVENTS } from './events/adultChildrenEvents.js';
 import { CAREER_BUSINESS_EVENTS } from './events/careerBusinessEvents.js';
 import { LIFESTYLE_ASSET_EVENTS } from './events/lifestyleAssetEvents.js';
 import { POLITICAL_EVENTS } from './events/politicalEvents.js';
+import { LIFE_STAGE_EVENTS } from './events/lifeStageEvents.js';
 
 export const LIFE_EVENTS = {
     ...YOUTH_SCHOOL_EVENTS,
@@ -19,6 +20,7 @@ export const LIFE_EVENTS = {
     ...ADULT_CHILDREN_EVENTS,
     ...CAREER_BUSINESS_EVENTS,
     ...LIFESTYLE_ASSET_EVENTS,
+    ...LIFE_STAGE_EVENTS,
     ...POLITICAL_EVENTS
 };
 

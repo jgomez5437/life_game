@@ -200,9 +200,6 @@ export function openSettingsModal() {
             content: htmlContent,
             showCloseBtn: true
         });
-        // The shared scroll container retains its offset after dismissal.
-        const content = document.getElementById('modal-content');
-        if (content) content.scrollTop = 0;
     }
 }
 

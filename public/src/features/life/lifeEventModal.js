@@ -119,8 +119,8 @@ export const processNextLifeEvent = () => {
     const user = state.gameState.user;
     const evt = LIFE_EVENTS[item.eventId];
 
-    if (!evt) {
-        // Unknown or deprecated event, skip safely
+    if (item.resolved || !Object.hasOwn(LIFE_EVENTS, item.eventId)) {
+        // Skip retired events and choices already applied before a reload.
         queue.shift();
         processNextLifeEvent();
         return;
@@ -129,7 +129,7 @@ export const processNextLifeEvent = () => {
     // Resolve target NPC if applicable
     let targetNPC = null;
     if (item.npcId && user.relationships) {
-        targetNPC = user.relationships.find(r => r.id === item.npcId) || null;
+        targetNPC = user.relationships.find(r => String(r.id) === String(item.npcId)) || null;
     } else if (evt.getTargetNPC) {
         targetNPC = evt.getTargetNPC(user, state.gameState);
     }
@@ -158,7 +158,7 @@ export const processNextLifeEvent = () => {
         const npcArg = targetNPC && targetNPC.id ? `'${Utils.escapeHtml(targetNPC.id)}'` : 'null';
         const cleanTitle = (opt.title || '').replace(/^[\p{Extended_Pictographic}\u200d\uFE0F\s]+/u, '').trim() || opt.title;
         const badgePillHtml = opt.badge
-            ? `<span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full ${isDisabled ? 'bg-slate-700/80 text-slate-400 border border-slate-600' : 'bg-black/25 text-white border border-white/20'} shrink-0">${Utils.escapeHtml(opt.badge)}</span>`
+            ? `<span class="choice-requirement font-bold px-2 py-0.5 rounded-full ${isDisabled ? 'bg-slate-700/80 text-slate-400 border border-slate-600' : 'bg-black/25 text-white border border-white/20'}">${Utils.escapeHtml(opt.badge)}</span>`
             : '';
 
         const selectCfg = opt.selectConfig;
@@ -166,18 +166,14 @@ export const processNextLifeEvent = () => {
         const selectArg = selectId ? `, '${selectId}'` : '';
 
         const btnHtml = `
-            <button data-action="selectLifeEventChoice" data-args="'${Utils.escapeHtml(item.eventId)}', '${Utils.escapeHtml(opt.id)}', ${npcArg}${selectArg}" ${disabledAttr} class="w-full ${btnBgClass} font-bold py-3 px-4 rounded-xl flex items-center justify-between gap-2 transition group shadow-md text-left">
-                <div class="flex items-center gap-3 min-w-0">
-                    ${iconHtml}
-                    <div class="min-w-0">
-                        <div class="font-bold text-sm leading-tight">${Utils.escapeHtml(cleanTitle)}</div>
-                        ${opt.description ? `<div class="text-[11px] ${descColor} mt-0.5">${Utils.escapeHtml(opt.description)}</div>` : ''}
-                    </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
+            <button data-action="selectLifeEventChoice" data-args="'${Utils.escapeHtml(item.eventId)}', '${Utils.escapeHtml(opt.id)}', ${npcArg}${selectArg}" ${disabledAttr} class="life-choice w-full ${btnBgClass} rounded-xl transition group shadow-md text-left">
+                ${iconHtml}
+                <span class="choice-copy">
+                    <span class="font-bold text-sm">${Utils.escapeHtml(cleanTitle)}</span>
+                    ${opt.description ? `<span class="choice-description ${descColor}">${Utils.escapeHtml(opt.description)}</span>` : ''}
                     ${badgePillHtml}
-                    ${!isDisabled ? '<i class="fas fa-chevron-right text-xs opacity-70 group-hover:translate-x-1 transition"></i>' : ''}
-                </div>
+                </span>
+                ${!isDisabled ? '<i class="fas fa-chevron-right text-xs opacity-70 group-hover:translate-x-1 transition" aria-hidden="true"></i>' : ''}
             </button>
         `;
 
@@ -227,27 +223,22 @@ export const processNextLifeEvent = () => {
 
 export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElementId = null) => {
     const queue = state.gameState?.pendingEvents;
-    if (!queue || queue.length === 0) {
-        UI.hideModal();
-        renderLifeDashboard(state.gameState);
-        return;
-    }
-
+    const item = queue?.[0];
+    if (!item || item.resolved || item.eventId !== eventId || !Object.hasOwn(LIFE_EVENTS, eventId)) return;
+    // The saved target is authoritative even if the router coerced its ID to a number.
+    const npcId = item.npcId ?? targetNpcId;
     const user = state.gameState.user;
     const evt = LIFE_EVENTS[eventId];
-    if (!evt) {
-        queue.shift();
-        UI.hideModal();
-        processNextLifeEvent();
-        return;
-    }
 
     let targetNPC = null;
-    if (targetNpcId && user.relationships) {
-        targetNPC = user.relationships.find(r => r.id === targetNpcId) || null;
+    if (npcId != null && user.relationships) {
+        targetNPC = user.relationships.find(r => String(r.id) === String(npcId)) || null;
     } else if (evt.getTargetNPC) {
         targetNPC = evt.getTargetNPC(user, state.gameState);
     }
+
+    const choice = evt.render(user, targetNPC).options.find(option => option.id === choiceId);
+    if (!choice || choice.disabled) return;
 
     let selectedValue = null;
     if (selectElementId && typeof document !== 'undefined') {
@@ -261,6 +252,8 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
     const context = selectedValue ? { selectedValue, selectedMajor: selectedValue } : undefined;
     const result = evt.resolve(user, targetNPC, choiceId, context);
 
+    // Keep navigation locked through the outcome while preventing duplicate rewards.
+    item.resolved = true;
     if (result?.log) {
         addLog(result.log, result.logType || 'neutral');
     }
@@ -310,7 +303,8 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
         </div>
     `;
 
-    UI.replaceModalContent('Event Outcome', outcomeHtml);
+    UI.replaceModalContent('Event Outcome', outcomeHtml, { resetScroll: true });
+    saveGame();
     if (typeof document !== 'undefined') {
         const closeBtn = document.getElementById('modal-close-btn');
         if (closeBtn) {
@@ -321,9 +315,8 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
 
 export const finishLifeEvent = () => {
     const queue = state.gameState?.pendingEvents;
-    if (queue && queue.length > 0) {
-        queue.shift();
-    }
+    if (!queue?.[0]?.resolved) return;
+    queue.shift();
     UI.hideModal();
     processNextLifeEvent();
 };

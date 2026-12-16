@@ -52,6 +52,7 @@ export function vacatePoliticalOffice(user, options = {}) {
         grantRetirementIfHead = false
     } = options;
     const wasHead = pol.officeKey === 'head_of_state';
+    if (wasHead) (user.lifeEventFlags ??= {}).retiredSalary = user.jobSalary || 0;
     const hadOffice = Boolean(pol.officeKey);
     pol.officeKey = null;
     pol.officeTitle = null;

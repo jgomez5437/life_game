@@ -521,7 +521,7 @@ export const YOUTH_SCHOOL_EVENTS = {
                     description: "Pull an all-nighter building a live product",
                     icon: "fa-laptop-code",
                     color: "emerald",
-                    badge: "Coding/Design 30+ or Smarts 65+"
+                    badge: "Coding 30+, Design 30+ or Smarts 65+"
                 },
                 {
                     id: "pitch_business",
@@ -529,7 +529,7 @@ export const YOUTH_SCHOOL_EVENTS = {
                     description: "Win the judges over with storytelling",
                     icon: "fa-microphone",
                     color: "blue",
-                    badge: "Leadership 25+"
+                    badge: "Leadership 25+ or Smarts 55+"
                 },
                 {
                     id: "cram_finals_instead",
@@ -554,8 +554,7 @@ export const YOUTH_SCHOOL_EVENTS = {
                     GameLogic.adjustStat(user, 'happiness', 15);
                     return {
                         log: "Your team's prototype blew the judges away and won 1st Place ($2,500 prize)!",
-                        logType: "good",
-                        badges: [{ label: "+15 School Perf", tone: "good" }]
+                        logType: "good"
                     };
                 } else {
                     if (typeof user.schoolPerformance === 'number') user.schoolPerformance = Math.min(100, user.schoolPerformance + 6);
