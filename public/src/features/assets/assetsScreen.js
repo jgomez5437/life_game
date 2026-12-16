@@ -1,3 +1,4 @@
+import { ownedVehicleIcon, paintLabel } from './vehicleAppearance.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { renderDeathScreen } from '../player/mainScreen.js';
@@ -92,11 +93,12 @@ function getVehicleListHtml(assets) {
             <button type="button" data-action="renderVehicleManager" data-args="&apos;${v.id}&apos;" class="w-full text-left cursor-pointer hover:bg-slate-700 transition bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2 mb-2.5 group">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
                     <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 group-hover:border-slate-500 shrink-0">
-                        <i class="fas fa-car text-blue-400 text-lg"></i>
+                        ${ownedVehicleIcon(v)}
                     </div>
                     <div class="min-w-0 flex-1">
                         <h4 class="font-bold text-white text-sm group-hover:text-blue-300 transition truncate">${Utils.escapeHtml(v.name)}</h4>
                         <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-1 flex-wrap">
+                            <span>${paintLabel(v)}</span>
                             <span>Cond: <strong class="${condColor}">${v.condition}%</strong></span>
                             ${primaryBadge}
                             ${insuredBadge}

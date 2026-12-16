@@ -1,3 +1,4 @@
+import { ownedVehicleIcon, vehicleLabel, paintLabel } from './vehicleAppearance.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { saveGame } from '../../core/main.js';
@@ -9,10 +10,13 @@ import { unlockAchievement } from '../../core/achievementManager.js';
 
 const get = id => document.getElementById(id);
 
+// The router parses numeric IDs from data-args, including those stored as strings in old saves.
+const matchesVehicle = (asset, id) => asset.category === 'vehicle' && String(asset.id) === String(id);
+
 export const renderVehicleManager = (id) => {
     const user = state.gameState.user;
 
-    const vehicle = user.assets.find(a => a.id === id);
+    const vehicle = user.assets.find(a => matchesVehicle(a, id));
     if (!vehicle) {
         renderAssets();
         return;
@@ -22,7 +26,6 @@ export const renderVehicleManager = (id) => {
         vehicle.name = vehicle.name.replace(/^New\s+/i, '');
     }
 
-    const style = GameLogic.getVehicleIcon(vehicle.type);
     const currentAge = user.age || 18;
     const acquiredAge = vehicle.acquiredAge !== undefined ? vehicle.acquiredAge : currentAge;
     const ownedYears = Math.max(0, currentAge - acquiredAge);
@@ -48,7 +51,7 @@ export const renderVehicleManager = (id) => {
 
             <div class="text-center mb-4">
                 <div class="w-18 h-18 w-20 h-20 rounded-full bg-slate-800 flex items-center justify-center border-4 border-slate-700 mx-auto mb-3">
-                    <i class="fas ${style.icon} ${style.color} text-3xl"></i>
+                    ${ownedVehicleIcon(vehicle)}
                 </div>
                 <div class="flex items-center justify-center gap-2 mb-0.5 flex-wrap">
                     <h2 class="text-2xl font-bold text-white">${Utils.escapeHtml(vehicle.name)}</h2>
@@ -56,7 +59,7 @@ export const renderVehicleManager = (id) => {
                 </div>
                 <div class="text-green-400 font-bold text-lg">${Utils.formatMoney(vehicle.value)}</div>
                 <div class="text-slate-400 text-xs mt-1">
-                    Owned: <strong class="text-white">${ownedYears} yr${ownedYears === 1 ? '' : 's'}</strong> ·
+                    ${paintLabel(vehicle)} · Owned: <strong class="text-white">${ownedYears} yr${ownedYears === 1 ? '' : 's'}</strong> ·
                     Reliability: <strong class="text-amber-400">${stars}</strong>
                     ${vehicle.statusBonus > 0 ? ` · <span class="text-amber-300 font-bold">+${vehicle.statusBonus} Status</span>` : ''}
                 </div>
@@ -123,7 +126,7 @@ export const renderVehicleManager = (id) => {
 
 export const repairVehicle = (id, cost) => {
     const user = state.gameState.user;
-    const vehicle = user.assets.find(a => a.id === id);
+    const vehicle = user.assets.find(a => matchesVehicle(a, id));
 
     if (vehicle && user.money >= cost) {
         user.money -= cost;
@@ -139,12 +142,12 @@ export const repairVehicle = (id, cost) => {
 
 export const confirmSellVehicle = (id) => {
     const user = state.gameState?.user;
-    const vehicle = (user?.assets || []).find(a => a.id === id);
+    const vehicle = (user?.assets || []).find(a => matchesVehicle(a, id));
     if (!vehicle) return;
 
     UI.showConfirm(
         'Sell Vehicle?',
-        `Sell <strong>${Utils.escapeHtml(vehicle.name)}</strong> for <span class="text-green-400 font-bold">${Utils.formatMoney(vehicle.value)}</span>?`,
+        `Sell <strong>${Utils.escapeHtml(vehicleLabel(vehicle))}</strong> for <span class="text-green-400 font-bold">${Utils.formatMoney(vehicle.value)}</span>?`,
         'Confirm Sale',
         () => sellVehicle(id),
         'Cancel'
@@ -153,7 +156,7 @@ export const confirmSellVehicle = (id) => {
 
 export const sellVehicle = (id) => {
     const user = state.gameState.user;
-    const index = (user.assets || []).findIndex(a => a.id === id);
+    const index = (user.assets || []).findIndex(a => matchesVehicle(a, id));
     if (index === -1) return;
 
     const vehicle = user.assets[index];
@@ -348,18 +351,16 @@ export const confirmGiftJewelry = (jewelryId, relationshipId) => {
 
 export const setPrimaryVehicle = (id) => {
     const user = state.gameState.user;
-    if (!user.assets) return;
+    const target = user.assets?.find(a => matchesVehicle(a, id));
+    if (!target) return;
 
     user.assets.forEach(a => {
         if (a.category === 'vehicle') {
-            a.isPrimary = (a.id === id);
+            a.isPrimary = a === target;
         }
     });
 
-    const target = user.assets.find(a => a.id === id);
-    if (target) {
-        addLog(`Set ${target.name} as your primary ride!`, 'good');
-    }
+    addLog(`Set ${vehicleLabel(target)} as your primary ride!`, 'good');
 
     saveGame();
     renderVehicleManager(id);
@@ -367,7 +368,7 @@ export const setPrimaryVehicle = (id) => {
 
 export const toggleInsureVehicle = (id) => {
     const user = state.gameState.user;
-    const vehicle = (user.assets || []).find(a => a.id === id);
+    const vehicle = (user.assets || []).find(a => matchesVehicle(a, id));
     if (!vehicle) return;
 
     vehicle.insured = !vehicle.insured;
@@ -385,7 +386,7 @@ export const toggleInsureVehicle = (id) => {
 
 export const takeJoyride = (id) => {
     const user = state.gameState.user;
-    const vehicle = (user.assets || []).find(a => a.id === id);
+    const vehicle = (user.assets || []).find(a => matchesVehicle(a, id));
     if (!vehicle) return;
 
     if (vehicle.condition < 15) {
@@ -398,27 +399,27 @@ export const takeJoyride = (id) => {
     if (roll < 0.60) {
         GameLogic.adjustStat(user, 'happiness', 8);
         addLog(`Took your ${vehicle.name} out for a scenic highway cruise. Loved every minute! (+8 Happiness)`, 'good');
-        UI.showModal("Scenic Cruise", `You had a fantastic time cruising around in your ${Utils.escapeHtml(vehicle.name)}. People turned their heads! (+8 Happiness)`);
+        UI.showModal("Scenic Cruise", `You had a fantastic time cruising around in your ${Utils.escapeHtml(vehicleLabel(vehicle))}. People turned their heads! (+8 Happiness)`);
     } else if (roll < 0.85) {
         GameLogic.adjustStat(user, 'happiness', 4);
         addLog(`Took a quick drive around town in your ${vehicle.name}. (+4 Happiness)`, 'good');
-        UI.showModal("Nice Drive", `Enjoyed a relaxing drive around the city in your ${Utils.escapeHtml(vehicle.name)}. (+4 Happiness)`);
+        UI.showModal("Nice Drive", `Enjoyed a relaxing drive around the city in your ${Utils.escapeHtml(vehicleLabel(vehicle))}. (+4 Happiness)`);
     } else if (roll < 0.95) {
         const fine = Math.min(350, Math.floor(vehicle.value * 0.005) + 150);
         user.money = Math.max(0, user.money - fine);
         GameLogic.adjustStat(user, 'happiness', -5);
         addLog(`Pulled over while driving your ${vehicle.name}! Received a ${Utils.formatMoney(fine)} speeding ticket. (-5 Happiness)`, 'bad');
-        UI.showModal("Speeding Ticket!", `A police officer caught you speeding in your ${Utils.escapeHtml(vehicle.name)}! Fined ${Utils.formatMoney(fine)}. (-5 Happiness)`);
+        UI.showModal("Speeding Ticket!", `A police officer caught you speeding in your ${Utils.escapeHtml(vehicleLabel(vehicle))}! Fined ${Utils.formatMoney(fine)}. (-5 Happiness)`);
     } else if (roll < 0.96) {
         const scratch = Math.floor(Math.random() * 8) + 5;
         vehicle.condition = Math.max(0, vehicle.condition - scratch);
         GameLogic.adjustStat(user, 'happiness', -10);
         if (vehicle.insured) {
             addLog(`Minor fender bender in your ${vehicle.name}! Insured policy covered all major repairs. (-${scratch}% condition, -10 Happiness)`, 'bad');
-            UI.showModal("Fender Bender!", `You clipped a curb in your ${Utils.escapeHtml(vehicle.name)}. Fortunately, your auto insurance policy covered the repair process! (-10 Happiness)`);
+            UI.showModal("Fender Bender!", `You clipped a curb in your ${Utils.escapeHtml(vehicleLabel(vehicle))}. Fortunately, your auto insurance policy covered the repair process! (-10 Happiness)`);
         } else {
             addLog(`Scratched your ${vehicle.name} while parking! (-${scratch}% condition, -10 Happiness)`, 'bad');
-            UI.showModal("Car Scratch!", `You accidentally scraped your ${Utils.escapeHtml(vehicle.name)} against a pillar. (-${scratch}% condition, -10 Happiness)`);
+            UI.showModal("Car Scratch!", `You accidentally scraped your ${Utils.escapeHtml(vehicleLabel(vehicle))} against a pillar. (-${scratch}% condition, -10 Happiness)`);
         }
     } else {
         const dmgPct = Math.floor(Math.random() * 26) + 15;
@@ -434,7 +435,7 @@ export const takeJoyride = (id) => {
 
         const insuredNote = vehicle.insured ? ' Insurance covered major structural repairs.' : '';
         addLog(`High-speed crash in your ${vehicle.name}! You barely survived.${insuredNote} (-${rawHpLoss} Health, -${dmgPct}% condition, -25 Happiness)`, 'bad');
-        UI.showModal("Major Crash!", `You lost control of your ${Utils.escapeHtml(vehicle.name)} at high speed! Paramedics rushed to the scene.${insuredNote} (-${rawHpLoss} Health, -25 Happiness)`);
+        UI.showModal("Major Crash!", `You lost control of your ${Utils.escapeHtml(vehicleLabel(vehicle))} at high speed! Paramedics rushed to the scene.${insuredNote} (-${rawHpLoss} Health, -25 Happiness)`);
     }
 
     saveGame();
@@ -444,7 +445,7 @@ export const takeJoyride = (id) => {
 
 export const openGiftVehicleModal = (id) => {
     const user = state.gameState.user;
-    const vehicle = (user.assets || []).find(a => a.id === id);
+    const vehicle = (user.assets || []).find(a => matchesVehicle(a, id));
     if (!vehicle) return;
 
     const rels = user.relationships || [];
@@ -455,7 +456,7 @@ export const openGiftVehicleModal = (id) => {
 
     const html = `
         <div class="space-y-3 text-left">
-            <p class="text-xs text-slate-300">Choose who to gift your <strong class="text-white">${Utils.escapeHtml(vehicle.name)}</strong> to:</p>
+            <p class="text-xs text-slate-300">Choose who to gift your <strong class="text-white">${Utils.escapeHtml(vehicleLabel(vehicle))}</strong> to:</p>
             <div class="max-h-60 overflow-y-auto space-y-2 pr-1">
                 ${rels.map(r => `
                     <button type="button" data-action="confirmGiftVehicle" data-args="${vehicle.id}, '${r.id}'" class="w-full flex items-center justify-between bg-slate-800 hover:bg-slate-700 p-3 rounded-xl border border-slate-700 text-left transition">
@@ -471,7 +472,7 @@ export const openGiftVehicleModal = (id) => {
     `;
 
     UI.showCustomModal({
-        title: `Gift ${Utils.escapeHtml(vehicle.name)}`,
+        title: `Gift ${Utils.escapeHtml(vehicleLabel(vehicle))}`,
         content: html,
         showCloseBtn: true
     });
@@ -479,11 +480,11 @@ export const openGiftVehicleModal = (id) => {
 
 export const confirmGiftVehicle = (vehicleId, personId) => {
     const user = state.gameState.user;
-    const index = (user.assets || []).findIndex(a => a.id === vehicleId);
+    const index = (user.assets || []).findIndex(a => matchesVehicle(a, vehicleId));
     if (index === -1) return;
 
     const vehicle = user.assets[index];
-    const person = (user.relationships || []).find(r => r.id === personId);
+    const person = (user.relationships || []).find(r => String(r.id) === String(personId));
     if (!person) return;
 
     const boost = Math.floor(Math.random() * 16) + 25;
@@ -491,9 +492,9 @@ export const confirmGiftVehicle = (vehicleId, personId) => {
 
     user.assets.splice(index, 1);
 
+    addLog(`Gifted your ${vehicleLabel(vehicle)} to ${person.name}! (+${boost}% Relationship Status)`, 'good');
     saveGame();
     UI.closeAllModals();
-    addLog(`Gifted your ${vehicle.name} to ${person.name}! (+${boost}% Relationship Status)`, 'good');
-    UI.showModal("Vehicle Gifted!", `You gave your ${Utils.escapeHtml(vehicle.name)} to ${Utils.escapeHtml(person.name)}! They were overwhelmed with gratitude (+${boost}% Relationship).`);
+    UI.showModal("Vehicle Gifted!", `You gave your ${Utils.escapeHtml(vehicleLabel(vehicle))} to ${Utils.escapeHtml(person.name)}! They were overwhelmed with gratitude (+${boost}% Relationship).`);
     renderAssets();
 };
