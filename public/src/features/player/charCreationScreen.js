@@ -14,6 +14,7 @@ import { saveToSlot, getSlotsStore } from '../../core/saveSlotManager.js';
 
 //Character creation screen
 const get = id => document.getElementById(id);
+const creationGenders = ['male', 'female'];
 let selectedGender = 'male';
 let draftAppearance = null;
 let previewVersion = 0;
@@ -27,12 +28,10 @@ export function updateOriginSummary() {
 
     const selectedCountry = get('inp-country') ? get('inp-country').value : 'United States';
     const selectedCity = get('inp-city') ? get('inp-city').value : 'New York';
-    const genderLabel = selectedGender === 'female' ? 'Female' : (selectedGender === 'non-binary' ? 'Non-Binary' : 'Male');
+    const genderLabel = selectedGender === 'female' ? 'Female' : 'Male';
     const genderIcon = selectedGender === 'female'
         ? '<i class="fas fa-venus text-pink-400 text-[11px]"></i>'
-        : (selectedGender === 'non-binary'
-            ? '<i class="fas fa-transgender text-purple-400 text-[11px]"></i>'
-            : '<i class="fas fa-mars text-blue-400 text-[11px]"></i>');
+        : '<i class="fas fa-mars text-blue-400 text-[11px]"></i>';
 
     const currInfo = (typeof Utils !== 'undefined' && typeof Utils.getCurrencyInfo === 'function')
         ? Utils.getCurrencyInfo(selectedCity)
@@ -213,7 +212,7 @@ export function randomizeSection(identifier) {
     const section = APPEARANCE_SECTIONS.find(s => s.category === identifier || s.title === identifier);
     if (!section || !draftAppearance) return;
     section.fields.forEach(f => {
-        if (f.genderLimit && selectedGender !== 'non-binary' && f.genderLimit !== selectedGender) return;
+        if (f.genderLimit && f.genderLimit !== selectedGender) return;
         let options = f.options;
         if (f.key === 'hairStyle' && selectedGender === 'female') {
             options = AvatarLogic.FEMALE_HAIR_STYLES;
@@ -254,9 +253,7 @@ export function randomizePlayerName() {
 }
 
 export function randomizeAllCharacter() {
-    const genders = ['male', 'female', 'non-binary'];
-    const randomGender = genders[Math.floor(Math.random() * genders.length)];
-    selectGender(randomGender);
+    selectGender(creationGenders[Math.floor(Math.random() * creationGenders.length)]);
 
     if (Array.isArray(COUNTRIES_DATA) && COUNTRIES_DATA.length > 0) {
         const countryObj = COUNTRIES_DATA[Math.floor(Math.random() * COUNTRIES_DATA.length)];
@@ -365,7 +362,7 @@ function renderAppearancePanels() {
             <div id="panel-${catId}" class="${isHidden ? 'hidden' : ''}">
                 <div class="divide-y divide-slate-700/60">
                     ${section.fields.filter(f => {
-                        if (f.genderLimit && selectedGender !== 'non-binary' && f.genderLimit !== selectedGender) return false;
+                        if (f.genderLimit && f.genderLimit !== selectedGender) return false;
                         if (f.dependsOn && draftAppearance[f.dependsOn] === 'none') return false;
                         return true;
                     }).map(f => renderFieldControl(f)).join('')}
@@ -460,15 +457,12 @@ export const renderCharCreation = () => {
                     <!-- Gender Selector -->
                     <div>
                         <label class="block text-xs font-semibold text-slate-300 mb-1.5">Gender</label>
-                        <div class="grid grid-cols-3 gap-2">
-                            <button type="button" data-action="selectGender" data-args="&apos;male&apos;" id="btn-male" class="py-2.5 px-2 rounded-xl border border-blue-500 bg-blue-900/30 text-blue-200 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition">
+                        <div class="grid grid-cols-2 gap-2">
+                            <button type="button" data-action="selectGender" data-args="&apos;male&apos;" id="btn-male">
                                 <i class="fas fa-mars text-blue-400"></i> Male
                             </button>
-                            <button type="button" data-action="selectGender" data-args="&apos;female&apos;" id="btn-female" class="py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-900 text-slate-400 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition hover:border-slate-600">
+                            <button type="button" data-action="selectGender" data-args="&apos;female&apos;" id="btn-female">
                                 <i class="fas fa-venus text-pink-400"></i> Female
-                            </button>
-                            <button type="button" data-action="selectGender" data-args="&apos;non-binary&apos;" id="btn-nonbinary" class="py-2.5 px-2 rounded-xl border border-slate-700 bg-slate-900 text-slate-400 font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition hover:border-slate-600">
-                                <i class="fas fa-transgender text-purple-400"></i> Non-Binary
                             </button>
                         </div>
                     </div>
@@ -551,6 +545,7 @@ export const renderCharCreation = () => {
     `;
 
     UI.renderScreen(creationHTML);
+    updateGenderButtons();
     updateAvatarPreview();
     renderAppearancePanels();
     setCharTab('identity');
@@ -568,7 +563,24 @@ export const renderCharCreation = () => {
     }
 };
 
+function updateGenderButtons() {
+    const baseBtn = 'py-2.5 px-2 rounded-xl border font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition';
+    const inactiveBtn = `${baseBtn} border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-600`;
+    const activeStyles = {
+        male: `${baseBtn} border-blue-500 bg-blue-900/30 text-blue-200`,
+        female: `${baseBtn} border-pink-500 bg-pink-900/30 text-pink-200`
+    };
+    for (const gender of creationGenders) {
+        const button = get(`btn-${gender}`);
+        if (!button) continue;
+        const selected = gender === selectedGender;
+        button.className = selected ? activeStyles[gender] : inactiveBtn;
+        button.setAttribute('aria-pressed', String(selected));
+    }
+}
+
 export function selectGender(g) {
+    if (!creationGenders.includes(g)) return;
     selectedGender = g;
     if (draftAppearance) {
         if (g === 'female') {
@@ -579,17 +591,7 @@ export function selectGender(g) {
             draftAppearance.blushColor = 'none';
         }
     }
-    const baseBtn = 'py-2.5 px-2 rounded-xl border font-semibold text-xs sm:text-sm flex items-center justify-center gap-1.5 transition';
-    const inactiveBtn = `${baseBtn} border-slate-700 bg-slate-900 text-slate-400 hover:border-slate-600`;
-    const activeStyles = {
-        male: `${baseBtn} border-blue-500 bg-blue-900/30 text-blue-200`,
-        female: `${baseBtn} border-pink-500 bg-pink-900/30 text-pink-200`,
-        'non-binary': `${baseBtn} border-purple-500 bg-purple-900/30 text-purple-200`
-    };
-    const btnMap = { male: get('btn-male'), female: get('btn-female'), 'non-binary': get('btn-nonbinary') };
-    Object.entries(btnMap).forEach(([key, el]) => {
-        if (el) el.className = key === g ? activeStyles[key] : inactiveBtn;
-    });
+    updateGenderButtons();
     updateOriginSummary();
     updateAvatarPreview();
     renderAppearancePanels();
