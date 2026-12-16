@@ -7,7 +7,7 @@ import { AchievementManager, resetAchievements, isAchievementUnlocked, getSingle
 import { generateProceduralEulogy, harvestLifeProfile, classifyArchetype } from '../../../public/src/core/eulogyGenerator.js';
 import { getPackById } from '../../../api/lib/validation.js';
 import { STORE_PACKS } from '../../../public/src/features/store/storeScreen.js';
-import { openPoliticianHub, startPoliticalRun, renderPoliticianManager, politicalSetCategoryHours, politicalApplyAgendaPreset, politicalOppoResearch, politicalAttackAd, politicalPostOfficeGig } from '../../../public/src/features/career/politicianScreen.js';
+import { openPoliticianHub, politicalFundraise, startPoliticalRun, renderPoliticianManager, politicalSetCategoryHours, politicalApplyAgendaPreset, politicalOppoResearch, politicalAttackAd, politicalPostOfficeGig } from '../../../public/src/features/career/politicianScreen.js';
 import { buildPoliticianEntryModalHtml, buildCampaignModalHtml } from '../../../public/src/features/career/politicianCampaignModal.js';
 import { buildPoliticalAgendaHtml } from '../../../public/src/features/career/politicianAgenda.js';
 import { LIFE_EVENTS, EventManager } from '../../../public/src/core/eventManager.js';
@@ -738,6 +738,23 @@ describe('Politician & Head of State Expansion Pack', () => {
             state.gameState = store.slots[store.activeSlotId].data;
             renderPoliticianManager();
             expect(view.textContent).toContain('30 hrs/week');
+        });
+
+        test('campaign actions refresh the incumbent overview under Campaign HQ', () => {
+            state.gameState.user = createBaseUser({
+                careerTrack: 'politician', jobTitle: 'Mayor', money: 500000,
+                politicalCareer: { officeKey: 'mayor', tier: 3, scandalHeat: 60 }
+            });
+            const view = document.getElementById('game-container');
+            renderPoliticianManager();
+            expect(view.textContent).toContain('Campaign for Office');
+            startPoliticalRun('school_board');
+            const initialPoll = state.gameState.user.politicalCareer.activeCampaign.pollSupport;
+            expect(view.textContent).toContain('Campaign HQ');
+            politicalFundraise('pac');
+            expect(view.textContent).toContain(`${initialPoll + 2}% polls`);
+            expect(view.textContent).toContain('Impeachment risk');
+            UI.closeAllModals();
         });
 
         test('political detail screens filter choices by office and remaining actions', () => {

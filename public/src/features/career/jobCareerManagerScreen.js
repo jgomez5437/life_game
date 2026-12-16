@@ -1,4 +1,5 @@
 import { careerBack, careerRow, showCareerScreen } from './careerLayout.js';
+import { MAX_MAFIA_CRIMES_PER_YEAR } from '../../core/logic/crimePrisonLogic.js';
 import { MAX_ATHLETE_SEASON_ACTIONS, MAX_ATHLETE_MATCHES_PER_YEAR } from '../../core/logic/athleteCareerLogic.js';
 import { state } from '../../core/state.js';
 import { renderActivities } from './occupationScreen.js';
@@ -457,7 +458,10 @@ function renderMafiaManager() {
     const quotaMet = crimesCommitted >= 3;
     const quotaClass = quotaMet ? 'text-green-400' : 'text-red-400';
 
-    const job = (title, icon, arg, description) => careerRow(title, icon, 'attemptMafiaCrime', { arg, description });
+    const capped = crimesCommitted >= MAX_MAFIA_CRIMES_PER_YEAR;
+    const job = (title, icon, arg, description) => careerRow(title, icon, 'attemptMafiaCrime', {
+        arg, description, disabled: capped
+    });
     showCareerScreen({
         title: user.jobTitle,
         salary: user.jobSalary,
@@ -465,7 +469,9 @@ function renderMafiaManager() {
         summary: `
             <div>La Cosa Nostra · Rank ${lvlIdx + 1} of ${totalLevels}</div>
             <div class="font-bold ${quotaClass}">Yearly Quota ${crimesCommitted} / 3${quotaMet ? ' · Met' : ''}</div>
-            <p class="text-xs text-slate-400">Complete 3 syndicate jobs annually or face penalties and lose your pay.</p>`,
+            <p class="text-xs text-slate-400">${capped
+                ? `Annual limit reached (${MAX_MAFIA_CRIMES_PER_YEAR} jobs). Age up to take more jobs.`
+                : 'Complete 3 syndicate jobs annually or face penalties and lose your pay.'}</p>`,
         rows: [
             job('Shakedown', 'fa-hand-holding-usd', 'shakedown', 'Low Risk · Extort a local business'),
             job('Smuggle', 'fa-truck-loading', 'smuggle', 'Medium Risk · Move contraband across borders'),
@@ -479,17 +485,17 @@ function renderMafiaManager() {
 
 export function attemptMafiaCrime(type) {
     const user = state.gameState.user;
+    if (user.careerTrack !== 'mafia_syndicate') return;
     const result = GameLogic.processMafiaCrime(type);
-    
+    if (result.success || result.arrested) addLog(result.message, result.success ? 'good' : 'bad');
+
     if (typeof saveGame === 'function') saveGame();
     UI.updateHeader(user);
 
     if (result.success) {
-        addLog(result.message, 'good');
         _pendingCareerBanner = { tone: 'good', text: result.message };
         renderCareerManager();
     } else if (result.arrested) {
-        addLog(result.message, 'bad');
         loadModuleWithRecovery('crime', m => {
             if (m && typeof m.showArrestModal === 'function') {
                 m.showArrestModal(user.pendingTrial.crime);
@@ -509,13 +515,12 @@ export function renderAthleteManager(page) {
     const level = league.levels[lvlIdx] || league.levels[0];
     const totalLevels = league.levels.length;
 
-    const contract = user.athleteContract || {
-        contractType: 'Rookie Deal',
-        totalYears: 2,
-        yearsRemaining: 1,
-        annualSalary: user.jobSalary || level.salary,
-        totalValue: (user.jobSalary || level.salary) * 2
-    };
+    // Older saves can have a partial contract or only a salary.
+    const contract = user.athleteContract || {};
+    const salary = user.jobSalary || Number(contract.annualSalary) || level.salary;
+    const totalYears = Number(contract.totalYears) || 2;
+    const yearsRemaining = Number(contract.yearsRemaining) || 1;
+    const totalValue = Number(contract.totalValue) || salary * totalYears;
 
     const quotaActions = user.athleteGamesThisYear || 0;
     const seasonActionsUsed = user.athleteSeasonActionsThisYear || 0;
@@ -546,10 +551,10 @@ export function renderAthleteManager(page) {
         return showCareerScreen({
             title: 'View Contract', detail: true,
             summary: `
-                <h3 class="font-bold text-white">${team} · ${Utils.escapeHtml(contract.contractType || 'Active Contract')}</h3>
-                <p>${contract.totalYears} years · ${Utils.formatMoney(contract.totalValue)} total</p>
-                <p>${Utils.formatMoney(user.jobSalary || contract.annualSalary)} / year</p>
-                <p class="text-amber-300">${contract.yearsRemaining <= 1 ? 'Final Contract Year' : `${contract.yearsRemaining} years remaining`}</p>`
+                <h3 class="font-bold text-white">${team} · ${Utils.escapeHtml(contract.contractType || (user.athleteContract ? 'Active Contract' : 'Rookie Deal'))}</h3>
+                <p>${totalYears} ${totalYears === 1 ? 'year' : 'years'} · ${Utils.formatMoney(totalValue)} total</p>
+                <p>${Utils.formatMoney(salary)} / year</p>
+                <p class="text-amber-300">${yearsRemaining <= 1 ? 'Final Contract Year' : `${yearsRemaining} years remaining`}</p>`
         });
     }
     if (page === 'stats') {
@@ -564,7 +569,7 @@ export function renderAthleteManager(page) {
     }
     const signed = user.athleteEndorsementThisYear;
     showCareerScreen({
-        title: user.jobTitle || level.title, salary: user.jobSalary || contract.annualSalary, banner,
+        title: user.jobTitle || level.title, salary, banner,
         summary: `<div class="font-bold text-white">${team}</div>${readiness}`,
         rows: [
             careerRow('Training', 'fa-dumbbell', 'renderAthleteManager', { arg: 'training', disabled: !actionsLeft }),
@@ -585,17 +590,12 @@ export function renderAthleteManager(page) {
 
 export function attemptAthleteAction(type) {
     const user = state.gameState.user;
+    if (user.careerTrack !== 'pro_athlete') return;
     const result = GameLogic.processAthleteAction(type);
-
+    const tone = result.success ? 'good' : 'bad';
+    addLog(result.message, tone);
+    _pendingCareerBanner = { tone, text: result.message };
     if (typeof saveGame === 'function') saveGame();
     UI.updateHeader(user);
-
-    if (result.success) {
-        addLog(result.message, 'good');
-        _pendingCareerBanner = { tone: 'good', text: result.message };
-    } else {
-        addLog(result.message, 'bad');
-        _pendingCareerBanner = { tone: 'bad', text: result.message };
-    }
     renderAthleteManager(['drills', 'conditioning', 'film_study'].includes(type) ? 'training' : undefined);
 }

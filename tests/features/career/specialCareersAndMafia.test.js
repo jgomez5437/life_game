@@ -62,6 +62,25 @@ describe('Special Careers & Mafia Syndicate System', () => {
         expect(view.querySelectorAll('button')[6].dataset.action).toBe('confirmQuitCareer');
     });
 
+    test('the fifth successful job saves its log and disables jobs until next year', () => {
+        Object.assign(state.gameState.user, { careerTrack: 'mafia_syndicate', jobTitle: 'Muscle', mafiaCrimesThisYear: 4 });
+        const roll = jest.spyOn(Math, 'random').mockReturnValueOnce(0);
+        try {
+            attemptMafiaCrime('shakedown');
+        } finally {
+            roll.mockRestore();
+        }
+        const view = document.getElementById('game-container');
+        expect(view.querySelectorAll('[data-action="attemptMafiaCrime"]:disabled')).toHaveLength(5);
+        expect(view.querySelector('[data-action="confirmQuitCareer"]').disabled).toBe(false);
+        const saved = JSON.parse(localStorage.getItem('life_game_save'));
+        expect(saved.user.mafiaCrimesThisYear).toBe(5);
+        expect(saved.lifeLog[0].events[0].msg).toContain('Extortion');
+        state.gameState.user.mafiaCrimesThisYear = 0;
+        renderCareerManager();
+        expect(view.querySelectorAll('button:disabled')).toHaveLength(0);
+    });
+
     describe('SPECIAL_CAREER_TRACKS Catalog', () => {
         test('includes La Cosa Nostra mafia_syndicate track with 5 distinct ranks', () => {
             const mafiaTrack = SPECIAL_CAREER_TRACKS.find(t => t.key === 'mafia_syndicate');

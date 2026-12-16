@@ -35,6 +35,11 @@ function syncAfterPoliticalChange() {
     AchievementManager.checkPeriodicAchievements(user);
     UI.updateHeader(user);
     if (typeof saveGame === 'function') saveGame();
+    // Campaign HQ overlays the current screen. Keep the incumbent's overview
+    // current without replacing Work or the dashboard when launched there.
+    if (user.politicalCareer?.activeCampaign && getGameContainer()?.querySelector('[data-action="politicalResignOffice"]')) {
+        renderPoliticianManager();
+    }
     return state.gameState?.user || user;
 }
 
@@ -161,8 +166,8 @@ export function politicalResolveElection() {
     const res = GameLogic.resolveElectionDay(user);
     if (!res.ok) return;
 
-    syncAfterPoliticalChange();
     addLog(res.message, res.won ? 'major' : 'bad');
+    syncAfterPoliticalChange();
     SoundManager.play(res.won ? 'promotion' : 'gavel');
     UI.closeAllModals();
 

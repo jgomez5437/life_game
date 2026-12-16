@@ -470,6 +470,33 @@ describe('Athlete and Pro Sports Purchasable Track', () => {
             expect(gameContainer.querySelector('[data-action="renderCareerManager"]')).toBeTruthy();
         });
 
+        test('last training action persists with its log and leaves endorsements available', () => {
+            Object.assign(state.gameState.user, {
+                careerTrack: 'pro_athlete', careerLevel: 1, athleteSeasonActionsThisYear: 4,
+                athleteGamesThisYear: 4, athleteEndorsementThisYear: false
+            });
+            attemptAthleteAction('film_study');
+            const view = document.getElementById('game-container');
+            expect(view.querySelectorAll('button:disabled')).toHaveLength(3);
+            const saved = JSON.parse(localStorage.getItem('life_game_save'));
+            expect(saved.user.athleteSeasonActionsThisYear).toBe(5);
+            expect(saved.lifeLog[0].events[0].msg).toContain('playbooks');
+            attemptAthleteAction('endorsement');
+            expect(view.textContent).toContain('Signed for this season');
+            expect(state.gameState.user.athleteSeasonActionsThisYear).toBe(5);
+        });
+
+        test('partial saved contracts render without missing values or changes to the save', () => {
+            const contract = { team: 'Old Club', totalYears: 3 };
+            Object.assign(state.gameState.user, { careerTrack: 'pro_athlete', athleteContract: contract, jobSalary: 400000 });
+            renderAthleteManager('contract');
+            const text = document.getElementById('game-container').textContent;
+            expect(text).toContain('Old Club');
+            expect(text).toContain('$1,200,000');
+            expect(text).not.toMatch(/undefined|NaN/);
+            expect(contract).toEqual({ team: 'Old Club', totalYears: 3 });
+        });
+
         test('season limits leave annual endorsements and legacy contract details accessible', () => {
             const user = state.gameState.user;
             Object.assign(user, { careerTrack: 'pro_athlete', careerLevel: 1, athleteSeasonActionsThisYear: 5,
