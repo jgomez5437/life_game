@@ -185,6 +185,9 @@ export function openSettingsModal() {
             <div class="text-center pt-2 border-t border-slate-700 text-xs text-slate-500">
                 <span>Version ${APP_VERSION}</span>
             </div>
+            <button type="button" data-action="hideModal" class="w-full btn-primary text-white font-bold py-3 rounded-lg">
+                Back to Game
+            </button>
         </div>
     `;
 
@@ -197,6 +200,9 @@ export function openSettingsModal() {
             content: htmlContent,
             showCloseBtn: true
         });
+        // The shared scroll container retains its offset after dismissal.
+        const content = document.getElementById('modal-content');
+        if (content) content.scrollTop = 0;
     }
 }
 

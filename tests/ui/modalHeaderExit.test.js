@@ -1,3 +1,4 @@
+import '../../public/src/core/actionRouter.js';
 import { jest } from '@jest/globals';
 import { UI } from '../../public/src/ui/ui.js';
 import { state } from '../../public/src/core/state.js';
@@ -126,6 +127,23 @@ describe('Modal Header Exit Button & Interactive Navigation Suite', () => {
         state.userEmail = null;
         state.auth0Client = null;
         UI.closeAllModals();
+    });
+
+    test('Settings keeps both exits available after refreshing preferences', () => {
+        const overlay = document.getElementById('modal-overlay');
+        const content = document.getElementById('modal-content');
+        for (const exit of ['#modal-close-btn', '#settings-modal-root [data-action="hideModal"]']) {
+            openSettingsModal();
+            expect(content.scrollTop).toBe(0);
+            content.scrollTop = 300;
+            openSettingsModal(); // Refresh the open panel without stacking it.
+            expect(content.scrollTop).toBe(300);
+            expect(overlay.classList.contains('hidden')).toBe(false);
+            expect(document.querySelector('#modal-header #modal-close-btn').classList.contains('hidden')).toBe(false);
+            expect(document.querySelector('#settings-modal-root').lastElementChild.textContent.trim()).toBe('Back to Game');
+            document.querySelector(exit).click();
+            expect(overlay.classList.contains('hidden')).toBe(true);
+        }
     });
 
     test('UI.showModal displays title, content, Dismiss button, hides top close button, and executes onClose on Dismiss click', () => {
