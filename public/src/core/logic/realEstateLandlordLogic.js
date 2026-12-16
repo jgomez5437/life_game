@@ -1,3 +1,4 @@
+import { propertyLabel } from '../propertyCatalog.js';
 import { addLog } from '../state.js';
 import { AvatarLogic } from '../avatarLogic.js';
 import { isAlive } from './playerStatsLogic.js';
@@ -7,15 +8,7 @@ import { calculateCapitalGainsTax } from './taxEngineLogic.js';
 import { calculatePropertyMonthlyOutflow } from './landlordTenantLogic.js';
 export * from './landlordTenantLogic.js';
 
-export const PROPERTIES_FOR_SALE = [
-    { id: 1, name: "Cozy Studio Apartment", type: "apartment", price: 120000, desc: "A modest starter studio in the city." },
-    { id: 2, name: "Suburban Townhouse", type: "townhouse", price: 280000, desc: "A cozy 2-bedroom townhouse with a garage." },
-    { id: 3, name: "Family Suburban House", type: "house", price: 450000, desc: "Spacious 4-bedroom house with a backyard." },
-    { id: 4, name: "Downtown Luxury Condo", type: "condo", price: 850000, desc: "High-rise condo with skyline views." },
-    { id: 5, name: "Executive Hillside Villa", type: "villa", price: 2200000, desc: "Gated villa with a private pool." },
-    { id: 6, name: "Beachfront Estate", type: "estate", price: 6500000, desc: "Sprawling oceanfront luxury property." },
-    { id: 7, name: "Penthouse Skyscraper", type: "penthouse", price: 15000000, desc: "The peak of luxury overlooking the entire city." }
-];
+export { PROPERTIES_FOR_SALE, getPropertyCatalog } from '../propertyCatalog.js';
 
 export const PROPERTY_TYPES = {
     apartment: { icon: "fa-building", color: "text-blue-400" },
@@ -134,7 +127,7 @@ export function processMortgagePayments(user) {
             totalPaidThisYear += Math.round(paidForThisProperty);
 
             if (asset.mortgage.remainingBalance <= 0) {
-                paidOffProperties.push(asset.name);
+                paidOffProperties.push(propertyLabel(asset));
                 asset.mortgage = null;
             }
         }
@@ -175,7 +168,7 @@ export function updateOwnedProperties(user) {
             asset.value = Math.max(10000, Math.floor(asset.value * multiplier));
 
             if (asset.condition < 20 && asset.condition + decay >= 20) {
-                addLog(`URGENT: Your ${asset.name} is in severe disrepair (${asset.condition}% condition)!`, 'bad');
+                addLog(`URGENT: Your ${propertyLabel(asset)} is in severe disrepair (${asset.condition}% condition)!`, 'bad');
             }
         }
     });
@@ -207,7 +200,7 @@ export function performPropertyMaintenance(user, propertyId) {
     user.money -= cost;
     property.condition = property.maxCondition;
 
-    return { success: true, cost, restoredCondition: property.condition, maxCondition: property.maxCondition, propertyName: property.name };
+    return { success: true, cost, restoredCondition: property.condition, maxCondition: property.maxCondition, propertyName: propertyLabel(property) };
 }
 
 export function calculateRenovationOptions(property) {
@@ -307,7 +300,7 @@ export function renovateProperty(user, propertyId, optionId) {
         success: true,
         cost: selectedOption.cost,
         optionName: selectedOption.name,
-        propertyName: property.name,
+        propertyName: propertyLabel(property),
         newCondition: property.condition,
         newMaxCondition: property.maxCondition,
         newValue: property.value,
@@ -355,7 +348,7 @@ export function getBulkPropertyMaintenanceSummary(user) {
             const cost = calculateMaintenanceCost(prop);
             maintainItems.push({
                 propertyId: prop.id,
-                propertyName: prop.name,
+                propertyName: propertyLabel(prop),
                 condition,
                 maxCondition,
                 actionType: 'maintenance',
@@ -375,7 +368,7 @@ export function getBulkPropertyMaintenanceSummary(user) {
             const cost = calculateMaintenanceCost(prop);
             restoreItems.push({
                 propertyId: prop.id,
-                propertyName: prop.name,
+                propertyName: propertyLabel(prop),
                 condition,
                 maxCondition,
                 actionType: 'maintenance',
@@ -405,7 +398,7 @@ export function getBulkPropertyMaintenanceSummary(user) {
 
                 restoreItems.push({
                     propertyId: prop.id,
-                    propertyName: prop.name,
+                    propertyName: propertyLabel(prop),
                     condition,
                     maxCondition,
                     actionType: 'renovation',
@@ -424,7 +417,7 @@ export function getBulkPropertyMaintenanceSummary(user) {
                 const cost = calculateMaintenanceCost(prop);
                 restoreItems.push({
                     propertyId: prop.id,
-                    propertyName: prop.name,
+                    propertyName: propertyLabel(prop),
                     condition,
                     maxCondition,
                     actionType: 'maintenance',
@@ -594,6 +587,17 @@ export function calculatePropertySaleTiers(property) {
     ];
 }
 
+function propertySaleAmounts(property, offerAmount, user = {}) {
+    const remainingMortgage = (property.mortgage && property.mortgage.remainingBalance > 0) ? property.mortgage.remainingBalance : 0;
+    const costBasis = Number(property.purchasePrice) || Number(property.value) || offerAmount;
+    const profit = offerAmount - costBasis;
+    const policyMod = Number(user.politicalCareer?.activePolicies?.taxModifier) || 0;
+    const capitalGainsTax = profit > 0 ? calculateCapitalGainsTax(profit, user.country, policyMod) : 0;
+    const netProceeds = offerAmount - remainingMortgage - capitalGainsTax;
+
+    return { remainingMortgage, capitalGainsTax, netProceeds };
+}
+
 export function generatePropertyBuyerOffer(property, tierId, options = {}) {
     if (!property || !property.value) return { hasOffer: false };
     const tiers = calculatePropertySaleTiers(property);
@@ -626,8 +630,6 @@ export function generatePropertyBuyerOffer(property, tierId, options = {}) {
     };
 
     const offerAmount = selectedTier.price;
-    const remainingMortgage = (property.mortgage && property.mortgage.remainingBalance > 0) ? property.mortgage.remainingBalance : 0;
-    const netProceeds = Math.max(0, offerAmount - remainingMortgage);
 
     property.activeOffer = {
         offerAmount,
@@ -641,8 +643,7 @@ export function generatePropertyBuyerOffer(property, tierId, options = {}) {
         hasOffer: true,
         buyer,
         offerAmount,
-        remainingMortgage,
-        netProceeds,
+        ...propertySaleAmounts(property, offerAmount, options.user),
         tierName: selectedTier.name
     };
 }
@@ -663,19 +664,13 @@ export function completePropertySale(user, propertyId, offerAmount) {
 
     const verifiedOfferAmount = property.activeOffer.offerAmount;
     const buyerName = property.activeOffer.buyer?.name || "the buyer";
-    const remainingMortgage = (property.mortgage && property.mortgage.remainingBalance > 0) ? property.mortgage.remainingBalance : 0;
-    const costBasis = Number(property.purchasePrice) || Number(property.value) || verifiedOfferAmount;
-    const profit = verifiedOfferAmount - costBasis;
-    const policyMod = Number(user.politicalCareer?.activePolicies?.taxModifier) || 0;
-    const capitalGainsTax = profit > 0 ? calculateCapitalGainsTax(profit, user.country, policyMod) : 0;
-    const netProceeds = verifiedOfferAmount - remainingMortgage - capitalGainsTax;
-
+    const { remainingMortgage, capitalGainsTax, netProceeds } = propertySaleAmounts(property, verifiedOfferAmount, user);
     user.money += netProceeds;
     user.assets.splice(index, 1);
 
     return {
         success: true,
-        propertyName: property.name,
+        propertyName: propertyLabel(property),
         buyerName,
         offerAmount: verifiedOfferAmount,
         remainingMortgage,

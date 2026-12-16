@@ -304,6 +304,7 @@ export const GameLogic = {
 
     // Real Estate, Mortgages, Landlord & Property Manager
     PROPERTIES_FOR_SALE: realEstateLandlord.PROPERTIES_FOR_SALE,
+    getPropertyCatalog: realEstateLandlord.getPropertyCatalog,
     getPropertyIcon: realEstateLandlord.getPropertyIcon,
     calculateMonthlyMortgage: realEstateLandlord.calculateMonthlyMortgage,
     calculateTotalMonthlyMortgages: realEstateLandlord.calculateTotalMonthlyMortgages,

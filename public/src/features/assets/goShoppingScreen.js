@@ -1,3 +1,5 @@
+import { propertyLabel } from '../../core/propertyCatalog.js';
+import { propertyIcon } from '../../ui/propertyIcons.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { saveGame } from '../../core/main.js';
@@ -53,26 +55,27 @@ export const renderRealEstateDealer = () => {
         return;
     }
 
-    const properties = GameLogic.PROPERTIES_FOR_SALE || [];
+    const properties = GameLogic.getPropertyCatalog(user.city);
 
     const propertyListHtml = properties.map(prop => {
         const monthlyMortgage = GameLogic.calculateMonthlyMortgage(prop.price);
         const qualification = GameLogic.canAffordMortgage(user, monthlyMortgage);
         const canCash = user.money >= prop.price;
         const canMortgage = !!qualification?.allowed;
-        const style = GameLogic.getPropertyIcon(prop.type);
 
         return `
             <button type="button" data-action="openRealEstateDetailsModal" data-args="${prop.id}"
                 class="w-full text-left bg-slate-800 hover:bg-slate-750 hover:border-slate-500 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-3 mb-2.5 transition group">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
                     <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
-                        <i class="fas ${style.icon} ${style.color} text-lg"></i>
+                        ${propertyIcon(prop.type)}
                     </div>
                     <div class="min-w-0 flex-1">
                         <h3 class="font-bold text-white text-sm truncate group-hover:text-green-300 transition">${Utils.escapeHtml(prop.name)}</h3>
-                        <div class="text-xs text-slate-400 mt-0.5 flex items-center gap-2">
-                            <span class="capitalize">${Utils.escapeHtml(prop.type)}</span>
+                        <div class="text-xs text-slate-400 mt-0.5 flex flex-wrap items-center gap-2">
+                            ${prop.market
+                                ? '<span class="font-bold text-sky-400">Local</span>'
+                                : `<span class="capitalize">${Utils.escapeHtml(prop.type)}</span>`}
                             <span>·</span>
                             <span class="${canCash || canMortgage ? 'text-emerald-400' : 'text-slate-500'} font-semibold">
                                 ${canCash ? 'Cash or Loan' : (canMortgage ? 'Mortgage Eligible' : 'Locked')}
@@ -105,7 +108,7 @@ export const renderRealEstateDealer = () => {
 
             <div class="mb-3 px-1">
                 <h2 class="text-xl font-bold text-white">Century 21 Real Estate</h2>
-                <p class="text-slate-400 text-xs mt-0.5">Tap a property to buy outright or apply for a 30-yr mortgage</p>
+                <p class="text-slate-400 text-xs mt-0.5">${user.city ? `<strong class="text-white">${Utils.escapeHtml(user.city)}</strong> · ` : ''}${properties.length} listings · Cash or 30-year mortgage</p>
             </div>
 
             <div class="flex-1 overflow-y-auto overflow-x-hidden pb-6">
@@ -115,17 +118,21 @@ export const renderRealEstateDealer = () => {
     `;
 };
 
-export const openRealEstateDetailsModal = (propertyId) => {
-    const user = state.gameState.user;
+function availableProperty(user, propertyId) {
     if ((user.age || 0) < 18) {
         UI.showModal("Too Young", "You must be at least 18 years old to buy real estate.");
         return;
     }
+    const prop = GameLogic.getPropertyCatalog(user.city).find(p => String(p.id) === String(propertyId));
+    if (!prop) UI.showModal("Listing Unavailable", "This property is not available in your current city.");
+    return prop;
+}
 
-    const prop = (GameLogic.PROPERTIES_FOR_SALE || []).find(p => String(p.id) === String(propertyId));
+export const openRealEstateDetailsModal = (propertyId) => {
+    const user = state.gameState.user;
+    const prop = availableProperty(user, propertyId);
     if (!prop) return;
 
-    const style = GameLogic.getPropertyIcon(prop.type);
     const canCash = user.money >= prop.price;
     const monthlyMortgage = GameLogic.calculateMonthlyMortgage(prop.price);
     const qualification = GameLogic.canAffordMortgage(user, monthlyMortgage);
@@ -134,12 +141,13 @@ export const openRealEstateDetailsModal = (propertyId) => {
     const modalHtml = `
         <div class="space-y-4 text-left">
             <div class="flex items-start gap-3">
-                <div class="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
-                    <i class="fas ${style.icon} ${style.color} text-xl"></i>
+                <div class="w-20 h-20 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
+                    ${propertyIcon(prop.type)}
                 </div>
                 <div class="min-w-0 flex-1">
                     <h4 class="font-bold text-white text-base leading-tight">${Utils.escapeHtml(prop.name)}</h4>
                     <p class="text-xs text-slate-400 leading-relaxed mt-1">${Utils.escapeHtml(prop.desc)}</p>
+                    ${prop.market ? `<p class="text-xs font-bold text-sky-400 mt-1">Local to ${Utils.escapeHtml(user.city)}</p>` : ''}
                 </div>
             </div>
 
@@ -185,9 +193,28 @@ export const openRealEstateDetailsModal = (propertyId) => {
     });
 };
 
+function addOwnedProperty(user, prop, mortgage) {
+    if (!user.assets) user.assets = [];
+    let id = Date.now();
+    while (user.assets.some(asset => String(asset.id) === String(id))) id++;
+    const property = {
+        id,
+        name: prop.name,
+        type: prop.type,
+        city: user.city,
+        value: prop.price,
+        purchasePrice: prop.price,
+        condition: 100,
+        category: "property",
+        mortgage
+    };
+    user.assets.push(property);
+    return property;
+}
+
 export const buyPropertyCash = (propertyId) => {
     const user = state.gameState.user;
-    const prop = (GameLogic.PROPERTIES_FOR_SALE || []).find(p => p.id === propertyId);
+    const prop = availableProperty(user, propertyId);
 
     if (!prop) return;
 
@@ -198,32 +225,20 @@ export const buyPropertyCash = (propertyId) => {
 
     user.money -= prop.price;
 
-    const newAsset = {
-        id: Date.now(),
-        name: prop.name,
-        type: prop.type,
-        value: prop.price,
-        purchasePrice: prop.price,
-        condition: 100,
-        category: "property",
-        mortgage: null
-    };
-
-    if (!user.assets) user.assets = [];
-    user.assets.push(newAsset);
+    const property = addOwnedProperty(user, prop, null);
 
     GameLogic.adjustStat(user, 'happiness', 20);
-    addLog(`Purchased ${prop.name} for ${Utils.formatMoney(prop.price)} in cash. (+20 Happiness)`, 'good');
+    addLog(`Purchased ${propertyLabel(property)} for ${Utils.formatMoney(prop.price)} in cash. (+20 Happiness)`, 'good');
     saveGame();
     UI.closeAllModals();
     UI.updateHeader(user);
     renderRealEstateDealer();
-    UI.showModal("Property Purchased", `Congratulations! You bought ${prop.name} for ${Utils.formatMoney(prop.price)} in cash.`);
+    UI.showModal("Property Purchased", `Congratulations! You bought ${Utils.escapeHtml(propertyLabel(property))} for ${Utils.formatMoney(prop.price)} in cash.`);
 };
 
 export const buyPropertyMortgage = (propertyId) => {
     const user = state.gameState.user;
-    const prop = (GameLogic.PROPERTIES_FOR_SALE || []).find(p => p.id === propertyId);
+    const prop = availableProperty(user, propertyId);
 
     if (!prop) return;
 
@@ -235,33 +250,21 @@ export const buyPropertyMortgage = (propertyId) => {
         return;
     }
 
-    const newAsset = {
-        id: Date.now(),
-        name: prop.name,
-        type: prop.type,
-        value: prop.price,
-        purchasePrice: prop.price,
-        condition: 100,
-        category: "property",
-        mortgage: {
-            remainingBalance: prop.price,
-            monthlyPayment: monthlyMortgage,
-            originalPrincipal: prop.price,
-            years: 30,
-            annualRate: 0.065
-        }
-    };
-
-    if (!user.assets) user.assets = [];
-    user.assets.push(newAsset);
+    const property = addOwnedProperty(user, prop, {
+        remainingBalance: prop.price,
+        monthlyPayment: monthlyMortgage,
+        originalPrincipal: prop.price,
+        years: 30,
+        annualRate: 0.065
+    });
 
     GameLogic.adjustStat(user, 'happiness', 20);
-    addLog(`Acquired ${prop.name} with a mortgage (${Utils.formatMoney(monthlyMortgage)}/month). (+20 Happiness)`, 'good');
+    addLog(`Acquired ${propertyLabel(property)} with a mortgage (${Utils.formatMoney(monthlyMortgage)}/month). (+20 Happiness)`, 'good');
     saveGame();
     UI.closeAllModals();
     UI.updateHeader(user);
     renderRealEstateDealer();
-    UI.showModal("Mortgage Approved!", `You acquired ${prop.name}! Your monthly mortgage payment is ${Utils.formatMoney(monthlyMortgage)}.`);
+    UI.showModal("Mortgage Approved!", `You acquired ${Utils.escapeHtml(propertyLabel(property))}! Your monthly mortgage payment is ${Utils.formatMoney(monthlyMortgage)}.`);
 };
 
 // --- JEWELRY STORE DEALER ---
