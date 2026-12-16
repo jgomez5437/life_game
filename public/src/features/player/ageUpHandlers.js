@@ -138,6 +138,7 @@ export async function handleFinances(user) {
                 addLog(`At age ${user.age}, you have hung up your cleats and officially retired from professional sports. What an incredible athletic career!`, 'major');
                 const retiredTitle = user.jobTitle || level.title;
                 user.retiredFromJobTitle = retiredTitle;
+                (user.lifeEventFlags ??= {}).retiredSalary = user.jobSalary || level.salary;
                 user.retiredCareerTrack = 'pro_athlete';
                 user.retiredCareerLevel = lvlIdx;
                 user.retiredYearsInCareer = user.yearsInCareer || 0;

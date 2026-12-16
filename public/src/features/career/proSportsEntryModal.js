@@ -32,7 +32,7 @@ export function openProSportsEntryModal(selectedSportKey = 'football') {
     ];
 
     const tabsHtml = `
-        <div class="grid grid-cols-4 gap-1.5 p-1 bg-slate-900 rounded-xl border border-slate-700/80 mb-3">
+        <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 p-1 bg-slate-900 rounded-xl border border-slate-700/80 mb-3">
             ${sportsTabs.map(tab => {
                 const isActive = tab.key === selectedSportKey;
                 return `

@@ -129,6 +129,16 @@ function _pushCurrentModal() {
     }
 }
 
+function setModalBody(html) {
+    const body = _elements.modalContent;
+    if (!body) return;
+    body.innerHTML = html;
+    body.scrollTop = 0;
+    // Short viewports scroll the entire dialog instead of just its content.
+    const dialog = body.closest('[role="dialog"]');
+    if (dialog) dialog.scrollTop = 0;
+}
+
 function _renderInfoModal(title, message, onClose = null) {
     if (_elements.modalTitle) {
         _elements.modalTitle.innerText = title;
@@ -138,9 +148,7 @@ function _renderInfoModal(title, message, onClose = null) {
     if (_elements.modalCloseBtn) {
         _elements.modalCloseBtn.classList.add('hidden');
     }
-    if (_elements.modalContent) {
-        _elements.modalContent.innerHTML = message;
-    }
+    setModalBody(message);
     
     if (_elements.modalActions) {
         _elements.modalActions.innerHTML = `
@@ -175,9 +183,7 @@ function _renderConfirmModal(title, message, confirmText, onConfirm, cancelText 
     if (_elements.modalCloseBtn) {
         _elements.modalCloseBtn.classList.add('hidden');
     }
-    if (_elements.modalContent) {
-        _elements.modalContent.innerHTML = message;
-    }
+    setModalBody(message);
 
     if (_elements.modalActions) {
         _elements.modalActions.innerHTML = `
@@ -238,9 +244,7 @@ function _renderCustomModal(opts) {
             _elements.modalCloseBtn.classList.add('hidden');
         }
     }
-    if (_elements.modalContent) {
-        _elements.modalContent.innerHTML = content;
-    }
+    setModalBody(content);
 
     if (_elements.modalActions) {
         if (confirmText || onConfirm) {
@@ -748,9 +752,7 @@ export const UI = {
                 _elements.modalTitle.classList.remove('hidden');
             }
         }
-        if (_elements.modalContent) {
-            _elements.modalContent.innerHTML = htmlContent;
-        }
+        setModalBody(htmlContent);
         // Clear any existing action buttons since this is a content-only replacement
         if (_elements.modalActions) {
             _elements.modalActions.innerHTML = '';

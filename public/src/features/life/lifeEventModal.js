@@ -158,7 +158,7 @@ export const processNextLifeEvent = () => {
         const npcArg = targetNPC && targetNPC.id ? `'${Utils.escapeHtml(targetNPC.id)}'` : 'null';
         const cleanTitle = (opt.title || '').replace(/^[\p{Extended_Pictographic}\u200d\uFE0F\s]+/u, '').trim() || opt.title;
         const badgePillHtml = opt.badge
-            ? `<span class="text-[10px] font-extrabold uppercase tracking-wider px-2 py-0.5 rounded-full ${isDisabled ? 'bg-slate-700/80 text-slate-400 border border-slate-600' : 'bg-black/25 text-white border border-white/20'} shrink-0">${Utils.escapeHtml(opt.badge)}</span>`
+            ? `<span class="choice-requirement font-bold px-2 py-0.5 rounded-full ${isDisabled ? 'bg-slate-700/80 text-slate-400 border border-slate-600' : 'bg-black/25 text-white border border-white/20'}">${Utils.escapeHtml(opt.badge)}</span>`
             : '';
 
         const selectCfg = opt.selectConfig;
@@ -166,18 +166,14 @@ export const processNextLifeEvent = () => {
         const selectArg = selectId ? `, '${selectId}'` : '';
 
         const btnHtml = `
-            <button data-action="selectLifeEventChoice" data-args="'${Utils.escapeHtml(item.eventId)}', '${Utils.escapeHtml(opt.id)}', ${npcArg}${selectArg}" ${disabledAttr} class="w-full ${btnBgClass} font-bold py-3 px-4 rounded-xl flex items-center justify-between gap-2 transition group shadow-md text-left">
-                <div class="flex items-center gap-3 min-w-0">
-                    ${iconHtml}
-                    <div class="min-w-0">
-                        <div class="font-bold text-sm leading-tight">${Utils.escapeHtml(cleanTitle)}</div>
-                        ${opt.description ? `<div class="text-[11px] ${descColor} mt-0.5">${Utils.escapeHtml(opt.description)}</div>` : ''}
-                    </div>
-                </div>
-                <div class="flex items-center gap-2 shrink-0">
+            <button data-action="selectLifeEventChoice" data-args="'${Utils.escapeHtml(item.eventId)}', '${Utils.escapeHtml(opt.id)}', ${npcArg}${selectArg}" ${disabledAttr} class="life-choice w-full ${btnBgClass} rounded-xl transition group shadow-md text-left">
+                ${iconHtml}
+                <span class="choice-copy">
+                    <span class="font-bold text-sm">${Utils.escapeHtml(cleanTitle)}</span>
+                    ${opt.description ? `<span class="choice-description ${descColor}">${Utils.escapeHtml(opt.description)}</span>` : ''}
                     ${badgePillHtml}
-                    ${!isDisabled ? '<i class="fas fa-chevron-right text-xs opacity-70 group-hover:translate-x-1 transition"></i>' : ''}
-                </div>
+                </span>
+                ${!isDisabled ? '<i class="fas fa-chevron-right text-xs opacity-70 group-hover:translate-x-1 transition" aria-hidden="true"></i>' : ''}
             </button>
         `;
 

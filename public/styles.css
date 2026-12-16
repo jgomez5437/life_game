@@ -2493,3 +2493,119 @@ body.obsidian-emerald-mode .ui-toast-neutral .ui-toast-icon {
     }
 }
 
+
+/* Shared sheets and dialogs. Keep a single scroll area even with browser chrome open. */
+#modal-overlay {
+    padding-top: max(.5rem, env(safe-area-inset-top));
+    padding-bottom: max(.5rem, env(safe-area-inset-bottom));
+    padding-inline: max(.5rem, env(safe-area-inset-left), env(safe-area-inset-right));
+}
+#modal-overlay > [role="dialog"] {
+    max-height: min(94dvh, 100%);
+    padding: clamp(.875rem, 4vw, 1.5rem);
+    overflow-wrap: anywhere;
+    container-type: inline-size;
+}
+#modal-title, #modal-content, #modal-actions, #modal-content :is(input, select, textarea, button) {
+    min-width: 0;
+    max-width: 100%;
+}
+#modal-title { line-height: 1.25; text-wrap: balance; }
+#modal-header:has(#modal-title.hidden + #modal-close-btn.hidden) { display: none; }
+#modal-content {
+    min-height: 0;
+    overscroll-behavior: contain;
+    scroll-padding-block: .75rem;
+    padding-right: 0;
+}
+#modal-content :is(.truncate, .whitespace-nowrap), #modal-actions button {
+    white-space: normal;
+    overflow-wrap: anywhere;
+}
+#modal-content .truncate { text-overflow: clip; }
+#modal-overlay :is(button, select, textarea, input:not([type="checkbox"], [type="radio"], [type="hidden"])) {
+    min-height: 44px;
+}
+#modal-close-btn { min-width: 44px; }
+/* Preserve the switch track while extending its touch target. */
+#modal-content button.toggle-switch {
+    flex: none;
+    position: relative;
+    min-height: 0;
+    margin-inline-start: .75rem;
+}
+#modal-content .toggle-switch::after {
+    content: "";
+    position: absolute;
+    inset: 50% 0 auto;
+    height: 44px;
+    transform: translateY(-50%);
+}
+#settings-modal-root .flex:has(> .toggle-switch) { min-height: 44px; }
+#modal-overlay :focus-visible:not([role="dialog"]) {
+    outline: 2px solid currentColor;
+    outline-offset: -3px;
+}
+#modal-content > .overflow-y-auto { max-height: none; overflow-y: visible; }
+@container (max-width: 21rem) {
+    #settings-modal-root .flex:has(> [data-action="triggerManualSave"]) {
+        flex-wrap: wrap;
+        gap: .5rem;
+    }
+    #modal-actions .grid-cols-2,
+    #modal-content .grid-cols-2:has(> button:first-child:nth-last-child(2)) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+    #modal-content .flex.justify-between:has(> :is(button, .text-right).shrink-0) {
+        flex-wrap: wrap;
+    }
+    #modal-content .flex.justify-between:has(> :is(button, .text-right).shrink-0) > .min-w-0 {
+        flex: 1 1 12rem;
+    }
+    #modal-content .grid-cols-3:has(> button) {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+@media (pointer: coarse) {
+    #modal-content :is(input, select, textarea) { font-size: max(1rem, 16px); }
+}
+/* On short screens let the header and footer scroll with the body. */
+@media (max-height: 30rem) {
+    #modal-overlay > [role="dialog"] { overflow-y: auto; padding-block: .75rem; }
+    #modal-content { overflow: visible; flex: none; }
+}
+.ui-toast-text { overflow-wrap: anywhere; }
+.ui-toast { max-height: 30dvh; overflow-y: auto; }
+
+/* The requirement belongs to the choice copy, so it never competes for width. */
+#modal-content .life-choice {
+    display: flex;
+    align-items: center;
+    gap: .625rem;
+    padding: .75rem;
+    line-height: 1.35;
+}
+.life-choice > i { flex: none; text-align: center; }
+.life-choice > i:first-child { width: 1.25em; }
+.choice-copy {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: .1875rem;
+    flex: 1;
+    min-width: 0;
+}
+.choice-copy > *, [data-testid="outcome-delta-badges"] > span { max-width: 100%; }
+.choice-description { font-size: .8125rem; line-height: 1.4; }
+.choice-requirement {
+    margin-top: .1875rem;
+    font-size: .75rem;
+    line-height: 1.4;
+    border-radius: .625rem;
+}
+#modal-content .life-choice:not(:disabled, .bg-slate-700) {
+    background-image: linear-gradient(rgb(0 0 0 / 24%), rgb(0 0 0 / 24%));
+}
+#modal-content .life-choice:not(:disabled, .bg-slate-700) .choice-description { color: white !important; }
+#modal-content .life-choice.bg-slate-700 .choice-description,
+#modal-content .life-choice:disabled .choice-copy > * { color: #cbd5e1; }

@@ -326,6 +326,7 @@ export function retire() {
     const pension = Math.floor(user.jobSalary * 0.66);
     
     user.isRetired = true;
+    (user.lifeEventFlags ??= {}).retiredSalary = user.jobSalary || 0;
     user.retirementPension = (user.retirementPension || 0) + pension;
     if (oldJob) {
         user.retiredFromJobTitle = oldJob;
