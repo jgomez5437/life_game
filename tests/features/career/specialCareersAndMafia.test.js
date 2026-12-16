@@ -2,7 +2,7 @@ import { jest } from '@jest/globals';
 import { state } from '../../../public/src/core/state.js';
 import { SPECIAL_CAREER_TRACKS } from '../../../public/src/core/main.js';
 import { joinSpecialCareer, confirmJoinSpecialCareer } from '../../../public/src/features/career/careerJobsScreen.js';
-import { attemptMafiaCrime } from '../../../public/src/features/career/jobCareerManagerScreen.js';
+import { attemptMafiaCrime, renderCareerManager } from '../../../public/src/features/career/jobCareerManagerScreen.js';
 import { GameLogic } from '../../../public/src/core/gameLogic.js';
 import { ageUp } from '../../../public/src/features/player/mainScreen.js';
 import { UI } from '../../../public/src/ui/ui.js';
@@ -49,6 +49,17 @@ describe('Special Careers & Mafia Syndicate System', () => {
                 purchases: ['mafia_syndicate']
             }
         };
+    });
+
+    test('manager shows quota, all five risks and the confirmed exit last', () => {
+        Object.assign(state.gameState.user, { careerTrack: 'mafia_syndicate', jobTitle: 'Associate', mafiaCrimesThisYear: 3 });
+        renderCareerManager();
+        const view = document.getElementById('game-container');
+        expect(view.textContent).toContain('Yearly Quota 3 / 3 · Met');
+        const jobs = [...view.querySelectorAll('[data-action="attemptMafiaCrime"]')];
+        expect(jobs.map(btn => btn.textContent.match(/(Low|Medium|High) Risk/)[1]))
+            .toEqual(['Low', 'Medium', 'Medium', 'Low', 'High']);
+        expect(view.querySelectorAll('button')[6].dataset.action).toBe('confirmQuitCareer');
     });
 
     describe('SPECIAL_CAREER_TRACKS Catalog', () => {

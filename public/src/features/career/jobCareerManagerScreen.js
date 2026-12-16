@@ -1,3 +1,5 @@
+import { careerBack, careerRow, showCareerScreen } from './careerLayout.js';
+import { MAX_ATHLETE_SEASON_ACTIONS, MAX_ATHLETE_MATCHES_PER_YEAR } from '../../core/logic/athleteCareerLogic.js';
 import { state } from '../../core/state.js';
 import { renderActivities } from './occupationScreen.js';
 import { addLog } from '../player/mainScreen.js';
@@ -177,11 +179,7 @@ export function renderCareerManager() {
     UI.updateBottomNav('work');
     get('game-container').innerHTML = `
         <div class="fade-in flex flex-col h-full max-w-lg mx-auto">
-            <div class="mb-3">
-                <button type="button" data-action="renderActivities" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to Work
-                </button>
-            </div>
+            ${careerBack()}
             ${bannerHtml}
             <div class="text-center mb-4">
                 <div class="w-14 h-14 rounded-full ${isPartTime ? 'bg-orange-900/50 text-orange-400' : 'bg-blue-900/50 text-blue-400'} flex items-center justify-center mx-auto mb-2.5 text-2xl">
@@ -240,18 +238,7 @@ export function renderCareerManager() {
                     ${raiseTaken ? '' : '<i class="fas fa-arrow-right text-white"></i>'}
                 </button>
                 ${retireHtml}
-                <button type="button" data-action="confirmQuitCareer" class="bg-red-900/50 p-4 rounded-xl border border-red-700 flex items-center justify-between hover:bg-red-900 transition group mt-2">
-                    <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-full bg-red-900/30 flex items-center justify-center text-red-400">
-                            <i class="fas fa-door-open"></i>
-                        </div>
-                        <div class="text-left">
-                            <h3 class="font-bold text-white group-hover:text-red-300">${quitLabel}</h3>
-                            <div class="text-xs text-red-300">${quitSubLabel}</div>
-                        </div>
-                    </div>
-                    <i class="fas fa-chevron-right text-red-500"></i>
-                </button>
+                ${careerRow(quitLabel, 'fa-door-open', 'confirmQuitCareer', { description: quitSubLabel, exit: true })}
             </div>
         </div>
     `;
@@ -470,87 +457,24 @@ function renderMafiaManager() {
     const quotaMet = crimesCommitted >= 3;
     const quotaClass = quotaMet ? 'text-green-400' : 'text-red-400';
 
-    const dots = track.levels.map((_, i) => {
-        const filled = i <= lvlIdx;
-        return `<div class="w-3 h-3 rounded-full ${filled ? 'bg-red-500' : 'bg-slate-700'} border ${filled ? 'border-red-400' : 'border-slate-600'}"></div>`;
-    }).join('');
-
-    const bannerHtml = consumeCareerBannerHtml();
-
-    UI.updateBottomNav('work');
-    get('game-container').innerHTML = `
-        <div class="fade-in flex flex-col h-full max-w-lg mx-auto">
-            <div class="mb-3">
-                <button type="button" data-action="renderActivities" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to Work
-                </button>
-            </div>
-            ${bannerHtml}
-            <div class="text-center mb-4">
-                <div class="w-14 h-14 rounded-full bg-red-900/50 flex items-center justify-center text-red-500 mx-auto mb-2.5 text-2xl border border-red-500/30">
-                    <i class="fas fa-user-ninja"></i>
-                </div>
-                <h2 class="text-2xl font-bold text-white uppercase tracking-widest">${Utils.escapeHtml(user.jobTitle)}</h2>
-                <p class="text-red-400 text-sm font-bold">${Utils.formatMoney(user.jobSalary)} / year cut</p>
-            </div>
-            
-            <div class="bg-slate-800 p-4 rounded-xl border border-red-900/70 mb-4 shadow-lg">
-                <div class="flex justify-between items-center mb-2">
-                    <span class="text-xs font-bold text-slate-300 uppercase tracking-widest">La Cosa Nostra</span>
-                    <span class="text-xs text-slate-400 font-semibold">Rank ${lvlIdx + 1} of ${totalLevels}</span>
-                </div>
-                <div class="flex gap-2 mb-3">${dots}</div>
-                
-                <div class="bg-slate-900 rounded-lg p-3 text-center border border-slate-700">
-                    <div class="text-[10px] text-slate-400 uppercase tracking-widest mb-0.5">Yearly Quota</div>
-                    <div class="text-xl font-black ${quotaClass}">${crimesCommitted} / 3</div>
-                    <div class="text-[11px] text-slate-400 mt-0.5">Complete 3 syndicate jobs annually or face penalties &amp; no pay.</div>
-                </div>
-            </div>
-
-            <h3 class="text-slate-400 text-xs font-bold uppercase tracking-widest mb-2 px-1">Syndicate Actions</h3>
-            <div class="grid grid-cols-1 gap-2.5 mb-8">
-                ${createMafiaActionBtn('Shakedown', 'Extort a local business.', 'fa-hand-holding-usd', 'shakedown', 'Low Risk', 'text-emerald-300 bg-emerald-950/50 border-emerald-700/50')}
-                ${createMafiaActionBtn('Smuggle', 'Move contraband across borders.', 'fa-truck-loading', 'smuggle', 'Med Risk', 'text-amber-300 bg-amber-950/50 border-amber-700/50')}
-                ${createMafiaActionBtn('Hijack', 'Steal high-value cargo.', 'fa-truck-moving', 'hijack', 'Med Risk', 'text-amber-300 bg-amber-950/50 border-amber-700/50')}
-                ${createMafiaActionBtn('Bribe', 'Buy off a local official.', 'fa-handshake', 'bribe', 'Low Risk', 'text-emerald-300 bg-emerald-950/50 border-emerald-700/50')}
-                ${createMafiaActionBtn('Whack', 'Eliminate a rival target.', 'fa-crosshairs', 'whack', 'High Risk', 'text-red-300 bg-red-950/60 border-red-700/60')}
-                
-                <button type="button" data-action="confirmQuitCareer" class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between hover:bg-slate-700/70 transition group mt-2">
-                    <div class="flex items-center gap-3">
-                        <div class="w-9 h-9 rounded-full bg-slate-700 flex items-center justify-center text-slate-400">
-                            <i class="fas fa-door-open"></i>
-                        </div>
-                        <div class="text-left">
-                            <h3 class="font-bold text-white text-sm">Leave Syndicate</h3>
-                            <div class="text-xs text-slate-400">Walk away from the family</div>
-                        </div>
-                    </div>
-                    <i class="fas fa-chevron-right text-slate-500"></i>
-                </button>
-            </div>
-        </div>
-    `;
-}
-
-function createMafiaActionBtn(title, desc, icon, actionType, riskLabel, riskCls) {
-    return `
-        <button type="button" data-action="attemptMafiaCrime" data-args="&apos;${actionType}&apos;" class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between hover:border-red-500/50 hover:bg-red-900/10 transition group cursor-pointer gap-2">
-            <div class="flex items-center gap-3 min-w-0">
-                <div class="w-10 h-10 rounded-full bg-slate-900 flex items-center justify-center text-red-500 shrink-0">
-                    <i class="fas ${icon}"></i>
-                </div>
-                <div class="text-left min-w-0">
-                    <div class="flex items-center gap-2">
-                        <h3 class="font-bold text-white text-sm group-hover:text-red-400 transition">${title}</h3>
-                        <span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${riskCls} shrink-0">${riskLabel}</span>
-                    </div>
-                    <div class="text-xs text-slate-400 truncate">${desc}</div>
-                </div>
-            </div>
-            <i class="fas fa-chevron-right text-slate-500 group-hover:text-red-500 transition shrink-0"></i>
-        </button>
-    `;
+    const job = (title, icon, arg, description) => careerRow(title, icon, 'attemptMafiaCrime', { arg, description });
+    showCareerScreen({
+        title: user.jobTitle,
+        salary: user.jobSalary,
+        banner: consumeCareerBannerHtml(),
+        summary: `
+            <div>La Cosa Nostra · Rank ${lvlIdx + 1} of ${totalLevels}</div>
+            <div class="font-bold ${quotaClass}">Yearly Quota ${crimesCommitted} / 3${quotaMet ? ' · Met' : ''}</div>
+            <p class="text-xs text-slate-400">Complete 3 syndicate jobs annually or face penalties and lose your pay.</p>`,
+        rows: [
+            job('Shakedown', 'fa-hand-holding-usd', 'shakedown', 'Low Risk · Extort a local business'),
+            job('Smuggle', 'fa-truck-loading', 'smuggle', 'Medium Risk · Move contraband across borders'),
+            job('Hijack', 'fa-truck-moving', 'hijack', 'Medium Risk · Steal high-value cargo'),
+            job('Bribe', 'fa-handshake', 'bribe', 'Low Risk · Buy off a local official'),
+            job('Whack', 'fa-crosshairs', 'whack', 'High Risk · Eliminate a rival target'),
+            careerRow('Leave Syndicate', 'fa-door-open', 'confirmQuitCareer', { exit: true })
+        ].join('')
+    });
 }
 
 export function attemptMafiaCrime(type) {
@@ -577,7 +501,8 @@ export function attemptMafiaCrime(type) {
     }
 }
 
-export function renderAthleteManager() {
+export function renderAthleteManager(page) {
+    if (state.gameState.user.careerTrack !== 'pro_athlete') return renderActivities();
     const user = state.gameState.user;
     const league = PRO_SPORTS_LEAGUES[user.athleteSport] || PRO_SPORTS_LEAGUES.football;
     const lvlIdx = user.careerLevel || 0;
@@ -595,142 +520,67 @@ export function renderAthleteManager() {
     const quotaActions = user.athleteGamesThisYear || 0;
     const seasonActionsUsed = user.athleteSeasonActionsThisYear || 0;
     const matchesUsed = user.athleteMatchesThisYear || 0;
-    const seasonActionsLeft = Math.max(0, 5 - seasonActionsUsed);
-    const matchesLeft = Math.max(0, 3 - matchesUsed);
-    const quotaMet = quotaActions >= 3;
-    const quotaClass = quotaMet ? 'text-emerald-400' : 'text-amber-400';
+    const actionsLeft = Math.max(0, MAX_ATHLETE_SEASON_ACTIONS - seasonActionsUsed);
+    const matchesLeft = Math.max(0, MAX_ATHLETE_MATCHES_PER_YEAR - matchesUsed);
+    const team = Utils.escapeHtml(contract.team || league.leagueName);
+    const banner = consumeCareerBannerHtml();
+    const readiness = `
+        <div class="font-bold ${quotaActions >= 3 ? 'text-emerald-400' : 'text-amber-400'}">Season Readiness ${quotaActions} / 3</div>
+        <div class="text-xs">${actionsLeft} / ${MAX_ATHLETE_SEASON_ACTIONS} actions left · ${matchesLeft} / ${MAX_ATHLETE_MATCHES_PER_YEAR} matches left</div>
+        <p class="text-xs text-slate-400">Complete 3 training sessions or matches each season for full pay.</p>`;
 
-    const dots = league.levels.map((lvl, i) => {
-        const filled = i <= lvlIdx;
-        return `<div class="w-3 h-3 rounded-full ${filled ? 'bg-emerald-500' : 'bg-slate-700'} border ${filled ? 'border-emerald-400' : 'border-slate-600'}" title="${lvl.title}"></div>`;
-    }).join('');
-
-    const bannerHtml = consumeCareerBannerHtml();
-
-    UI.updateBottomNav('work');
-    get('game-container').innerHTML = `
-        <div class="fade-in flex flex-col h-full max-w-lg mx-auto">
-            <div class="mb-3">
-                <button type="button" data-action="renderActivities" class="text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
-                    <i class="fas fa-arrow-left"></i> Back to Work
-                </button>
-            </div>
-            ${bannerHtml}
-
-            <!-- Header Badge -->
-            <div class="text-center mb-3.5">
-                <div class="w-14 h-14 rounded-2xl bg-emerald-950/60 flex items-center justify-center text-emerald-400 mx-auto mb-2 text-2xl border border-emerald-500/30 shadow-lg">
-                    <i class="fas ${league.icon}"></i>
-                </div>
-                <div class="text-[11px] font-extrabold uppercase tracking-widest text-emerald-400 mb-0.5">${league.leagueName}</div>
-                <h2 class="text-2xl font-black text-white tracking-wide">${Utils.escapeHtml(user.jobTitle || level.title)}</h2>
-                <p class="text-slate-300 text-xs font-semibold mt-0.5">${Utils.formatMoney(user.jobSalary)} / year salary</p>
-            </div>
-
-            <!-- Active Multi-Year Contract Card -->
-            <div class="bg-slate-900/90 p-3.5 rounded-xl border border-emerald-500/30 mb-3 text-left">
-                <div class="flex items-center justify-between mb-1.5">
-                    <span class="text-xs font-bold text-white flex items-center gap-1.5">
-                        <i class="fas fa-file-contract text-emerald-400"></i> ${contract.team ? `${contract.team} · ` : ''}${contract.contractType || 'Active Contract'}
-                    </span>
-                    <span class="text-[10px] font-extrabold uppercase px-2 py-0.5 rounded-lg ${
-                        contract.yearsRemaining <= 1
-                            ? 'bg-amber-950/80 text-amber-300 border border-amber-700/60'
-                            : 'bg-slate-800 text-slate-300 border border-slate-700'
-                    }">
-                        ${contract.yearsRemaining <= 1 ? 'Final Contract Year' : `${contract.yearsRemaining} of ${contract.totalYears} Yrs Left`}
-                    </span>
-                </div>
-                <div class="flex items-center justify-between text-xs text-slate-300">
-                    <span>Total Deal: <strong class="text-white">${contract.totalYears}-Yr / ${Utils.formatMoney(contract.totalValue)}</strong></span>
-                    <span>Annual: <strong class="text-emerald-400">${Utils.formatMoney(user.jobSalary)}/yr</strong></span>
-                </div>
-            </div>
-
-            <!-- Rank & Trophy Case Card -->
-            <div class="bg-slate-800/90 p-3.5 rounded-xl border border-slate-700 mb-3 shadow">
-                <div class="flex justify-between items-center mb-2">
-                    <span class="text-xs font-bold text-slate-300 uppercase tracking-wider">${league.name} Stature</span>
-                    <span class="text-xs text-slate-400 font-semibold">Tier ${lvlIdx + 1} of ${totalLevels}</span>
-                </div>
-                <div class="flex gap-2 mb-3">${dots}</div>
-
-                <div class="grid grid-cols-3 gap-2 bg-slate-900/80 p-2 rounded-lg border border-slate-700/60 text-center text-xs">
-                    <div>
-                        <div class="text-[10px] text-slate-400 uppercase font-bold">Rings</div>
-                        <div class="text-sm font-black text-amber-400 flex items-center justify-center gap-1 mt-0.5">
-                            <i class="fas fa-ring text-[11px]"></i> ${user.athleteRings || 0}
-                        </div>
-                    </div>
-                    <div>
-                        <div class="text-[10px] text-slate-400 uppercase font-bold">MVPs</div>
-                        <div class="text-sm font-black text-amber-300 flex items-center justify-center gap-1 mt-0.5">
-                            <i class="fas fa-trophy text-[11px]"></i> ${user.athleteMvps || 0}
-                        </div>
-                    </div>
-                    <div>
-                        <div class="text-[10px] text-slate-400 uppercase font-bold">Career Cut</div>
-                        <div class="text-sm font-black text-emerald-400 mt-0.5 truncate">
-                            ${Utils.formatMoney(user.athleteCareerEarnings || user.jobSalary)}
-                        </div>
-                    </div>
-                </div>
-
-                <div class="mt-2.5 bg-slate-900 rounded-lg p-2.5 text-center border border-slate-700/70">
-                    <div class="text-[10px] text-slate-400 uppercase font-bold tracking-wider mb-0.5">Season Readiness Quota</div>
-                    <div class="text-lg font-black ${quotaClass}">${quotaActions} / 3 Completed</div>
-                    <div class="text-[11px] text-cyan-300 font-semibold mt-0.5">${seasonActionsLeft} / 5 Actions Left · ${matchesLeft} / 3 Matches Left</div>
-                    <div class="text-[10px] text-slate-400 mt-0.5">Complete 3 actions annually to stay game-ready and collect full pay.</div>
-                </div>
-            </div>
-
-            <!-- Pro Actions Section -->
-            <h3 class="text-slate-400 text-xs font-bold uppercase tracking-wider mb-2 px-1">Pro Sports Operations</h3>
-            <div class="space-y-2 mb-6">
-                ${createAthleteActionBtn('Position Drills', 'Playbook & scrimmage (+5 Sport XP, +1 Health)', 'fa-clipboard-list', 'drills', 'text-emerald-400', 'Low Risk', 'text-emerald-300 bg-emerald-950/50 border-emerald-700/50', seasonActionsLeft <= 0)}
-                ${createAthleteActionBtn('Weight Room & Conditioning', 'Strength & agility training (+5 Cond XP, +3 Health)', 'fa-dumbbell', 'conditioning', 'text-orange-400', 'Low Risk', 'text-emerald-300 bg-emerald-950/50 border-emerald-700/50', seasonActionsLeft <= 0)}
-                ${createAthleteActionBtn('Film Study & Playbook', 'Study opponent schemes (+2 Smarts)', 'fa-video', 'film_study', 'text-indigo-400', '0% Injury', 'text-indigo-300 bg-indigo-950/50 border-indigo-700/50', seasonActionsLeft <= 0)}
-                ${createAthleteActionBtn('Headline Rivalry Match', matchesLeft <= 0 ? '3/3 matches played this season' : 'Lead team on game day for cash bonuses', 'fa-star', 'play_match', 'text-amber-400', `${matchesLeft}/3 Left`, 'text-amber-300 bg-amber-950/50 border-amber-700/50', seasonActionsLeft <= 0 || matchesLeft <= 0)}
-                ${createAthleteActionBtn('Brand Endorsement Deal', lvlIdx < 1 ? 'Unlocks at Rank 2' : (user.athleteEndorsementThisYear ? 'Signed for this season' : 'Sign sponsor campaigns for cash'), 'fa-handshake', 'endorsement', 'text-cyan-400', 'Annual Deal', 'text-cyan-300 bg-cyan-950/50 border-cyan-700/50', user.athleteEndorsementThisYear || lvlIdx < 1)}
-
-                <button type="button" data-action="confirmQuitCareer" class="w-full bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between hover:bg-slate-700/70 transition group mt-2">
-                    <div class="flex items-center gap-3">
-                        <div class="w-9 h-9 rounded-lg bg-slate-700 flex items-center justify-center text-slate-400">
-                            <i class="fas fa-sign-out-alt"></i>
-                        </div>
-                        <div class="text-left">
-                            <h4 class="font-bold text-white text-xs">Request Release / Retire</h4>
-                            <div class="text-[10px] text-slate-400">Walk away from your pro contract</div>
-                        </div>
-                    </div>
-                    <i class="fas fa-chevron-right text-slate-500 text-xs"></i>
-                </button>
-            </div>
-        </div>
-    `;
-}
-
-function createAthleteActionBtn(title, desc, icon, actionType, iconColor = 'text-emerald-400', badgeText = '', badgeCls = '', isDisabled = false) {
-    const disabledAttr = isDisabled ? 'disabled' : '';
-    const cursorClass = isDisabled ? 'opacity-50 cursor-not-allowed bg-slate-800/60' : 'cursor-pointer hover:border-emerald-500/50 hover:bg-slate-700/60';
-
-    return `
-        <button type="button" data-action="attemptAthleteAction" data-args="&apos;${actionType}&apos;" ${disabledAttr} class="w-full bg-slate-800 p-3 rounded-xl border border-slate-700 flex items-center justify-between transition gap-2 ${cursorClass}">
-            <div class="flex items-center gap-3 min-w-0 flex-1">
-                <div class="w-9 h-9 rounded-lg bg-slate-900 flex items-center justify-center ${iconColor} shrink-0 text-sm">
-                    <i class="fas ${icon}"></i>
-                </div>
-                <div class="text-left min-w-0 flex-1">
-                    <div class="flex items-center gap-2">
-                        <span class="font-bold text-white text-xs truncate">${title}</span>
-                        ${badgeText ? `<span class="text-[9px] font-bold px-1.5 py-0.5 rounded border ${badgeCls} shrink-0">${badgeText}</span>` : ''}
-                    </div>
-                    <div class="text-[10px] text-slate-400 truncate">${desc}</div>
-                </div>
-            </div>
-            <i class="fas fa-chevron-right text-slate-500 text-xs shrink-0"></i>
-        </button>
-    `;
+    if (page === 'training') {
+        const train = (title, icon, arg, description) => careerRow(title, icon, 'attemptAthleteAction', {
+            arg, description, disabled: !actionsLeft
+        });
+        return showCareerScreen({
+            title: 'Training', detail: true, banner, summary: readiness,
+            rows: [
+                train('Position Drills', 'fa-clipboard-list', 'drills', 'Low risk · +5 Sport XP, +1 Health'),
+                train('Conditioning', 'fa-dumbbell', 'conditioning', 'Low risk · +5 Conditioning XP, +3 Health'),
+                train('Film Study', 'fa-video', 'film_study', 'No injury risk · +2 Smarts')
+            ].join('')
+        });
+    }
+    if (page === 'contract') {
+        return showCareerScreen({
+            title: 'View Contract', detail: true,
+            summary: `
+                <h3 class="font-bold text-white">${team} · ${Utils.escapeHtml(contract.contractType || 'Active Contract')}</h3>
+                <p>${contract.totalYears} years · ${Utils.formatMoney(contract.totalValue)} total</p>
+                <p>${Utils.formatMoney(user.jobSalary || contract.annualSalary)} / year</p>
+                <p class="text-amber-300">${contract.yearsRemaining <= 1 ? 'Final Contract Year' : `${contract.yearsRemaining} years remaining`}</p>`
+        });
+    }
+    if (page === 'stats') {
+        return showCareerScreen({
+            title: 'Career Statistics & Awards', detail: true,
+            summary: `
+                <p>${league.leagueName} · Tier ${lvlIdx + 1} of ${totalLevels}</p>
+                <p>Rings · ${user.athleteRings || 0}</p>
+                <p>MVPs · ${user.athleteMvps || 0}</p>
+                <p>Career earnings · ${Utils.formatMoney(user.athleteCareerEarnings ?? user.jobSalary)}</p>`
+        });
+    }
+    const signed = user.athleteEndorsementThisYear;
+    showCareerScreen({
+        title: user.jobTitle || level.title, salary: user.jobSalary || contract.annualSalary, banner,
+        summary: `<div class="font-bold text-white">${team}</div>${readiness}`,
+        rows: [
+            careerRow('Training', 'fa-dumbbell', 'renderAthleteManager', { arg: 'training', disabled: !actionsLeft }),
+            careerRow('Rivalry Match', 'fa-trophy', 'attemptAthleteAction', {
+                arg: 'play_match', disabled: !actionsLeft || !matchesLeft,
+                description: !matchesLeft ? 'Match limit reached' : 'Play for a cash bonus'
+            }),
+            careerRow('Endorsements', 'fa-handshake', 'attemptAthleteAction', {
+                arg: 'endorsement', disabled: signed || lvlIdx < 1,
+                description: lvlIdx < 1 ? 'Unlocks at Rank 2' : signed ? 'Signed for this season' : 'Sign an annual sponsorship deal'
+            }),
+            careerRow('View Contract', 'fa-file-contract', 'renderAthleteManager', { arg: 'contract' }),
+            careerRow('Career Statistics & Awards', 'fa-chart-bar', 'renderAthleteManager', { arg: 'stats' }),
+            careerRow('Request Release / Retire', 'fa-door-open', 'confirmQuitCareer', { exit: true })
+        ].join('')
+    });
 }
 
 export function attemptAthleteAction(type) {
@@ -747,5 +597,5 @@ export function attemptAthleteAction(type) {
         addLog(result.message, 'bad');
         _pendingCareerBanner = { tone: 'bad', text: result.message };
     }
-    renderAthleteManager();
+    renderAthleteManager(['drills', 'conditioning', 'film_study'].includes(type) ? 'training' : undefined);
 }

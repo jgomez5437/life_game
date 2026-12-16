@@ -390,21 +390,21 @@ export function buildRecommendations(user) {
                 id: 'politician-reelection', kind: 'alert', tone: 'warn', icon: 'fa-landmark',
                 title: `Re-Election Due: ${pol.officeTitle || user.jobTitle}`,
                 subtitle: 'Your term ended. Run again, climb higher, or step down cleanly.',
-                action: 'renderCareerManager', args: [], actionLabel: 'Campaign'
+                action: 'openPoliticianHub', args: [], actionLabel: 'Campaign'
             });
         } else if ((pol.scandalHeat || 0) >= 65) {
             push({
                 id: 'politician-scandal', kind: 'alert', tone: 'bad', icon: 'fa-exclamation-circle',
                 title: `Impeachment Risk (${pol.scandalHeat}% Heat)`,
                 subtitle: 'Cool scandal heat with Ethics bills or press conferences!',
-                action: 'renderCareerManager', args: [], actionLabel: 'Respond'
+                action: 'renderPoliticianManager', args: ['events'], actionLabel: 'Respond'
             });
         } else if (agendaTotal > 48 && (user.health ?? 100) < 65) {
             push({
                 id: 'politician-burnout', kind: 'alert', tone: 'warn', icon: 'fa-heartbeat',
                 title: `Overwork Health Strain (${agendaTotal} hrs/wk)`,
                 subtitle: 'Heavy policy hours are draining your health. Dial back your Weekly Agenda!',
-                action: 'openPoliticalAgendaModal', args: [], actionLabel: 'Schedule'
+                action: 'renderPoliticianManager', args: ['hours'], actionLabel: 'Schedule'
             });
         } else {
             push({

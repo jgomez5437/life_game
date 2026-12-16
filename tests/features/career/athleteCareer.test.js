@@ -434,7 +434,7 @@ describe('Athlete and Pro Sports Purchasable Track', () => {
             expect(modalContent.textContent).toContain('Scouting Combine Evaluation');
         });
 
-        test('renderAthleteManager displays active contract dashboard and action buttons', () => {
+        test('renderAthleteManager separates training, contract and awards from the overview', () => {
             const user = state.gameState.user;
             user.careerTrack = 'pro_athlete';
             user.athleteSport = 'basketball';
@@ -455,9 +455,36 @@ describe('Athlete and Pro Sports Purchasable Track', () => {
             expect(gameContainer.textContent).toContain('Los Angeles Lakers');
             expect(gameContainer.textContent).toContain('Starter / All-Star');
             expect(gameContainer.textContent).toContain('$28,500,000');
+            expect(gameContainer.textContent).not.toContain('Position Drills');
+            expect(gameContainer.textContent).not.toContain('Supermax Deal');
+            expect(gameContainer.textContent).toContain('Rivalry Match');
+            expect(gameContainer.textContent).toContain('Endorsements');
+            renderAthleteManager('training');
             expect(gameContainer.textContent).toContain('Position Drills');
-            expect(gameContainer.textContent).toContain('Headline Rivalry Match');
-            expect(gameContainer.textContent).toContain('Brand Endorsement Deal');
+            expect(gameContainer.querySelectorAll('[data-action="attemptAthleteAction"]')).toHaveLength(3);
+            renderAthleteManager('contract');
+            expect(gameContainer.textContent).toContain('Supermax Deal');
+            expect(gameContainer.textContent).toContain('$142,500,000');
+            renderAthleteManager('stats');
+            expect(gameContainer.textContent).toContain('MVPs');
+            expect(gameContainer.querySelector('[data-action="renderCareerManager"]')).toBeTruthy();
+        });
+
+        test('season limits leave annual endorsements and legacy contract details accessible', () => {
+            const user = state.gameState.user;
+            Object.assign(user, { careerTrack: 'pro_athlete', careerLevel: 1, athleteSeasonActionsThisYear: 5,
+                athleteContract: null, jobSalary: 500000, athleteEndorsementThisYear: false });
+            renderAthleteManager();
+            const view = document.getElementById('game-container');
+            const disabled = () => Array.from(view.querySelectorAll('button:disabled'), btn => btn.textContent.trim());
+            expect(disabled()).toHaveLength(2);
+            expect(disabled().join(' ')).toMatch(/Training.*Rivalry Match/s);
+            user.athleteEndorsementThisYear = true;
+            renderAthleteManager();
+            expect(disabled()).toHaveLength(3);
+            renderAthleteManager('contract');
+            expect(view.textContent).toContain('Rookie Deal');
+            expect(view.textContent).toContain('$500,000');
         });
     });
 });
