@@ -1,3 +1,5 @@
+import { paintKey, vehicleIcon } from '../../ui/vehicleIcons.js';
+import { ownedVehicleIcon, vehicleLabel, paintLabel, paintSelector } from './vehicleAppearance.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { saveGame } from '../../core/main.js';
@@ -53,7 +55,6 @@ export const renderVehicleDealer = (showroomCategory) => {
 
     const carListHtml = filteredVehicles.map(car => {
         const loanInfo = GameLogic.calculateAutoLoan(car.price, 0.15, 4);
-        const style = GameLogic.getVehicleIcon(car.type);
 
         const isShowroomNew = (car.showroom === 'mall' || car.showroom === 'exotic');
         const displayName = isShowroomNew && !car.name.startsWith('New ') ? `New ${car.name}` : car.name;
@@ -64,7 +65,7 @@ export const renderVehicleDealer = (showroomCategory) => {
                 class="w-full text-left bg-slate-800 hover:bg-slate-750 hover:border-slate-500 active:scale-[0.99] p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-3 transition group">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
                     <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
-                        <i class="fas ${style.icon} ${style.color} text-lg"></i>
+                        ${vehicleIcon(car.id)}
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="font-bold text-white text-sm sm:text-base leading-snug truncate group-hover:text-blue-300 transition">${Utils.escapeHtml(displayName)}</div>
@@ -124,7 +125,8 @@ export const renderVehicleDealer = (showroomCategory) => {
     `;
 };
 
-export const openVehicleDetailsModal = (carId) => {
+export const openVehicleDetailsModal = (carId, paint) => {
+    const color = paintKey(paint);
     const user = state.gameState.user;
     if ((user.age || 0) < 16) {
         UI.showModal("Too Young", "You must be at least 16 years old to visit the car dealership.");
@@ -135,7 +137,6 @@ export const openVehicleDetailsModal = (carId) => {
     const car = catalog.find(c => String(c.id) === String(carId));
     if (!car) return;
 
-    const style = GameLogic.getVehicleIcon(car.type);
     const loanInfo = GameLogic.calculateAutoLoan(car.price, 0.15, 4);
     const canAffordCash = user.money >= car.price;
     const loanQualification = GameLogic.canAffordAutoLoan
@@ -151,8 +152,8 @@ export const openVehicleDetailsModal = (carId) => {
     const modalHtml = `
         <div class="space-y-4">
             <div class="flex items-start gap-3">
-                <div class="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
-                    <i class="fas ${style.icon} ${style.color} text-xl"></i>
+                <div class="w-24 h-24 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
+                    ${vehicleIcon(car.id, color)}
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center gap-2 flex-wrap">
@@ -162,6 +163,8 @@ export const openVehicleDetailsModal = (carId) => {
                     <p class="text-xs text-slate-400 leading-relaxed mt-1">${Utils.escapeHtml(car.desc)}</p>
                 </div>
             </div>
+
+            ${paintSelector(car.id, color)}
 
             <div class="grid grid-cols-2 gap-2.5 bg-slate-900/70 p-3 rounded-xl border border-slate-700/70 text-xs">
                 <div>
@@ -194,14 +197,14 @@ export const openVehicleDetailsModal = (carId) => {
             ` : ''}
 
             <div class="space-y-2 pt-1">
-                <button type="button" data-action="buyVehicleCash" data-args="${car.id}"
+                <button type="button" data-action="buyVehicleCash" data-args="${car.id}, '${color}'"
                     ${canAffordCash ? '' : 'disabled'}
                     class="w-full py-2.5 px-4 rounded-xl font-bold text-sm transition flex items-center justify-between ${canAffordCash ? 'bg-green-600 hover:bg-green-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'}">
                     <span><i class="fas fa-money-bill-wave mr-2"></i>Pay Cash</span>
                     <span>${Utils.formatMoney(car.price)}</span>
                 </button>
 
-                <button type="button" data-action="buyVehicleLoan" data-args="${car.id}"
+                <button type="button" data-action="buyVehicleLoan" data-args="${car.id}, '${color}'"
                     ${canAffordDown ? '' : 'disabled'}
                     class="w-full py-2.5 px-4 rounded-xl font-bold text-sm transition flex items-center justify-between ${canAffordDown ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'}">
                     <span><i class="fas fa-file-signature mr-2"></i>Finance (4 yr)</span>
@@ -209,7 +212,7 @@ export const openVehicleDetailsModal = (carId) => {
                 </button>
 
                 ${hasOwnedVehicles ? `
-                    <button type="button" data-action="openTradeInModal" data-args="${car.id}"
+                    <button type="button" data-action="openTradeInModal" data-args="${car.id}, '${color}'"
                         class="w-full py-2.5 px-4 rounded-xl font-bold text-sm bg-amber-600 hover:bg-amber-500 text-white transition flex items-center justify-center gap-2">
                         <i class="fas fa-exchange-alt"></i> Trade-In Owned Vehicle
                     </button>
@@ -218,6 +221,12 @@ export const openVehicleDetailsModal = (carId) => {
         </div>
     `;
 
+    // Keep the selected paint in the modal stack when returning from trade-in.
+    if (paint !== undefined && document.querySelector('#modal-content [aria-label="Exterior color"]')) {
+        UI.replaceModalContent(displayName, modalHtml);
+        document.querySelector('#modal-content [aria-pressed="true"]')?.focus({ preventScroll: true });
+        return;
+    }
     UI.showCustomModal({
         title: displayName,
         content: modalHtml,
@@ -225,7 +234,31 @@ export const openVehicleDetailsModal = (carId) => {
     });
 };
 
-export const buyVehicleCash = (carId) => {
+function createVehicle(user, car, paint, isPrimary, loan = null) {
+    // Keep the numeric IDs expected by the action router, even for simultaneous purchases.
+    let id = Date.now();
+    while (user.assets.some(asset => String(asset.id) === String(id))) id++;
+    return {
+        id,
+        name: car.name.replace(/^New\s+/i, ''),
+        type: car.type,
+        modelId: car.id,
+        paint: paintKey(paint),
+        purchasePrice: car.price,
+        value: car.price,
+        condition: car.condition,
+        reliability: car.reliability || 3,
+        statusBonus: car.statusBonus || 0,
+        valuationType: car.valuationType || 'standard',
+        category: "vehicle",
+        acquiredAge: user.age || 18,
+        isPrimary,
+        insured: false,
+        loan
+    };
+}
+
+export const buyVehicleCash = (carId, paint) => {
     const user = state.gameState.user;
     const catalog = GameLogic.getVehicleCatalog ? GameLogic.getVehicleCatalog() : (GameLogic.VEHICLES_FOR_SALE || []);
     const car = catalog.find(c => String(c.id) === String(carId));
@@ -240,38 +273,21 @@ export const buyVehicleCash = (carId) => {
 
     if (!user.assets) user.assets = [];
     const hasPrimary = user.assets.some(a => a.category === 'vehicle' && a.isPrimary);
-    const cleanName = car.name.replace(/^New\s+/i, '');
-
-    const newAsset = {
-        id: Date.now(),
-        name: cleanName,
-        type: car.type,
-        purchasePrice: car.price,
-        value: car.price,
-        condition: car.condition,
-        reliability: car.reliability || 3,
-        statusBonus: car.statusBonus || 0,
-        valuationType: car.valuationType || 'standard',
-        category: "vehicle",
-        acquiredAge: user.age || 18,
-        isPrimary: !hasPrimary,
-        insured: false,
-        loan: null
-    };
+    const newAsset = createVehicle(user, car, paint, !hasPrimary);
 
     user.assets.push(newAsset);
 
     GameLogic.adjustStat(user, 'happiness', 10);
-    addLog(`Purchased a ${cleanName} for ${Utils.formatMoney(car.price)} in cash. (+10 Happiness)`, 'good');
+    addLog(`Purchased a ${vehicleLabel(newAsset)} for ${Utils.formatMoney(car.price)} in cash. (+10 Happiness)`, 'good');
     saveGame();
 
     if (typeof UI.closeAllModals === 'function') UI.closeAllModals();
     UI.updateHeader(user);
     renderVehicleDealer();
-    UI.showModal("Purchase Successful", `You are now the owner of a ${Utils.escapeHtml(cleanName)}!${!hasPrimary ? ' Set as your primary ride.' : ''}`);
+    UI.showModal("Purchase Successful", `You are now the owner of a ${Utils.escapeHtml(vehicleLabel(newAsset))}!${!hasPrimary ? ' Set as your primary ride.' : ''}`);
 };
 
-export const buyVehicleLoan = (carId) => {
+export const buyVehicleLoan = (carId, paint) => {
     const user = state.gameState.user;
     const catalog = GameLogic.getVehicleCatalog ? GameLogic.getVehicleCatalog() : (GameLogic.VEHICLES_FOR_SALE || []);
     const car = catalog.find(c => String(c.id) === String(carId));
@@ -296,43 +312,27 @@ export const buyVehicleLoan = (carId) => {
 
     if (!user.assets) user.assets = [];
     const hasPrimary = user.assets.some(a => a.category === 'vehicle' && a.isPrimary);
-    const cleanName = car.name.replace(/^New\s+/i, '');
-
-    const newAsset = {
-        id: Date.now(),
-        name: cleanName,
-        type: car.type,
-        purchasePrice: car.price,
-        value: car.price,
-        condition: car.condition,
-        reliability: car.reliability || 3,
-        statusBonus: car.statusBonus || 0,
-        valuationType: car.valuationType || 'standard',
-        category: "vehicle",
-        acquiredAge: user.age || 18,
-        isPrimary: !hasPrimary,
-        insured: false,
-        loan: {
-            principal: loanInfo.principal,
-            remainingBalance: loanInfo.principal,
-            monthlyPayment: loanInfo.monthlyPayment,
-            annualRate: loanInfo.annualRate
-        }
-    };
+    const newAsset = createVehicle(user, car, paint, !hasPrimary, {
+        principal: loanInfo.principal,
+        remainingBalance: loanInfo.principal,
+        monthlyPayment: loanInfo.monthlyPayment,
+        annualRate: loanInfo.annualRate
+    });
 
     user.assets.push(newAsset);
 
     GameLogic.adjustStat(user, 'happiness', 10);
-    addLog(`Financed a ${cleanName} with ${Utils.formatMoney(loanInfo.downPayment)} down (${Utils.formatMoney(loanInfo.monthlyPayment)}/mo loan). (+10 Happiness)`, 'good');
+    addLog(`Financed a ${vehicleLabel(newAsset)} with ${Utils.formatMoney(loanInfo.downPayment)} down (${Utils.formatMoney(loanInfo.monthlyPayment)}/mo loan). (+10 Happiness)`, 'good');
     saveGame();
 
     if (typeof UI.closeAllModals === 'function') UI.closeAllModals();
     UI.updateHeader(user);
     renderVehicleDealer();
-    UI.showModal("Auto Loan Approved!", `You financed a ${Utils.escapeHtml(cleanName)}! Down payment: ${Utils.formatMoney(loanInfo.downPayment)}. Monthly payment: ${Utils.formatMoney(loanInfo.monthlyPayment)}/mo.`);
+    UI.showModal("Auto Loan Approved!", `You financed a ${Utils.escapeHtml(vehicleLabel(newAsset))}! Down payment: ${Utils.formatMoney(loanInfo.downPayment)}. Monthly payment: ${Utils.formatMoney(loanInfo.monthlyPayment)}/mo.`);
 };
 
-export const openTradeInModal = (carId) => {
+export const openTradeInModal = (carId, paint) => {
+    const color = paintKey(paint);
     const user = state.gameState.user;
     const catalog = GameLogic.getVehicleCatalog ? GameLogic.getVehicleCatalog() : (GameLogic.VEHICLES_FOR_SALE || []);
     const car = catalog.find(c => String(c.id) === String(carId));
@@ -350,7 +350,6 @@ export const openTradeInModal = (carId) => {
 
     const vehicleRowsHtml = userVehicles.map(v => {
         const trade = GameLogic.calculateTradeInValue(v);
-        const style = GameLogic.getVehicleIcon(v.type);
 
         const cashDue = Math.max(0, car.price - trade.netEquity);
         const canAffordCash = user.money >= cashDue;
@@ -370,11 +369,11 @@ export const openTradeInModal = (carId) => {
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-2.5 min-w-0 flex-1">
                         <div class="w-9 h-9 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
-                            <i class="fas ${style.icon} ${style.color} text-sm"></i>
+                            ${ownedVehicleIcon(v)}
                         </div>
                         <div class="min-w-0 flex-1">
                             <h4 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(v.name)}</h4>
-                            <div class="text-[11px] text-slate-400">Cond: ${v.condition}% · Value: ${Utils.formatMoney(v.value)}</div>
+                            <div class="text-[11px] text-slate-400">${paintLabel(v)} · Cond: ${v.condition}% · Value: ${Utils.formatMoney(v.value)}</div>
                         </div>
                     </div>
                     <div class="text-right shrink-0">
@@ -384,12 +383,12 @@ export const openTradeInModal = (carId) => {
                 </div>
 
                 <div class="grid grid-cols-2 gap-2 pt-2 border-t border-slate-700/60 text-xs">
-                    <button type="button" data-action="executeTradeInPurchase" data-args="${car.id}, ${v.id}, 'cash'"
+                    <button type="button" data-action="executeTradeInPurchase" data-args="${car.id}, ${v.id}, 'cash', '${color}'"
                         ${canAffordCash ? '' : 'disabled'}
                         class="${canAffordCash ? 'bg-green-600 hover:bg-green-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-1.5 px-2 rounded-lg font-bold text-[11px] transition">
                         Cash (${Utils.formatMoney(cashDue)})
                     </button>
-                    <button type="button" data-action="executeTradeInPurchase" data-args="${car.id}, ${v.id}, 'loan'"
+                    <button type="button" data-action="executeTradeInPurchase" data-args="${car.id}, ${v.id}, 'loan', '${color}'"
                         ${canAffordDown ? '' : 'disabled'}
                         class="${canAffordDown ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-1.5 px-2 rounded-lg font-bold text-[11px] transition">
                         Finance (${Utils.formatMoney(remainingDown)} · ${Utils.formatMoney(monthlyEst)}/mo)
@@ -402,7 +401,8 @@ export const openTradeInModal = (carId) => {
     const modalContent = `
         <div class="space-y-3.5 text-left">
             <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 text-xs flex items-center justify-between gap-2">
-                <strong class="text-white text-sm truncate">${Utils.escapeHtml(targetDisplayName)}</strong>
+                <div class="w-12 h-12 shrink-0">${vehicleIcon(car.id, color)}</div>
+                <strong class="text-white text-sm truncate">${Utils.escapeHtml(targetDisplayName)} · ${paintLabel({ paint: color })}</strong>
                 <strong class="text-green-400 text-sm shrink-0">${Utils.formatMoney(car.price)}</strong>
             </div>
 
@@ -429,7 +429,7 @@ export const openTradeInModal = (carId) => {
     }
 };
 
-export const executeTradeInPurchase = (carId, tradeInAssetId, method) => {
+export const executeTradeInPurchase = (carId, tradeInAssetId, method, paint) => {
     const user = state.gameState.user;
     const catalog = GameLogic.getVehicleCatalog ? GameLogic.getVehicleCatalog() : (GameLogic.VEHICLES_FOR_SALE || []);
     const car = catalog.find(c => String(c.id) === String(carId));
@@ -444,7 +444,6 @@ export const executeTradeInPurchase = (carId, tradeInAssetId, method) => {
 
     const tradeAsset = user.assets[tradeIndex];
     const trade = GameLogic.calculateTradeInValue(tradeAsset);
-    const cleanName = car.name.replace(/^New\s+/i, '');
     const wasPrimary = !!tradeAsset.isPrimary;
     const hasOtherPrimary = user.assets.some(a => a.category === 'vehicle' && a.id !== tradeAsset.id && a.isPrimary);
 
@@ -456,35 +455,19 @@ export const executeTradeInPurchase = (carId, tradeInAssetId, method) => {
         }
 
         user.money -= cashDue;
-        user.assets.splice(tradeIndex, 1);
 
-        const newAsset = {
-            id: Date.now(),
-            name: cleanName,
-            type: car.type,
-            purchasePrice: car.price,
-            value: car.price,
-            condition: car.condition,
-            reliability: car.reliability || 3,
-            statusBonus: car.statusBonus || 0,
-            valuationType: car.valuationType || 'standard',
-            category: "vehicle",
-            acquiredAge: user.age || 18,
-            isPrimary: wasPrimary || !hasOtherPrimary,
-            insured: false,
-            loan: null
-        };
+        const newAsset = createVehicle(user, car, paint, wasPrimary || !hasOtherPrimary);
 
-        user.assets.push(newAsset);
+        user.assets.splice(tradeIndex, 1, newAsset);
 
-        addLog(`Traded in your ${tradeAsset.name} (${Utils.formatMoney(trade.netEquity)} credit) and bought a ${cleanName} for ${Utils.formatMoney(cashDue)} cash.`, 'good');
+        addLog(`Traded in your ${vehicleLabel(tradeAsset)} for ${Utils.formatMoney(trade.netEquity)} credit and bought a ${vehicleLabel(newAsset)} for ${Utils.formatMoney(cashDue)} cash.`, 'good');
         saveGame();
 
         if (typeof UI.closeAllModals === 'function') UI.closeAllModals();
         else UI.hideModal();
         UI.updateHeader(user);
         renderVehicleDealer();
-        UI.showModal("Trade-In Successful!", `You traded in your ${Utils.escapeHtml(tradeAsset.name)} for ${Utils.formatMoney(trade.netEquity)} credit and paid ${Utils.formatMoney(cashDue)} cash for your new ${Utils.escapeHtml(cleanName)}!`);
+        UI.showModal("Trade-In Successful!", `You traded in your ${Utils.escapeHtml(vehicleLabel(tradeAsset))} for ${Utils.formatMoney(trade.netEquity)} credit and paid ${Utils.formatMoney(cashDue)} cash for your new ${Utils.escapeHtml(vehicleLabel(newAsset))}!`);
     } else {
         const baseLoanInfo = GameLogic.calculateAutoLoan(car.price, 0.15, 4);
         const remainingDown = Math.max(0, baseLoanInfo.downPayment - trade.netEquity);
@@ -510,43 +493,27 @@ export const executeTradeInPurchase = (carId, tradeInAssetId, method) => {
 
         user.money -= remainingDown;
 
-        user.assets.splice(tradeIndex, 1);
 
-        const newAsset = {
-            id: Date.now(),
-            name: cleanName,
-            type: car.type,
-            purchasePrice: car.price,
-            value: car.price,
-            condition: car.condition,
-            reliability: car.reliability || 3,
-            statusBonus: car.statusBonus || 0,
-            valuationType: car.valuationType || 'standard',
-            category: "vehicle",
-            acquiredAge: user.age || 18,
-            isPrimary: wasPrimary || !hasOtherPrimary,
-            insured: false,
-            loan: adjustedPrincipal > 0 ? {
-                principal: adjustedPrincipal,
-                remainingBalance: adjustedPrincipal,
-                monthlyPayment: adjustedLoan.monthlyPayment,
-                annualRate: baseLoanInfo.annualRate
-            } : null
-        };
+        const newAsset = createVehicle(user, car, paint, wasPrimary || !hasOtherPrimary, adjustedPrincipal > 0 ? {
+            principal: adjustedPrincipal,
+            remainingBalance: adjustedPrincipal,
+            monthlyPayment: adjustedLoan.monthlyPayment,
+            annualRate: baseLoanInfo.annualRate
+        } : null);
 
-        user.assets.push(newAsset);
+        user.assets.splice(tradeIndex, 1, newAsset);
 
-        addLog(`Traded in your ${tradeAsset.name} and financed a ${cleanName} with ${Utils.formatMoney(remainingDown)} down (${Utils.formatMoney(adjustedLoan.monthlyPayment)}/mo loan).`, 'good');
+        addLog(`Traded in your ${vehicleLabel(tradeAsset)} and financed a ${vehicleLabel(newAsset)} with ${Utils.formatMoney(remainingDown)} down (${Utils.formatMoney(adjustedLoan.monthlyPayment)}/mo loan).`, 'good');
         saveGame();
 
         if (typeof UI.closeAllModals === 'function') UI.closeAllModals();
         else UI.hideModal();
         UI.updateHeader(user);
         renderVehicleDealer();
-        UI.showModal("Trade-In & Financing Approved!", `You traded in your ${Utils.escapeHtml(tradeAsset.name)} and financed your new ${Utils.escapeHtml(cleanName)}! Down payment: ${Utils.formatMoney(remainingDown)}. Monthly payment: ${Utils.formatMoney(adjustedLoan.monthlyPayment)}/mo.`);
+        UI.showModal("Trade-In & Financing Approved!", `You traded in your ${Utils.escapeHtml(vehicleLabel(tradeAsset))} and financed your new ${Utils.escapeHtml(vehicleLabel(newAsset))}! Down payment: ${Utils.formatMoney(remainingDown)}. Monthly payment: ${Utils.formatMoney(adjustedLoan.monthlyPayment)}/mo.`);
     }
 };
 
-export const buyVehicle = (carId) => {
-    buyVehicleCash(carId);
+export const buyVehicle = (carId, paint) => {
+    buyVehicleCash(carId, paint);
 };

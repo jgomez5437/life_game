@@ -1,3 +1,5 @@
+import { jest } from '@jest/globals';
+import { buildExportSavePayload, parseAndSanitizeImportedSave } from '../../../public/src/core/saveJsonIo.js';
 import { state } from '../../../public/src/core/state.js';
 import { GameLogic } from '../../../public/src/core/gameLogic.js';
 import { UI } from '../../../public/src/ui/ui.js';
@@ -168,6 +170,14 @@ describe('Car Dealership Compact UI & Purchase Modal Flow', () => {
         expect(document.getElementById('modal-overlay').classList.contains('hidden')).toBe(false);
         const firstTitle = document.getElementById('modal-title').textContent;
 
+        const blue = document.querySelector('#modal-content [aria-label="Blue"]');
+        blue.click();
+        await new Promise(resolve => setTimeout(resolve, 25));
+        expect(document.querySelector('#modal-content [aria-label="Blue paint"]')).not.toBeNull();
+        for (const action of ['buyVehicleCash', 'buyVehicleLoan', 'openTradeInModal']) {
+            expect(document.querySelector(`[data-action="${action}"]`).dataset.args).toContain("'blue'");
+        }
+
         const tradeBtn = document.querySelector('[data-action="openTradeInModal"]');
         expect(tradeBtn).not.toBeNull();
         tradeBtn.click();
@@ -175,10 +185,78 @@ describe('Car Dealership Compact UI & Purchase Modal Flow', () => {
 
         expect(document.getElementById('modal-title').textContent).toContain('Trade-In Towards');
 
+        const tradeActions = document.querySelectorAll('[data-action="executeTradeInPurchase"]');
+        expect(tradeActions).toHaveLength(2);
+        tradeActions.forEach(button => expect(button.dataset.args).toContain("'blue'"));
+
         // Back button inside trade-in modal pops back to vehicle details modal
         UI.hideModal();
         expect(document.getElementById('modal-overlay').classList.contains('hidden')).toBe(false);
         expect(document.getElementById('modal-title').textContent).toBe(firstTitle);
+        expect(document.querySelector('#modal-content [aria-pressed="true"]').title).toBe('Blue');
+        document.querySelector('[data-action="buyVehicleCash"]').click();
+        await new Promise(resolve => setTimeout(resolve, 25));
+        expect(state.gameState.user.assets[1].paint).toBe('blue');
+    });
+
+    test.each(['cash', 'loan'])('paint survives a %s trade-in and remains local to the new vehicle', method => {
+        buyVehicleCash(1, 'red');
+        const owned = state.gameState.user.assets[0];
+        expect(owned.paint).toBe('red');
+        executeTradeInPurchase(14, owned.id, method, 'green');
+        expect(state.gameState.user.assets).toHaveLength(1);
+        expect(state.gameState.user.assets[0]).toMatchObject({ modelId: 14, paint: 'green' });
+        expect(GameLogic.getVehicleCatalog().find(car => car.id === 14).paint).toBeUndefined();
+    });
+
+    test('two purchases of the same model keep independent finishes through save serialization', async () => {
+        const clock = jest.spyOn(Date, 'now').mockReturnValue(1700000000000);
+        try {
+            buyVehicleLoan(14, 'graphite');
+            buyVehicleCash(14, 'red');
+        } finally {
+            clock.mockRestore();
+        }
+        const backup = buildExportSavePayload(state.gameState);
+        const imported = parseAndSanitizeImportedSave(JSON.stringify(backup));
+        expect(imported.success).toBe(true);
+        state.gameState = imported.gameState;
+        const user = state.gameState.user;
+        expect(user.assets[0].id).not.toBe(user.assets[1].id);
+        user.age++;
+        GameLogic.updateOwnedVehicles(user, 0);
+        expect(user.assets[0].loan.remainingBalance).toBeLessThan(user.assets[0].loan.principal);
+        expect(user.assets.map(car => car.paint)).toEqual(['graphite', 'red']);
+        const { renderAssets, renderVehicleManager } = await import('../../../public/src/features/assets/assetsScreen.js');
+        renderAssets();
+        expect(document.querySelector('[data-action="renderVehicleManager"] svg').getAttribute('aria-label')).toBe('Graphite paint');
+        renderVehicleManager(user.assets[1].id);
+        expect(document.querySelector('#game-container svg[aria-label="Red paint"]')).not.toBeNull();
+    });
+
+    test('legacy string IDs and color labels identify the right vehicle during ownership actions', async () => {
+        const { setPrimaryVehicle, toggleInsureVehicle, confirmSellVehicle, openGiftVehicleModal, confirmGiftVehicle } =
+            await import('../../../public/src/features/assets/assetsScreen.js');
+        buyVehicleCash(27, 'blue');
+        buyVehicleCash(27, 'red');
+        UI.closeAllModals();
+        state.gameState.user.assets[1].id = '789';
+        state.gameState.user.relationships = [{ id: '15', name: 'Mia', status: 50 }];
+        setPrimaryVehicle(789);
+        toggleInsureVehicle(789);
+        const [blue, red] = state.gameState.user.assets;
+        expect(red).toMatchObject({ insured: true, isPrimary: true, paint: 'red' });
+        expect(blue).toMatchObject({ insured: false, isPrimary: false, paint: 'blue' });
+        confirmSellVehicle(789);
+        expect(document.getElementById('modal-content').textContent).toContain('BMW 3-Series Sedan (Red)');
+        UI.hideModal();
+        openGiftVehicleModal(789);
+        expect(document.getElementById('modal-content').textContent).toContain('BMW 3-Series Sedan (Red)');
+        confirmGiftVehicle(789, 15);
+        expect(state.gameState.user.assets).toEqual([blue]);
+        const saved = JSON.parse(localStorage.getItem('life_game_save'));
+        expect(saved.user.assets).toEqual([blue]);
+        expect(JSON.stringify(saved.lifeLog)).toContain('Gifted your BMW 3-Series Sedan (Red)');
     });
 
     test('openVehicleDetailsModal blocks underage players (< 16)', () => {
