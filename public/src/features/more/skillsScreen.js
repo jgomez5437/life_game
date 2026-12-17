@@ -1,3 +1,4 @@
+import { skillIcon } from '../../ui/skillIcons.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { addLog } from '../player/mainScreen.js';
@@ -143,7 +144,7 @@ function renderSkillSummaryCard(user, skill, livingParents) {
             <div class="flex items-start justify-between gap-2.5">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
                     <div class="w-10 h-10 rounded-xl ${palette.bg} ${palette.text} border ${palette.border} flex items-center justify-center text-base shrink-0 group-hover:scale-105 transition-transform">
-                        <i class="fas ${skill.icon}"></i>
+                        ${skillIcon(skill)}
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="font-bold text-white text-sm truncate group-hover:text-indigo-300 transition">${Utils.escapeHtml(skill.name)}</div>
@@ -275,19 +276,22 @@ function renderSkillsHubView(user, feedbackMsg, feedbackType) {
                 if (!lastSkill) return '';
                 const isInst = lastSkill.category === 'instruments';
                 const left = isInst ? instrumentPracticesLeft : practiceLeft;
+                const mastered = user.skills[lastSkill.key].xp >= 100;
+                const unavailable = mastered || left === 0;
+                const practiceStatus = mastered ? '100 XP' : `${left} practice${left === 1 ? '' : 's'} remaining this year`;
                 return `
                     <div class="mb-3">
-                        <button type="button" data-action="quickTrainLastSkill" class="w-full bg-indigo-950/60 hover:bg-indigo-900/70 border border-indigo-500/40 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition">
+                        <button type="button" data-action="quickTrainLastSkill" ${unavailable ? 'disabled' : ''} class="disabled:opacity-60 w-full bg-indigo-950/60 hover:bg-indigo-900/70 border border-indigo-500/40 rounded-xl px-3.5 py-2.5 flex items-center justify-between gap-2 text-left transition">
                             <div class="flex items-center gap-2.5 min-w-0">
                                 <div class="w-7 h-7 rounded-lg bg-indigo-500/20 text-indigo-300 flex items-center justify-center shrink-0">
-                                    <i class="fas fa-bolt text-xs"></i>
+                                    ${skillIcon(lastSkill)}
                                 </div>
                                 <div class="min-w-0">
                                     <div class="text-xs font-bold text-white truncate">Quick Train: ${Utils.escapeHtml(lastSkill.name)}</div>
-                                    <div class="text-[10px] text-indigo-300">${left} practice${left === 1 ? '' : 's'} remaining this year</div>
+                                    <div class="text-[10px] text-indigo-300">${practiceStatus}</div>
                                 </div>
                             </div>
-                            <span class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold shrink-0">Train</span>
+                            <span class="px-2.5 py-1 rounded-lg bg-indigo-600 text-white text-[11px] font-bold shrink-0">${mastered ? 'Mastered' : left === 0 ? 'Next year' : 'Train'}</span>
                         </button>
                     </div>
                 `;
@@ -563,7 +567,7 @@ function renderSkillDetailView(user, skill, feedbackMsg, feedbackType) {
                     <div class="flex items-start justify-between gap-3">
                         <div class="flex items-center gap-3 min-w-0">
                             <div class="w-11 h-11 rounded-xl ${palette.bg} ${palette.text} border ${palette.border} flex items-center justify-center text-lg shrink-0">
-                                <i class="fas ${skill.icon}"></i>
+                                ${skillIcon(skill)}
                             </div>
                             <div class="min-w-0">
                                 <h2 class="text-lg font-extrabold text-white leading-tight">${Utils.escapeHtml(skill.name)}</h2>
@@ -697,7 +701,6 @@ export function takeInstrumentLesson(skillKey) {
     const user = state.gameState?.user;
     if (!user) return;
 
-    user.lastPracticedSkillKey = skillKey;
     _selectedSkillKey = skillKey;
     const res = GameLogic.executeInstrumentLesson(user, skillKey);
     if (!res.success) {
@@ -705,6 +708,7 @@ export function takeInstrumentLesson(skillKey) {
         return;
     }
 
+    user.lastPracticedSkillKey = skillKey;
     SoundManager.play('study');
     checkPeriodicAchievements(user);
     addLog(res.message, 'good');
@@ -718,7 +722,6 @@ export function practiceSkill(skillKey) {
     const user = state.gameState?.user;
     if (!user) return;
 
-    user.lastPracticedSkillKey = skillKey;
     _selectedSkillKey = skillKey;
     const res = GameLogic.executePracticeSkill(user, skillKey);
     if (!res.success) {
@@ -726,6 +729,7 @@ export function practiceSkill(skillKey) {
         return;
     }
 
+    user.lastPracticedSkillKey = skillKey;
     SoundManager.play('study');
     checkPeriodicAchievements(user);
     addLog(res.message, 'good');
@@ -739,7 +743,6 @@ export function enrollSkillCourse(skillKey, tierNum) {
     const user = state.gameState?.user;
     if (!user) return;
 
-    user.lastPracticedSkillKey = skillKey;
     _selectedSkillKey = skillKey;
     const res = GameLogic.executeEnrollSkillCourse(user, skillKey, tierNum);
     if (!res.success) {
@@ -747,6 +750,7 @@ export function enrollSkillCourse(skillKey, tierNum) {
         return;
     }
 
+    user.lastPracticedSkillKey = skillKey;
     SoundManager.play('study');
     checkPeriodicAchievements(user);
     addLog(res.message, res.certified ? 'major' : 'good');
@@ -767,16 +771,9 @@ export function quickTrainLastSkill() {
         renderSkillsHub('Last trained skill could not be found.', 'bad');
         return;
     }
-    const st = GameLogic.getSkillState(user, skill.key);
-    const keepHubSelected = _selectedSkillKey;
     const res = GameLogic.executePracticeSkill(user, skill.key);
-    _selectedSkillKey = keepHubSelected;
-    if (!res.success && skill.category === 'instruments' && !st.parentApproved && (user.age || 0) < 18) {
-        _selectedSkillKey = skill.key;
-        renderSkillsHub(res.message, 'bad');
-        return;
-    }
     if (!res.success) {
+        if (res.needsPermission) _selectedSkillKey = skill.key;
         renderSkillsHub(res.message, 'bad');
         return;
     }

@@ -165,6 +165,68 @@ describe('Skills & Courses System and Game Integrations', () => {
         expect(migrated.user.skills.martial_arts.tiersCompleted).toContain(1);
     });
 
+    test('every skill has distinct artwork shared by its card, detail and Quick Train', () => {
+        const container = document.getElementById('game-container');
+        const designs = new Set();
+        setSkillsCategory('all');
+        for (const { key } of SKILL_TRACKS) {
+            state.gameState.user.lastPracticedSkillKey = key;
+            backToSkillsHub();
+            const selector = `svg[data-skill-icon="${key}"]`;
+            const card = container.querySelector(`[data-action="openSkillDetail"] ${selector}`);
+            expect(card).not.toBeNull();
+            expect(card.getAttribute('aria-hidden')).toBe('true');
+            const parsed = new DOMParser().parseFromString(card.outerHTML, 'image/svg+xml');
+            expect(parsed.documentElement.localName).toBe('svg');
+            designs.add(card.innerHTML);
+            expect(container.querySelector(`[data-action="quickTrainLastSkill"] ${selector}`).innerHTML).toBe(card.innerHTML);
+            openSkillDetail(key);
+            expect(container.querySelector(selector).innerHTML).toBe(card.innerHTML);
+        }
+        backToSkillsHub();
+        expect(designs.size).toBe(SKILL_TRACKS.length);
+    });
+
+    test('failed training keeps the previous shortcut and mastered skills cannot quick train', () => {
+        const user = state.gameState.user;
+        user.lastPracticedSkillKey = 'piano';
+        user.age = 5;
+        practiceSkill('coding');
+        takeInstrumentLesson('guitar');
+        enrollSkillCourse('design', 1);
+        expect(state.gameState.user.lastPracticedSkillKey).toBe('piano');
+        state.gameState.user.skills.piano.xp = 100;
+        backToSkillsHub();
+        const shortcut = document.querySelector('[data-action="quickTrainLastSkill"]');
+        expect(shortcut.querySelector('[data-skill-icon="piano"]')).not.toBeNull();
+        expect(shortcut.disabled).toBe(true);
+        expect(shortcut.textContent).toContain('Mastered');
+    });
+
+    test('icon clicks route from a filtered instrument card through practice and Quick Train', async () => {
+        await import('../../../public/src/core/actionRouter.js');
+        const click = async selector => {
+            const target = document.querySelector(selector);
+            expect(target).not.toBeNull();
+            target.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+            await new Promise(resolve => setTimeout(resolve, 0));
+        };
+        setSkillsCategory('instruments');
+        await click('[data-action="openSkillDetail"] [data-skill-icon="guitar"] path');
+        await click('[data-action="practiceSkill"]');
+        await click('[data-action="backToSkillsHub"]');
+        const shortcut = '[data-action="quickTrainLastSkill"]';
+        expect(document.querySelectorAll('[data-action="openSkillDetail"]')).toHaveLength(7);
+        expect(state.gameState.user.instrumentPracticesThisYear).toBe(1);
+        await click(shortcut + ' [data-skill-icon="guitar"] path');
+        await click(shortcut + ' [data-skill-icon="guitar"] path');
+        expect(state.gameState.user.instrumentPracticesThisYear).toBe(3);
+        expect(state.gameState.user.skillActionsThisYear).toBe(0);
+        expect(document.querySelector(shortcut).disabled).toBe(true);
+        expect(document.querySelector(shortcut).textContent).toContain('Next year');
+        setSkillsCategory('all');
+    });
+
     test('renderSkillsHub renders full-screen Skills Hub, filters categories, navigates to Skill Detail view, and closes to More Options', () => {
         renderSkillsHub();
         const container = document.getElementById('game-container');
