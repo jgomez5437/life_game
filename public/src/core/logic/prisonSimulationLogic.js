@@ -111,11 +111,11 @@ export function initPrisonState(user, verdictResult) {
     if (Array.isArray(user.relationships)) {
         user.relationships.forEach(rel => {
             if (rel.category === 'spouse' || rel.category === 'partner') {
-                rel.status = Math.max(0, (rel.status || 50) - 20);
+                rel.status = Math.max(0, (rel.status ?? 50) - 20);
             } else if (rel.category === 'friend') {
-                rel.status = Math.max(0, (rel.status || 50) - 25);
+                rel.status = Math.max(0, (rel.status ?? 50) - 25);
             } else {
-                rel.status = Math.max(0, (rel.status || 50) - 15);
+                rel.status = Math.max(0, (rel.status ?? 50) - 15);
             }
         });
     }
@@ -253,16 +253,18 @@ export function processPrisonAgeUp(user) {
 
                 // Differentiated relationship decay
                 if (rel.category === 'spouse' || rel.category === 'partner') {
-                    rel.status = Math.max(0, (rel.status || 50) - 12);
+                    rel.status = Math.max(0, (rel.status ?? 50) - 12);
                 } else if (rel.category === 'friend') {
-                    rel.status = Math.max(0, (rel.status || 50) - 20);
-                    if (rel.status < 15) {
+                    rel.status = Math.max(0, (rel.status ?? 50) - 20);
+                    // A suspended contract keeps this contact available after release.
+                    const onStaff = rel.staffRole && user.clubStaff?.includes(rel.staffRole);
+                    if (rel.status < 15 && !onStaff) {
                         events.push(`Your friend ${rel.name} stopped taking your prison calls and abandoned contact.`);
                         user.relationships.splice(i, 1);
                         continue;
                     }
                 } else {
-                    rel.status = Math.max(0, (rel.status || 50) - 8);
+                    rel.status = Math.max(0, (rel.status ?? 50) - 8);
                 }
             }
 
@@ -625,7 +627,7 @@ export function useContrabandPhone(user, phoneAction, targetId = null) {
         const rel = (user.relationships || []).find(r => String(r.id) === String(targetId));
         if (!rel) return { success: false, msg: "Contact not found." };
 
-        rel.status = Math.min(100, (rel.status || 50) + 20);
+        rel.status = Math.min(100, (rel.status ?? 50) + 20);
         adjustStat(user, 'happiness', 10);
         return {
             success: true,

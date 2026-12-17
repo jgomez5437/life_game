@@ -371,7 +371,7 @@ export function spinSlotMachine(user, betAmount, injectedReels = null) {
  * @param {number} tier - 1 (Local), 2 (Cross-Country), 3 (Luxury)
  * @param {number} [roll=Math.random()] - Injectable random roll
  */
-export function calculateTripOutcome(tier, roll = Math.random()) {
+export function calculateTripOutcome(tier, roll = Math.random(), guarded = false) {
     let baseHealthBoost = 0;
     let baseHappinessBoost = 0;
     let baseCost = 0;
@@ -397,16 +397,18 @@ export function calculateTripOutcome(tier, roll = Math.random()) {
     const events = [
         { msg: "You had a perfectly relaxing trip.", healthMod: 0, happinessMod: 5, moneyMod: 0 },
         { msg: "You found a hidden gem and felt completely revitalized!", healthMod: 5, happinessMod: 10, moneyMod: 0 },
-        { msg: "You were attacked on vacation.", healthMod: -20, happinessMod: -25, moneyMod: 0 },
+        { preventable: true, msg: "You were attacked on vacation.", healthMod: -20, happinessMod: -25, moneyMod: 0 },
         { msg: "You got food poisoning from a shady restaurant.", healthMod: -5, happinessMod: -10, moneyMod: 0 },
-        { msg: "You lost your wallet at the beach.", healthMod: 0, happinessMod: -10, moneyMod: -200 },
+        { preventable: true, msg: "You lost your wallet at the beach.", healthMod: 0, happinessMod: -10, moneyMod: -200 },
         { msg: "You won a local contest and got some cash!", healthMod: 0, happinessMod: 15, moneyMod: 300 },
         { msg: "Your luggage was lost, ruining your mood.", healthMod: -2, happinessMod: -15, moneyMod: 0 },
         { msg: "You met a fantastic new friend who showed you around.", healthMod: 3, happinessMod: 10, moneyMod: 0 }
     ];
 
     const eventIndex = Math.floor(roll * events.length);
-    const selectedEvent = events[eventIndex];
+    const selectedEvent = guarded && events[eventIndex].preventable
+        ? { msg: 'Your bodyguard kept you safe on vacation.', healthMod: 0, happinessMod: 0, moneyMod: 0 }
+        : events[eventIndex];
 
     const finalHealthBoost = baseHealthBoost + selectedEvent.healthMod;
     const finalHappinessBoost = Math.max(0, baseHappinessBoost + (selectedEvent.happinessMod || 0));

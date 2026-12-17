@@ -286,6 +286,7 @@ export const GameLogic = {
     launchIPO: businessFinance.launchIPO,
     calculateUserMonthlyIncome: businessFinance.calculateUserMonthlyIncome,
     calculateUserMonthlyOutflow: businessFinance.calculateUserMonthlyOutflow,
+    calculateNetWorth: businessFinance.calculateNetWorth,
     calculateFinancialBreakdown: businessFinance.calculateFinancialBreakdown,
     COUNTRY_TAX_MULTIPLIERS: businessFinance.COUNTRY_TAX_MULTIPLIERS,
     getCountryTaxMultiplier: businessFinance.getCountryTaxMultiplier,

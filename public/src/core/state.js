@@ -98,23 +98,27 @@ export function hasPurchasedPack(packId) {
  * @param {'neutral'|'good'|'bad'|'major'|'green'} type 
  */
 export function addLog(msg, type = 'neutral') {
-    const currentAge = state.gameState?.user?.age ?? 0;
+    appendLifeEvent(state.gameState, msg, type);
+}
+
+export function appendLifeEvent(game, msg, type) {
+    const currentAge = game?.user?.age ?? 0;
     let color = 'text-slate-400';
     if (type === 'good') color = 'text-green-400';
     else if (type === 'bad') color = 'text-red-400';
     else if (type === 'major') color = 'text-yellow-400 font-bold';
     else if (type === 'green') color = 'text-green-400';
 
-    if (!state.gameState) return;
-    if (!Array.isArray(state.gameState.lifeLog)) {
-        state.gameState.lifeLog = [];
+    if (!game) return;
+    if (!Array.isArray(game.lifeLog)) {
+        game.lifeLog = [];
     }
 
-    let ageLog = state.gameState.lifeLog.find(l => l.age === currentAge);
+    let ageLog = game.lifeLog.find(l => l.age === currentAge);
     if (ageLog) {
         ageLog.events.push({ msg, color });
     } else {
-        state.gameState.lifeLog.unshift({ 
+        game.lifeLog.unshift({
             age: currentAge, 
             events: [{ msg, color }] 
         });

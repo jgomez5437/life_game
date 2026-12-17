@@ -1,3 +1,7 @@
+import { showStaff } from './clubStaff.js';
+export { manageClubStaff } from './clubStaff.js';
+import { clubCard } from './privateClub.js';
+export { openPrivateClub, chooseClubOffer, previewClubPaint } from './privateClub.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { getAchievementProgress } from '../../core/achievementManager.js';
@@ -212,6 +216,8 @@ export function renderMoreDashboard() {
                     </div>
                 </div>
 
+                ${clubCard(state.gameState)}
+
                 <!-- 2. LIFESTYLE & FUN -->
                 <div class="space-y-1.5 text-left">
                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-400 px-1 flex items-center gap-1.5">
@@ -347,4 +353,10 @@ export function renderMoreDashboard() {
             </div>
         </div>
     `;
+}
+
+export function returnToClubStaff() {
+    renderMoreDashboard();
+    const user = state.gameState?.user;
+    if (user?.clubMember && !user.inPrison && !UI.isModalOpen()) showStaff(user);
 }

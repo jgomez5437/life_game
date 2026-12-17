@@ -85,7 +85,7 @@ function hashSeed(str) {
 }
 
 // mulberry32
-function makeRng(seedStr) {
+export function makeRng(seedStr) {
     let a = hashSeed(seedStr);
     return function rng() {
         a |= 0; a = (a + 0x6D2B79F5) | 0;

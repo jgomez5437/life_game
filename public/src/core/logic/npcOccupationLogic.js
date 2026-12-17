@@ -342,7 +342,7 @@ export function enrollNPCInUniversity(person, major) {
 }
 
 export function progressNPCOccupation(person, userAge, city = null, rng = Math.random, options = {}) {
-    if (!person) return null;
+    if (!person || person.staffRole) return null;
 
     const hadMissingOcc = !person.occupation;
     repairNPCOccupationMetadata(person, city);

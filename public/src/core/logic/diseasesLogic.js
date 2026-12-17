@@ -1,3 +1,4 @@
+import { hasStaff } from '../clubBenefits.js';
 import { Utils } from '../../ui/utils.js';
 import { adjustStat, isAlive } from './playerStatsLogic.js';
 
@@ -544,6 +545,7 @@ export function processAnnualDiseases(user, rolls = {}) {
         if (user.gymMembership) chance -= 0.02;
         if (user.hasBetterDiet || (user.diet && user.diet !== 'junk')) chance -= 0.02;
         chance = Math.max(0.06, Math.min(0.25, chance));
+        if (hasStaff(user, 'physician')) chance *= 0.5;
 
         const contractionRoll = rolls.contractionRoll !== undefined ? rolls.contractionRoll : Math.random();
         if (contractionRoll < chance) {

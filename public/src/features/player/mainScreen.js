@@ -1,3 +1,4 @@
+import { checkClubMembership, finishStaffYear } from '../../core/clubMembership.js';
 import { closeSocialYear, socialSummary } from '../../core/logic/socialMediaLogic.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state, hasPurchasedPack, addLog } from '../../core/state.js';
@@ -59,6 +60,7 @@ function checkActionTaken(user) {
     if (user.skillActionsThisYear) user.skillActionsThisYear = 0;
     if (user.instrumentPracticesThisYear) user.instrumentPracticesThisYear = 0;
     if (user.instrumentLessonsThisYear) user.instrumentLessonsThisYear = 0;
+    if (user.clubRetreats) user.clubRetreats = 0;
     if (user.gymVisitsThisYear) user.gymVisitsThisYear = 0;
     if (user.scholarshipTried) user.scholarshipTried = false;
     if (user.parentsTried) user.parentsTried = false;
@@ -111,11 +113,12 @@ export async function ageUp() {
             }
             handlePregnancy(user);
             if (user.age >= 18 && typeof GameLogic.processInvestmentsAgeUp === 'function') {
-                GameLogic.processInvestmentsAgeUp(user);
+                GameLogic.processInvestmentsAgeUp(user, { prisonYear: true });
             }
             if (typeof GameLogic.processMortgagePayments === 'function') {
                 GameLogic.processMortgagePayments(user);
             }
+            checkClubMembership(currentState, { birthday: true });
             checkActionTaken(user);
             if (prisonRes.released) {
                 addLog(prisonRes.message, 'good');
@@ -163,6 +166,7 @@ export async function ageUp() {
         handleMarket(user);
         handleLifeEvents(user);
         handleRelationships(user);
+        finishStaffYear(currentState);
         handlePregnancy(user);
         handleAppearanceAging(user);
         EventManager.evaluateAgeUpEvents(user, currentState);
@@ -188,6 +192,8 @@ export async function ageUp() {
                 }
             });
         }
+
+        checkClubMembership(currentState, { birthday: true });
 
         // 4. Empty Year Validation (The Fix)
         const currentAgeLog = currentState.lifeLog.find(l => l.age === user.age);

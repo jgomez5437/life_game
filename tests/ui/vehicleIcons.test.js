@@ -1,10 +1,12 @@
+import { cars } from '../../public/src/features/more/clubOffers.js';
 import { GameLogic } from '../../public/src/core/gameLogic.js';
 import { vehicleIcon, vehiclePaints } from '../../public/src/ui/vehicleIcons.js';
 import { ownedVehicleIcon } from '../../public/src/features/assets/vehicleAppearance.js';
 
 test('each catalog model has unique artwork in every finish', () => {
     const seen = new Set();
-    for (const model of GameLogic.VEHICLES_FOR_SALE) {
+    const catalog = [...GameLogic.VEHICLES_FOR_SALE, ...cars];
+    for (const model of catalog) {
         for (const [color, { body, shade }] of Object.entries(vehiclePaints)) {
             const svg = vehicleIcon(model.id, color);
             const image = new DOMParser().parseFromString(svg, 'image/svg+xml').documentElement;
@@ -16,7 +18,7 @@ test('each catalog model has unique artwork in every finish', () => {
             seen.add(image.innerHTML);
         }
     }
-    expect(seen.size).toBe(GameLogic.VEHICLES_FOR_SALE.length * 5);
+    expect(seen.size).toBe(catalog.length * 5);
 });
 
 test('old vehicle names resolve to white artwork without trusting arbitrary save data', () => {

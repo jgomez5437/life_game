@@ -1,3 +1,4 @@
+import { gymLimit, hasStaff } from '../../core/clubBenefits.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { addLog, renderLifeDashboard } from '../player/mainScreen.js';
@@ -40,7 +41,7 @@ function buildGymModalHtml(user, feedbackBanner = '') {
     const { boost, cost } = GameLogic.calculateOneTimeGymVisit();
     const isMember = Boolean(user.gymMembership);
     const workoutCostLabel = isMember ? 'Free (Member)' : Utils.formatMoney(cost);
-    const maxGymVisits = 4;
+    const maxGymVisits = gymLimit(user);
     const visitsUsed = user.gymVisitsThisYear || 0;
     const visitsLeft = Math.max(0, maxGymVisits - visitsUsed);
     const dietKey = user.diet || (user.hasBetterDiet ? 'balanced' : 'junk');
@@ -64,7 +65,7 @@ function buildGymModalHtml(user, feedbackBanner = '') {
                     ${isMember ? '<span class="text-[10px] bg-blue-600 text-white font-bold px-2 py-0.5 rounded-full">ACTIVE</span>' : ''}
                 </div>
                 <div class="text-xs text-slate-400 mt-0.5">
-                    ${isMember ? '$50/mo ($600/yr) • Unlimited free workouts &amp; +1 annual Health' : 'Pay $20 per visit or join for $50/mo'}
+                    ${isMember ? '$50/mo ($600/yr) • Free workouts &amp; +1 annual Health' : 'Pay $20 per visit or join for $50/mo'}
                 </div>
                 <div class="text-[11px] text-cyan-300 font-semibold mt-1">
                     Annual sessions remaining: ${visitsLeft} / ${maxGymVisits}${(dietPlan?.gymBonus || 1) > 1 ? ' · Keto +Gym Bonus Active' : ''}
@@ -72,7 +73,7 @@ function buildGymModalHtml(user, feedbackBanner = '') {
             </div>
 
             <button type="button" data-action="visitGymOneTime" ${visitsLeft <= 0 ? 'disabled' : ''} class="w-full ${visitsLeft <= 0 ? 'bg-slate-700 opacity-60 cursor-not-allowed' : 'bg-blue-600 hover:bg-blue-500'} text-white font-bold py-2.5 px-4 rounded-xl text-xs transition flex items-center justify-between">
-                <span class="flex items-center gap-2"><i class="fas fa-dumbbell"></i> ${visitsLeft <= 0 ? 'Annual Limit Reached (4/4)' : `Workout Today (+${effectiveBoost} Health, +Looks, +3 Happiness)`}</span>
+                <span class="flex items-center gap-2"><i class="fas fa-dumbbell"></i> ${visitsLeft <= 0 ? `Annual Limit Reached (${maxGymVisits}/${maxGymVisits})` : `Workout Today (+${effectiveBoost} Health, +Looks, +3 Happiness)`}</span>
                 <span class="font-extrabold">${workoutCostLabel}</span>
             </button>
 
@@ -95,8 +96,8 @@ export function visitGymOneTime() {
         UI.showModal("Too Young", "You must be at least 12 to go to the gym.");
         return;
     }
-    if ((user.gymVisitsThisYear || 0) >= 4) {
-        UI.showModal("Annual Limit Reached", "You've already completed all 4 gym sessions this year. Rest up and come back next year!");
+    if ((user.gymVisitsThisYear || 0) >= gymLimit(user)) {
+        UI.showModal("Annual Limit Reached", `You've already completed all ${gymLimit(user)} gym sessions this year. Rest up and come back next year!`);
         return;
     }
     const { boost, cost } = GameLogic.calculateOneTimeGymVisit();
@@ -487,7 +488,7 @@ export function bookTrip(tier) {
         return;
     }
     
-    const outcome = GameLogic.calculateTripOutcome(tier);
+    const outcome = GameLogic.calculateTripOutcome(tier, undefined, hasStaff(user, 'guard'));
     if (user.money < outcome.cost) {
         UI.showModal("Not enough money", "You cannot afford this trip.");
         return;

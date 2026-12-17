@@ -36,6 +36,18 @@ describe('Age Up State Persistence & Refresh Protection', () => {
         jest.restoreAllMocks();
     });
 
+    test('a paid staff contract renews on age-up and survives the slot save', async () => {
+        state.gameState = {
+            user: { username: 'Club', age: 30, money: 3000000, health: 100, happiness: 100,
+                city: 'Miami', assets: [], relationships: [], clubMember: true, clubTier: 6, clubStaff: ['chef'] },
+            lifeLog: [], snapshots: [], _slotId: 'slot_1'
+        };
+        await ageUp();
+        const saved = getSlotsStore().slots.slot_1.data;
+        expect(saved.user).toMatchObject({ clubTier: 1, clubProcessedAge: 31, clubStaff: ['chef'] });
+        expect(saved.lifeLog.flatMap(row => row.events).filter(event => event.msg.includes('for renewals'))).toHaveLength(1);
+    });
+
     test('ageUp increments age and immediately persists to life_game_slots, life_game_save, and guestStorage', async () => {
         state.gameState = {
             user: {
@@ -61,9 +73,11 @@ describe('Age Up State Persistence & Refresh Protection', () => {
         saveToSlot('slot_1', 'TestHero');
 
         // Age up to 21
+        state.gameState.user.clubRetreats = 2;
         await ageUp();
 
         expect(state.gameState.user.age).toBe(21);
+        expect(state.gameState.user.clubRetreats).toBe(0);
 
         // Check life_game_slots in localStorage
         const storeRaw = localStorage.getItem('life_game_slots');

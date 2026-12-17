@@ -211,6 +211,11 @@ export const ACTION_TO_MODULE = {
 
     // More, Settings & Casino
     renderMoreDashboard: 'more',
+    openPrivateClub: 'more',
+    returnToClubStaff: 'more',
+    manageClubStaff: 'more',
+    previewClubPaint: 'more',
+    chooseClubOffer: 'more',
     openGymModal: 'more',
     buyGymMembership: 'more',
     cancelGymMembership: 'more',
