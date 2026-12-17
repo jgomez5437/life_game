@@ -199,7 +199,7 @@ export function ensureBusinessState(user) {
     normalizeBusinessQuarterState(user);
 
     if (typeof user.isPublic !== 'boolean') user.isPublic = false;
-    if (!user.hqTier) user.hqTier = 'garage';
+    if (!HQ_TIERS.some(h => h.id === user.hqTier)) user.hqTier = 'garage';
     if (!user.marketingLevels) user.marketingLevels = { social_ads: 0, seo_content: 0, influencers: 0, b2b_sales: 0 };
     if (!user.teamRoles) {
         const empCount = user.employees || 5;

@@ -1,3 +1,4 @@
+import { businessIcon } from '../../ui/businessIcons.js';
 import { state } from '../../core/state.js';
 import { Utils } from '../../ui/utils.js';
 import { SUPPLIERS } from '../../core/constants.js';
@@ -133,11 +134,12 @@ export function renderTabOverview(user, ind, hq, valuation, overhead) {
             <!-- HQ Snapshot Card -->
             <div class="bg-gradient-to-r from-slate-900 via-indigo-950/80 to-slate-900 border border-slate-700 rounded-2xl p-4 shadow-sm">
                 <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
-                    <div>
-                        <div class="text-[10px] text-indigo-400 uppercase font-bold tracking-wider flex items-center gap-1.5">
-                            <i class="fas ${hq.icon}"></i> Headquarters
+                    <div class="flex items-center gap-2.5 min-w-0">
+                        ${businessIcon(hq.id)}
+                        <div class="min-w-0">
+                            <div class="text-[10px] text-indigo-400 uppercase font-bold tracking-wider">Headquarters</div>
+                            <h2 class="text-base sm:text-lg font-bold text-white">${hq.name}</h2>
                         </div>
-                        <h2 class="text-base sm:text-lg font-bold text-white">${hq.name}</h2>
                     </div>
                     <span class="text-xs font-bold px-2.5 py-1 rounded-lg bg-slate-800/90 text-slate-200 border border-slate-700">
                         Reputation: <span class="text-indigo-300">${user.businessReputation || 50}/100</span>
@@ -331,7 +333,7 @@ export function renderTabOperations(user, ind, hq, overhead) {
                     <div>
                         <div class="text-[10px] uppercase font-bold text-indigo-400 tracking-wider mb-1">Current Headquarters</div>
                         <div class="flex items-center gap-2.5">
-                            <i class="fas ${hq.icon} text-xl text-indigo-400"></i>
+                            ${businessIcon(hq.id)}
                             <div>
                                 <div class="font-bold text-white text-sm">${hq.name}</div>
                                 <div class="text-xs text-slate-400">Max Staff: ${hq.maxEmployees} · ${hq.capacityBonus}x Output · ${Utils.formatMoney(hq.monthlyRent)}/mo</div>

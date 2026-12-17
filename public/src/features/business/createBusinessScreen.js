@@ -1,3 +1,5 @@
+import { saveGame } from '../../core/main.js';
+import { businessIcon } from '../../ui/businessIcons.js';
 import { state } from '../../core/state.js';
 import { renderActivities } from '../career/occupationScreen.js';
 import { addLog } from '../player/mainScreen.js';
@@ -69,11 +71,9 @@ export function renderBusinessSetup() {
                                  data-action="selectIndustry" data-args="&apos;${key}&apos;" id="ind-${key}">
                                 <div>
                                     <div class="flex items-start gap-3 mb-2">
-                                        <div class="w-10 h-10 bg-slate-900 rounded-lg flex items-center justify-center text-blue-400 shrink-0">
-                                            <i class="fas ${ind.icon} text-lg"></i>
-                                        </div>
+                                        ${businessIcon(ind.id)}
                                         <div class="min-w-0 grow">
-                                            <div class="flex justify-between items-start gap-1">
+                                            <div class="flex flex-wrap justify-between items-start gap-1">
                                                 <div class="font-bold text-white text-sm leading-tight">${ind.name}</div>
                                                 <span class="text-[9px] font-bold uppercase px-1.5 py-0.5 rounded bg-slate-900 text-indigo-300 border border-indigo-500/30 shrink-0">
                                                     ${ind.modelType}
@@ -83,7 +83,7 @@ export function renderBusinessSetup() {
                                         </div>
                                     </div>
                                 </div>
-                                <div class="flex items-center justify-between gap-2 text-xs font-bold pt-2 border-t border-slate-700/70">
+                                <div class="flex flex-wrap items-center justify-between gap-2 text-xs font-bold pt-2 border-t border-slate-700/70">
                                     <span class="${canAfford ? 'text-green-400' : 'text-rose-400'}">Capital: ${Utils.formatCompactMoney(ind.startupCost)}</span>
                                     <span class="text-indigo-300">${ind.valuationMultiple}x ARR</span>
                                     <span class="text-[10px] px-1.5 py-0.5 rounded ${canAfford ? 'bg-emerald-950/60 text-emerald-300 border border-emerald-500/30' : 'bg-rose-950/60 text-rose-300 border border-rose-500/30'}">
@@ -125,6 +125,7 @@ export function renderBusinessSetup() {
 
 export function selectIndustry(key) {
     const user = state.gameState.user;
+    if (!user || user.hasBusiness || !Object.hasOwn(BUSINESS_INDUSTRIES, key)) return;
     user.industry = key;
     document.querySelectorAll('.industry-card').forEach(card => {
         card.classList.remove('border-blue-500', 'bg-slate-700');
@@ -157,6 +158,7 @@ export function selectSupplier(id) {
 
 export function initBusiness() {
     const user = state.gameState.user;
+    if (!user || user.hasBusiness) return;
     const name = get('inp-comp-name')?.value;
     const validation = GameLogic.sanitizeBusinessName(name);
 
@@ -169,7 +171,7 @@ export function initBusiness() {
 
     const indKey = user.industry || 'tech_saas';
     const ind = BUSINESS_INDUSTRIES[indKey];
-    if (!ind) {
+    if (!Object.hasOwn(BUSINESS_INDUSTRIES, indKey)) {
         UI.showModal('Select Industry', 'Please select an industry first.');
         return;
     }
@@ -214,5 +216,6 @@ export function initBusiness() {
     UI.updateHeader(user);
 
     addLog(`Founded ${finalCompanyName} (${ind.name})! Invested ${Utils.formatMoney(ind.startupCost)}. (+15 Happiness)`, 'good');
+    saveGame();
     renderBusinessDashboard();
 }
