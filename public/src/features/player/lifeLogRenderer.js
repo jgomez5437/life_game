@@ -288,12 +288,15 @@ export function renderOnboardingTipHtml(user) {
     `;
 }
 
-function updateLifeHistoryDomInPlace() {
+function updateLifeHistoryDomInPlace({ preserveScroll = false } = {}) {
     if (typeof document === 'undefined') return;
     const listEl = document.getElementById('life-history-list');
     if (!listEl || !state.gameState?.user) return;
     const isCompact = typeof localStorage !== 'undefined' && localStorage.getItem('life_game_compact') === 'true';
     listEl.innerHTML = renderLifeLogEntriesHtml(state.gameState.lifeLog || [], state.gameState.user, isCompact);
+
+    const scroll = document.getElementById('life-history-scroll');
+    if (scroll && !preserveScroll) scroll.scrollTop = 0;
 
     const chips = document.querySelectorAll('#life-log-filter-chips [data-log-filter]');
     chips.forEach(btn => {
@@ -321,5 +324,5 @@ export function setLifeLogSearch(query = '') {
 
 export function expandEarlierLifeLogs() {
     _visibleYearsLimit += 12;
-    updateLifeHistoryDomInPlace();
+    updateLifeHistoryDomInPlace({ preserveScroll: true });
 }

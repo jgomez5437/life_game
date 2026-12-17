@@ -11,7 +11,6 @@ import {
     filterLifeLogs,
     renderLifeLogSection,
     setLifeLogFilter,
-    setLifeLogSearch,
     expandEarlierLifeLogs,
     resetLifeLogView
 } from '../../public/src/features/player/lifeLogRenderer.js';
@@ -146,7 +145,7 @@ describe('Milestone 2 QOL, Save I/O, ActionRouter & Accessibility', () => {
         });
     });
 
-    test('Year-End Recap, Life Log filtering, search, and 12-year pagination work seamlessly', () => {
+    test('Year-End Recap, Life Log filtering, search, and 12-year pagination work seamlessly', async () => {
         const preSnap = { money: 10000, netWorth: 10000, health: 80, happiness: 70, smarts: 60, looks: 60, bizCash: 0 };
         state.gameState.user.money = 25000;
         state.gameState.user.health = 82;
@@ -175,12 +174,29 @@ describe('Milestone 2 QOL, Save I/O, ActionRouter & Accessibility', () => {
         expect(document.getElementById('life-history-list').innerHTML).toContain('Show Earlier Years (4 more)');
         expect(document.getElementById('life-history-list').innerHTML).toContain('Tax -');
 
+        const scroll = document.getElementById('life-history-scroll');
+        scroll.scrollTop = 200;
         setLifeLogFilter('bad');
+        expect(scroll.scrollTop).toBe(0);
         expect(document.querySelectorAll('#life-history-list [data-log-age]').length).toBe(8);
         setLifeLogFilter('all');
+        scroll.scrollTop = 300;
         expandEarlierLifeLogs();
+        expect(scroll.scrollTop).toBe(300);
         expect(document.querySelectorAll('#life-history-list [data-log-age]').length).toBe(16);
-        setLifeLogSearch('cold');
+        const search = document.getElementById('life-log-search-input');
+        search.focus();
+        search.value = 'cold';
+        const handler = jest.spyOn(routeHandlers, 'setLifeLogSearch');
+        try {
+            search.dispatchEvent(new Event('input', { bubbles: true }));
+            expect(handler).toHaveBeenCalledWith('cold');
+            await handler.mock.results[0].value;
+        } finally {
+            handler.mockRestore();
+        }
+        expect(document.activeElement).toBe(search);
+        expect(scroll.scrollTop).toBe(0);
         expect(document.querySelectorAll('#life-history-list [data-log-age]').length).toBe(8);
     });
 
