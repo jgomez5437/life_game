@@ -15,12 +15,20 @@ const signed = n => (n > 0 ? '+' : '') + number(n);
 const audience = id => id === 'youtube' ? 'subscribers' : 'followers';
 const badge = '<i class="fas fa-circle-check text-sky-400" aria-label="Verified" title="Verified"></i>';
 
+// Keep platform marks visible when the shared icon font is unavailable.
+const note = 'M13 2h3.6c.2 3.2 2.2 5.1 5.4 5.4V11a10 10 0 0 1-5.4-1.7v6.3a6.7 6.7 0 1 1-7.9-6.5v3.7a3.1 3.1 0 1 0 4.3 2.8Z';
+const marks = {
+    instagram: '<g stroke="currentColor" fill="none" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.7"/></g><circle cx="18" cy="6" r="1.3"/>',
+    youtube: '<path fill-rule="evenodd" d="M12 3.6C1 3.6 0 4 0 12s1 8.4 12 8.4S24 20 24 12s-1-8.4-12-8.4ZM9.6 8.2v7.6l6.6-3.8Z"/>',
+    facebook: '<path d="M14.3 23V13h3.4l.6-4h-4V6.5c0-1.1.4-1.8 2-1.8h2.2V1.2A23 23 0 0 0 15.3 1C12 1 10 3 10 6.3V9H6.5v4H10v10Z"/>',
+    tiktok: `<path fill="#25f4ee" transform="translate(-1 -1)" d="${note}"/><path fill="#fe2c55" transform="translate(1 1)" d="${note}"/><path d="${note}"/>`,
+    x: '<path d="M18.9 2H22l-7.5 8.6L23.3 22h-6.9L11 15 4.9 22H1.8l7.8-8.9L1.2 2h7.1l4.9 6.5L18.9 2Zm-1.2 18h1.9L7.2 3.9H5.1L17.7 20Z"/>'
+};
+
 function logo(id) {
-    // The installed Font Awesome 6.4.0 predates the X rebrand.
-    const icon = id === 'x'
-        ? '<svg viewBox="0 0 24 24" width="22" fill="currentColor"><path d="M18.9 2H22l-7.5 8.6L23.3 22h-6.9L11 15 4.9 22H1.8l7.8-8.9L1.2 2h7.1l4.9 6.5L18.9 2Zm-1.2 18h1.9L7.2 3.9H5.1L17.7 20Z"/></svg>'
-        : `<i class="fa-brands fa-${id}"></i>`;
-    return `<span class="sm-logo sm-${id}" aria-hidden="true">${icon}</span>`;
+    return `<span class="sm-logo sm-${id}" aria-hidden="true">
+        <svg viewBox="0 0 24 24" width="25" height="25" fill="currentColor">${marks[id]}</svg>
+    </span>`;
 }
 
 function button(id, action, label, style = '', disabled = false) {
@@ -121,7 +129,7 @@ function profile(user, id, a) {
     </section>
     ${opportunities(user, id, a)}
     ${a.history.length ? `<section class="sm-panel"><h3>Recent posts</h3>${a.history.map(post =>
-        `<div class="sm-row"><div class="sm-fill"><strong>${post.format} · ${post.outcome}</strong>
+        `<div class="sm-row"><div class="sm-fill"><strong>${post.format} · ${post.removed ? 'Removed' : post.outcome}</strong>
             <small>Age ${post.age} · ${number(post.views)} views · ${money(post.revenue)}</small></div>
             <b>${signed(post.change)}</b></div>`).join('')}</section>` : ''}`;
 }

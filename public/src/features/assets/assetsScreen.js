@@ -1,4 +1,4 @@
-import { socialAge, socialSummary } from '../../core/logic/socialMediaLogic.js';
+import { pendingCreatorEvent, socialAge, socialSummary } from '../../core/logic/socialMediaLogic.js';
 import { jewelryIcon } from '../../ui/jewelryIcons.js';
 import { propertyIcon } from '../../ui/propertyIcons.js';
 import { ownedVehicleIcon, paintLabel } from './vehicleAppearance.js';
@@ -301,6 +301,7 @@ export function renderAssets() {
     const showJewelry = _assetFilter === 'all' || _assetFilter === 'jewelry';
 
     const social = socialSummary(user);
+    const creatorEvent = pendingCreatorEvent(user);
     const socialLocked = user.age < socialAge(user);
     const investmentsLocked = user.age < 14;
     UI.updateBottomNav('assets');
@@ -364,7 +365,7 @@ export function renderAssets() {
                     </span>
                     <div class="flex-1">
                         <div class="font-bold text-white text-sm">Social Media ${!socialLocked && social.verified ? `<i class="fas fa-circle-check text-sky-400"></i> ${social.verified} verified` : ''}</div>
-                        <div class="text-[11px] ${socialLocked ? 'text-amber-400' : 'text-slate-400'}">${socialLocked ? `Unlocks Age ${socialAge(user)}` : `${social.followers.toLocaleString()} followers · ${social.rank}`}</div>
+                        <div class="text-[11px] ${socialLocked ? 'text-amber-400' : 'text-slate-400'}">${socialLocked ? `Unlocks Age ${socialAge(user)}` : `${social.followers.toLocaleString()} followers · ${creatorEvent ? 'New creator event' : social.rank}`}</div>
                     </div>
                     <i class="fas fa-chevron-right text-xs text-slate-400"></i>
                 </button>

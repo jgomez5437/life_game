@@ -34,6 +34,18 @@ const annualDefaults = { posts: 0, promos: 0, declined: 0, earnings: 0, warning:
 const outcomes = ['Flop', 'Average', 'Successful', 'Viral', 'Mega viral'];
 export const rankFor = followers => ranks.findLast(([minimum]) => followers >= minimum);
 
+// A paid creator can also hold a job. Only use this as a fallback role.
+export function isWorkingCreator(user) {
+    if (accessIssue(user) || user.age < 18) return false;
+    return Object.values(user.socialMedia?.accounts || {}).some(a => a.earnings > 0 ||
+        a.history?.some(p => p.age <= user.age && p.age >= user.age - 1 && (p.revenue > 0 || a.monetized)));
+}
+
+export function pendingCreatorEvent(user) {
+    if (accessIssue(user)) return null;
+    return Object.keys(platforms).find(id => user.socialMedia?.accounts?.[id]?.event) || null;
+}
+
 export function socialSummary(user) {
     const accounts = Object.values(user.socialMedia?.accounts || {});
     const total = key => accounts.reduce((sum, a) => sum + (a[key] || 0), 0);
@@ -51,7 +63,7 @@ export function restoreSocialMedia(raw) {
         const history = Array.isArray(a.history) ? a.history.slice(0, 8)
             .filter(p => p && (platform.formats.includes(p.format) || brands.includes(p.format)) && outcomes.includes(p.outcome))
             .map(p => ({
-                format: p.format, outcome: p.outcome, age: count(p.age), views: count(p.views),
+                format: p.format, outcome: p.outcome, removed: p.removed === true, age: count(p.age), views: count(p.views),
                 likes: count(p.likes), comments: count(p.comments), revenue: count(p.revenue),
                 change: Number.isFinite(p.change) ? clamp(Math.trunc(p.change), -audienceCap, audienceCap) : 0
             })) : [];
@@ -69,7 +81,7 @@ export function restoreSocialMedia(raw) {
 }
 
 export function accessIssue(user) {
-    if (!user || user.isAlive === false || user.inPrison || user.lifeStatus === 'Deceased') return 'Social media is unavailable.';
+    if (!user || user.isAlive === false || user.isDead || user.inPrison || user.lifeStatus === 'Deceased') return 'Social media is unavailable.';
     if (!(user.age >= socialAge(user))) return `Unlocks at age ${socialAge(user)}${user.country === 'Australia' ? ' in Australia' : ''}.`;
     return '';
 }
@@ -205,7 +217,7 @@ export function publishPost(user, id, format, random = Math.random) {
     a.earnings += revenue;
     a.lifetime += revenue;
     if (revenue) user.money += revenue;
-    const post = { age: user.age, format, views, likes, comments, change, revenue, outcome: outcomes[level] };
+    const post = { age: user.age, removed: false, format, views, likes, comments, change, revenue, outcome: outcomes[level] };
     a.history = [post, ...a.history.slice(0, 7)];
     if (a.posts < postLimit && random() < 0.12) {
         const eligible = Object.keys(events).filter(key => {
@@ -231,7 +243,13 @@ export function respondToEvent(user, id, choice, random = Math.random) {
         case 'past': if (choice) gain = -0.01; else engagement = random() < 0.5 ? 2 : -2; break;
         case 'challenge': if (!choice) gain = random() < 0.6 ? 0.25 : -0.1; break;
         case 'exclusive': a.exclusive = !choice && !actionIssue(user, id, 'promo'); break;
-        case 'warning': a.warning = !!choice; gain = choice ? 0 : -0.03; break;
+        case 'warning':
+            a.warning = !!choice;
+            if (!choice) {
+                if (a.history[0]) a.history[0].removed = true;
+                gain = -0.03;
+            }
+            break;
         case 'copy': if (!choice) engagement = random() < 0.6 ? 3 : -2; break;
         case 'revival': gain = choice ? 0.03 : 0.2; break;
     }

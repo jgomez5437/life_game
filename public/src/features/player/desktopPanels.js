@@ -131,7 +131,8 @@ export function renderProfilePanel(user) {
     const roleValue = user.jobTitle && user.jobSalary > 0 && !user.hasBusiness
         ? `${statusLabel} · ${Utils.formatCompactMoney ? Utils.formatCompactMoney(user.jobSalary) : Utils.formatMoney(user.jobSalary)}/yr`
         : statusLabel;
-    const roleIcon = (user.isStudent || user.universityEnrolled || user.gradSchoolEnrolled)
+    const creatorRole = statusLabel === 'Social Media Creator';
+    const roleIcon = creatorRole ? 'fa-hashtag text-indigo-400' : (user.isStudent || user.universityEnrolled || user.gradSchoolEnrolled)
         ? 'fa-graduation-cap text-blue-400'
         : ((user.jobTitle || user.hasBusiness) ? 'fa-briefcase text-emerald-400' : ((user.age || 0) < 5 ? 'fa-baby text-pink-400' : 'fa-user-clock text-amber-400'));
 
@@ -190,7 +191,7 @@ export function renderProfilePanel(user) {
             </div>
 
             <div class="space-y-1.5">
-                ${detailRow('Role', roleValue, roleIcon, 'renderActivities', 'View Occupation & Education')}
+                ${detailRow('Role', roleValue, roleIcon, creatorRole ? 'renderSocialMedia' : 'renderActivities', creatorRole ? 'View Social Media' : 'View Occupation & Education')}
                 ${detailRow('Circle', circleValue, circle.icon, 'renderRelationships', 'View Relationships')}
                 ${detailRow('Education', getEducationLabel(user), 'fa-book-open text-indigo-400', 'renderActivities', 'View Education')}
                 ${detailRow('Achievements', `${achProgress.unlockedCount} / ${achProgress.total} Unlocked`, 'fa-trophy text-amber-400', 'openAchievementsModal', 'Open Trophy Room')}

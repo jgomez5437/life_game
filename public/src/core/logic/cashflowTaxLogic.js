@@ -1,4 +1,4 @@
-import { socialSummary } from './socialMediaLogic.js';
+import { isWorkingCreator, socialSummary } from './socialMediaLogic.js';
 import { addLivingExpenses } from './playerStatsLogic.js';
 import { calculateTotalAutoLoanMonthlyOutflow } from './vehiclesJewelryLogic.js';
 import { getDietPlan, calculateActiveHealthCosts, calculateChildMonthlyOutflow } from './healthMortalityLogic.js';
@@ -151,7 +151,7 @@ export function calculateFinancialBreakdown(user) {
     incomeItems.push({
         id: 'salary',
         label: user.jobTitle ? `Salary (${user.jobTitle})` : 'Job Salary',
-        sublabel: user.jobTitle ? 'Primary Career' : 'Unemployed',
+        sublabel: user.jobTitle ? 'Primary Career' : isWorkingCreator(user) ? 'Self-employed' : 'Unemployed',
         icon: 'fa-briefcase',
         color: 'text-emerald-400',
         monthly: jobMonthly,

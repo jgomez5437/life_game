@@ -6,6 +6,9 @@ import { GameLogic } from '../../../public/src/core/gameLogic.js';
 import { UI } from '../../../public/src/ui/ui.js';
 import { routeHandlers, parseActionArgs } from '../../../public/src/core/actionRouter.js';
 import { renderAssets } from '../../../public/src/features/assets/assetsScreen.js';
+import { buildRecommendations, needsWorkAttention, needsAssetsAttention } from '../../../public/src/core/recommendations.js';
+import { harvestLifeProfile } from '../../../public/src/core/logic/eulogyProfileLogic.js';
+import { ageUp, continueAsChild, renderLifeDashboard } from '../../../public/src/features/player/mainScreen.js';
 import { handleFinances } from '../../../public/src/features/player/ageUpHandlers.js';
 import {
     platforms, createAccount, socialSummary, applyForStatus, sponsorOffer, declineOffer, publishPost,
@@ -171,6 +174,7 @@ test('free Assets flow through lazy routed actions, username input, posting and 
     renderAssets();
     await press('[data-action="renderSocialMedia"]');
     expect(document.querySelectorAll('.sm-platform')).toHaveLength(5);
+    expect(document.querySelectorAll('.sm-platform .sm-logo svg')).toHaveLength(5);
     await press('[data-args="tiktok"]');
     document.getElementById('social-handle').value = 'test_creator';
     await press('[data-args="tiktok,create"]');
@@ -216,4 +220,78 @@ test('locked Assets shows the current threshold and cannot open the signup scree
     await routeHandlers.renderSocialMedia('instagram');
     expect(document.getElementById('social-handle')).toBeNull();
     expect(modal).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('16'));
+});
+
+test('a paid creator has a role and a dashboard shortcut without displacing school, a job or a business', () => {
+    account('instagram', { followers: 100000 });
+    expect(needsWorkAttention(user)).toBe(true);
+    publishPost(user, 'instagram', 'promo', normal);
+    expect(GameLogic.checkLifeStatus(user)).toBe('Social Media Creator');
+    expect(needsWorkAttention(user)).toBe(false);
+    expect(buildRecommendations(user).map(r => r.id)).toContain('creator');
+    expect(buildRecommendations(user).map(r => r.id)).not.toContain('alert-unemployed');
+    expect(GameLogic.generateLifeSuggestions(user).map(s => s.title)).not.toContain('Seek Employment');
+    renderLifeDashboard();
+    expect(document.querySelector('[title="View Social Media"]').dataset.action).toBe('renderSocialMedia');
+    expect(GameLogic.checkLifeStatus({ ...user, universityEnrolled: true })).toBe('University Student');
+    expect(GameLogic.checkLifeStatus({ ...user, jobTitle: 'Banker' })).toBe('Banker');
+    expect(GameLogic.checkLifeStatus({ ...user, hasBusiness: true })).toBe('CEO & Founder');
+    user.age++;
+    closeSocialYear(user);
+    expect(GameLogic.checkLifeStatus(migrateState({ user }).user)).toBe('Social Media Creator');
+    user.age++;
+    closeSocialYear(user);
+    expect(needsWorkAttention(user)).toBe(true);
+});
+
+test('a creator event has a direct link and does not claim a property needs attention', async () => {
+    const a = account('tiktok');
+    publishPost(user, 'tiktok', 'Comedy', normal);
+    a.event = 'warning';
+    expect(needsAssetsAttention(user)).toBe(true);
+    const recs = buildRecommendations(user);
+    expect(recs.some(r => r.id === 'alert-assets')).toBe(false);
+    const event = recs.find(r => r.id === 'creator-event');
+    await routeHandlers[event.action](...event.args);
+    expect(document.body.textContent).toContain('content warning');
+    respondToEvent(user, 'tiktok', 0);
+    expect(needsAssetsAttention(user)).toBe(false);
+    expect(migrateState({ user }).user.socialMedia.accounts.tiktok.history[0].removed).toBe(true);
+});
+
+test('prison age-up taxes only income already received from posts and resets annual earnings', async () => {
+    account('youtube', { followers: 10000000 });
+    publishPost(user, 'youtube', 'promo', normal);
+    const tax = GameLogic.calculateAnnualTaxBreakdown(user).incomeTax;
+    expect(tax).toBeGreaterThan(0);
+    Object.assign(user, { inPrison: true, prisonSentenceRemaining: 4, cellmate: { name: 'Joe' }, jobTitle: 'Old job', jobSalary: 85000 });
+    jest.spyOn(GameLogic, 'checkMortality').mockReturnValue({ isDead: false });
+    await ageUp();
+    expect(state.gameState.user.lastAnnualTaxPaid).toBe(tax);
+    expect(socialSummary(state.gameState.user).earnings).toBe(0);
+    expect(GameLogic.calculateAnnualTaxBreakdown(state.gameState.user).totalAnnualTax).toBe(0);
+});
+
+test('a creator legacy is recorded but accounts and pending offers stay with the parent', () => {
+    user.age = 55;
+    account('youtube', { followers: 200000 });
+    publishPost(user, 'youtube', 'promo', normal);
+    user.lifeStatus = 'Deceased';
+    user.relationships = [{ id: 234, type: 'Daughter', category: 'child', age: 19, name: 'Taylor' }];
+    expect(harvestLifeProfile(user).jobTitle).toBe('Social Media Creator');
+    continueAsChild(0, 500);
+    expect(state.gameState.pastLives[0].occupation).toBe('Social Media Creator');
+    expect(state.gameState.user.socialMedia.accounts).toEqual({});
+    expect(state.gameState.user.money).toBe(500);
+});
+
+test('creator income combines with wages and business salary in both cashflow and the taxable total', () => {
+    Object.assign(user, { hasBusiness: true, ceoSalary: 1500, jobTitle: 'Teacher', jobSalary: 46000 });
+    account('youtube', { followers: 1000000 });
+    account('facebook', { followers: 500000 });
+    publishPost(user, 'youtube', 'promo', normal);
+    publishPost(user, 'facebook', 'promo', normal);
+    const total = 46000 + 12 * 1500 + socialSummary(user).earnings;
+    expect(GameLogic.calculateAnnualTaxBreakdown(user).taxableIncome).toBe(total);
+    expect(GameLogic.calculateFinancialBreakdown(user).cashflow.annualIncome).toBe(total);
 });

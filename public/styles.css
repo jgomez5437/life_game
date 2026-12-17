@@ -2632,7 +2632,6 @@ body.obsidian-emerald-mode .ui-toast-neutral .ui-toast-icon {
 .sm-instagram { background: linear-gradient(35deg,#ffb442,#dc286b 48%,#7035c0); }
 .sm-youtube { background: #f00; }
 .sm-x, .sm-tiktok { background: #050509; }
-.sm-tiktok i { text-shadow: -1.5px -1px #25f4ee, 1.5px 1px #fe2c55; }
 .sm-facebook { background: #1877f2; }
 .sm-fill { flex: 1; min-width: 0; }
 .sm-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; padding: 10px 0 3px; border-top: 1px solid #ffffff24; }
