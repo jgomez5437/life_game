@@ -1,3 +1,4 @@
+import { isAlive } from './logic/playerStatsLogic.js';
 import { AvatarLogic, makeRng } from './avatarLogic.js';
 import { FIRST_NAMES_MALE, FIRST_NAMES_FEMALE, LAST_NAMES } from './logic/npcGeneratorLogic.js';
 import { roles } from './clubBenefits.js';
@@ -44,8 +45,7 @@ export function syncStaff(user) {
     for (const person of user.relationships ?? []) {
         if (!person.staffRole) continue;
         const role = roles.find(r => r.id === person.staffRole);
-        if (!role || !user.clubStaff?.includes(role.id) || active.has(role.id) ||
-            person.isDead || person.isAlive === false || person.deathCause || person.lifeStatus === 'Deceased') {
+        if (!role || !user.clubStaff?.includes(role.id) || active.has(role.id) || !isAlive(person)) {
             endEmployment(person);
             continue;
         }

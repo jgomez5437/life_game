@@ -1,3 +1,5 @@
+import { jest } from '@jest/globals';
+import { initPrisonState, processPrisonAgeUp } from '../../../public/src/core/logic/prisonSimulationLogic.js';
 import { candidate, employee } from '../../../public/src/core/clubPeople.js';
 import { progressNPCOccupation } from '../../../public/src/core/logic/npcOccupationLogic.js';
 import { state } from '../../../public/src/core/state.js';
@@ -195,3 +197,50 @@ test('the annual summary and membership use the same net worth as the financial 
     checkClubMembership(state.gameState);
     expect(user.clubTier).toBe(1);
 });
+
+test('a prison sentence pauses the contract without deleting the employee on a friendship drop', () => {
+    const game = life();
+    const { user } = game;
+    changeStaff(user, 'chef', true);
+    const original = employee(user, 'chef');
+    initPrisonState(user, { sentenceYears: 3, crime: { id: 'pickpocket', category: 'petty' }, fine: 0 });
+    const cash = user.money;
+    // Keep mortality and random prison events out of this contract lifecycle test.
+    const random = jest.spyOn(Math, 'random').mockReturnValue(0.95);
+    try {
+        let saved = game;
+        for (let year = 1; year <= 3; year++) {
+            saved.user.age++;
+            const result = processPrisonAgeUp(saved.user);
+            expect(result.released).toBe(year === 3);
+            saved = migrateState(saved);
+            const chef = employee(saved.user, 'chef');
+            expect(chef?.id).toBe(original.id);
+            expect(chef.status).toBe(Math.max(0, 25 - year * 20));
+            if (!result.released) {
+                finishStaffYear(saved);
+                expect(saved.user.money).toBe(cash);
+                expect(payroll(saved.user)).toBe(0);
+            }
+        }
+        expect(payroll(saved.user)).toBe(120000);
+        const afterRelease = saved.user.money;
+        saved.user.age++;
+        finishStaffYear(saved);
+        expect(saved.user.money).toBe(afterRelease - 120000);
+    } finally {
+        random.mockRestore();
+    }
+});
+
+test.each([{ deathAge: 42 }, { health: 0 }, { isAlive: false }])(
+    'a deceased employee marked by %j is removed from payroll on restore', flags => {
+        const game = life();
+        changeStaff(game.user, 'advisor', true);
+        Object.assign(employee(game.user, 'advisor'), flags);
+        const restored = migrateState(game).user;
+        expect(employee(restored, 'advisor')).toBeUndefined();
+        expect(payroll(restored)).toBe(0);
+        expect(savingsRate(restored)).toBe(0.035);
+    }
+);
