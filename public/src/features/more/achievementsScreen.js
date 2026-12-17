@@ -1,3 +1,4 @@
+import { achievementBadge } from '../../ui/achievementBadges.js';
 import {
     ACHIEVEMENTS_CATALOG,
     getUnlockedAchievements,
@@ -68,7 +69,7 @@ function renderAchievementsModalContent(replaceExisting = false) {
             return `
                 <div class="bg-gradient-to-r from-slate-800 to-amber-950/20 p-3.5 rounded-xl border border-amber-500/40 hover:border-amber-500/70 transition shadow-md flex items-start gap-3">
                     <div class="w-11 h-11 rounded-xl ${item.iconBg} ${item.iconColor} border ${item.badgeColor} flex items-center justify-center text-lg shrink-0 shadow-inner mt-0.5">
-                        <i class="fas ${item.icon}"></i>
+                        ${achievementBadge(item, true)}
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center justify-between gap-1.5 flex-wrap">
@@ -108,7 +109,7 @@ function renderAchievementsModalContent(replaceExisting = false) {
         return `
             <div class="bg-slate-900/80 p-3.5 rounded-xl border border-slate-800 text-slate-400 flex items-start gap-3 opacity-85 hover:opacity-100 transition">
                 <div class="w-11 h-11 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-slate-500 text-lg shrink-0 mt-0.5">
-                    <i class="fas fa-lock"></i>
+                    ${achievementBadge(item, false)}
                 </div>
                 <div class="min-w-0 flex-1">
                     <div class="flex items-center justify-between gap-1.5">
@@ -159,9 +160,9 @@ function renderAchievementsModalContent(replaceExisting = false) {
             </div>
 
             <!-- Filter Pills -->
-            <div class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+            <div id="achievement-filters" class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
                 ${filterPills.map(p => `
-                    <button data-action="filterAchievementsCategory" data-args="'${p.id}'" class="px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${_activeFilter === p.id ? 'bg-amber-600 text-white shadow-md shadow-amber-900/40' : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white border border-slate-700'}">
+                    <button type="button" aria-pressed="${_activeFilter === p.id}" data-action="filterAchievementsCategory" data-args="'${p.id}'" class="px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${_activeFilter === p.id ? 'bg-amber-600 text-white shadow-md shadow-amber-900/40' : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white border border-slate-700'}">
                         ${p.label}
                     </button>
                 `).join('')}
@@ -174,6 +175,7 @@ function renderAchievementsModalContent(replaceExisting = false) {
         </div>
     `;
 
+    const scrollLeft = document.getElementById('achievement-filters')?.scrollLeft;
     const overlay = document.getElementById('modal-overlay');
     if (replaceExisting && overlay && !overlay.classList.contains('hidden')) {
         UI.replaceModalContent("Achievements & Trophies", html);
@@ -184,6 +186,7 @@ function renderAchievementsModalContent(replaceExisting = false) {
             showCloseBtn: true
         });
     }
+    UI.preserveTabScroll('achievement-filters', '[aria-pressed="true"]', scrollLeft);
 }
 
 export function openAchievementsModal(filter = null) {
@@ -198,15 +201,10 @@ export function filterAchievementsCategory(filter) {
 
 export function dismissAchievementToast(toastId) {
     if (typeof document === 'undefined') return;
-    if (toastId) {
-        const el = document.getElementById(String(toastId));
-        if (el) {
-            el.remove();
-            return;
-        }
-    }
-    const fallback = document.querySelector('.achievement-toast');
-    if (fallback) fallback.remove();
+    const toast = toastId
+        ? document.getElementById(String(toastId))
+        : document.querySelector('#achievement-toast-container .achievement-toast');
+    if (toast?.matches('#achievement-toast-container .achievement-toast')) toast.remove();
 }
 
 /**
@@ -230,9 +228,9 @@ export function showAchievementToast(achievement) {
     toastEl.className = 'achievement-toast pointer-events-auto bg-slate-900/95 border-2 border-amber-400/80 p-3.5 rounded-xl shadow-2xl shadow-amber-950/60 text-white flex items-center gap-3 transform transition-all duration-300 translate-y-[-20px] opacity-0';
     toastEl.innerHTML = `
         <div class="w-10 h-10 rounded-xl bg-amber-500/20 text-amber-400 border border-amber-500/40 flex items-center justify-center text-lg shrink-0">
-            <i class="fas fa-trophy"></i>
+            ${achievementBadge(achievement, true)}
         </div>
-        <div class="flex-1 min-w-0">
+        <div role="status" class="flex-1 min-w-0">
             <div class="text-[10px] font-black text-amber-400 uppercase tracking-wider">Achievement Unlocked!</div>
             <div class="font-bold text-white text-xs truncate">${Utils.escapeHtml(achievement.title)}</div>
             <div class="text-[11px] text-slate-300 truncate">${Utils.escapeHtml(achievement.description)}</div>
