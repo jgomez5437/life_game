@@ -1,3 +1,4 @@
+import { jewelryIcon } from '../../ui/jewelryIcons.js';
 import { propertyLabel } from '../../core/propertyCatalog.js';
 import { propertyIcon } from '../../ui/propertyIcons.js';
 import { GameLogic } from '../../core/gameLogic.js';
@@ -280,30 +281,26 @@ export const renderJewelryDealer = (selectedCategory = 'all') => {
     const items = GameLogic.JEWELRY_FOR_SALE || [];
 
     const categories = [
-        { id: 'all', label: 'All Items', icon: 'fa-gem' },
-        { id: 'ring', label: 'Rings', icon: 'fa-ring' },
-        { id: 'watch', label: 'Watches', icon: 'fa-clock' },
-        { id: 'necklace', label: 'Accessories', icon: 'fa-box-open' }
+        ['all', 'All Items'], ['ring', 'Rings'], ['watch', 'Watches'],
+        ['necklace', 'Necklaces'], ['earrings', 'Earrings'],
+        ['bracelet', 'Bracelets'], ['tiara', 'Tiaras']
     ];
-
-    const categoryTabsHtml = categories.map(cat => {
-        const active = cat.id === selectedCategory ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-400 hover:text-white border border-slate-700';
+    if (!categories.some(([key]) => key === selectedCategory)) selectedCategory = 'all';
+    const categoryTabsHtml = categories.map(([key,label]) => {
+        const selected = key === selectedCategory;
+        const active = selected ? 'bg-amber-500 text-slate-950 font-bold' : 'bg-slate-800 text-slate-400 hover:text-white border border-slate-700';
         return `
-            <button type="button" data-action="renderJewelryDealer" data-args="&apos;${cat.id}&apos;" class="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition whitespace-nowrap ${active}">
-                <i class="fas ${cat.icon}"></i> ${cat.label}
+            <button type="button" data-action="renderJewelryDealer" data-args="&apos;${key}&apos;" data-category="${key}" aria-pressed="${selected}" class="px-3 py-1.5 rounded-lg text-xs flex items-center gap-1.5 transition whitespace-nowrap ${active}">
+                ${label}
             </button>
         `;
     }).join('');
 
-    const filteredItems = selectedCategory === 'all'
-        ? items
-        : selectedCategory === 'necklace'
-            ? items.filter(i => ['necklace', 'earrings', 'bracelet', 'tiara'].includes(i.type))
-            : items.filter(i => i.type === selectedCategory);
+    const filteredItems = items.filter(item => selectedCategory === 'all' || item.type === selectedCategory)
+        .sort((a,b) => a.price - b.price);
 
     const itemListHtml = filteredItems.map(item => {
         const canAfford = user.money >= item.price;
-        const style = GameLogic.getJewelryIcon(item.type);
 
         let tierBadge = 'bg-slate-700 text-slate-300';
         if (item.tier === 'fine') tierBadge = 'bg-blue-900/60 text-blue-300 border border-blue-700';
@@ -314,7 +311,7 @@ export const renderJewelryDealer = (selectedCategory = 'all') => {
             <button type="button" data-action="openJewelryDetailsModal" data-args="&apos;${item.id}&apos;" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 mb-2.5 flex items-center justify-between gap-2 group hover:border-amber-500/50 transition">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
                     <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-700 shrink-0">
-                        <i class="fas ${style.icon} ${style.color} text-lg"></i>
+                        ${jewelryIcon(item)}
                     </div>
                     <div class="min-w-0 flex-1">
                         <div class="flex items-center gap-2 flex-wrap">
@@ -350,7 +347,7 @@ export const renderJewelryDealer = (selectedCategory = 'all') => {
                 <p class="text-slate-400 text-xs mt-0.5">Fine jewelry, luxury watches, and proposal rings</p>
             </div>
 
-            <div id="jewelry-tab-nav" class="flex gap-1.5 mb-3 overflow-x-auto pb-1 touch-pan-x overscroll-contain select-none">
+            <div id="jewelry-tab-nav" class="shrink-0 flex gap-1.5 mb-3 overflow-x-auto pb-1 touch-pan-x overscroll-contain select-none">
                 ${categoryTabsHtml}
             </div>
 
@@ -373,14 +370,13 @@ export const openJewelryDetailsModal = (itemId) => {
     const item = (GameLogic.JEWELRY_FOR_SALE || []).find(i => String(i.id) === String(itemId));
     if (!item) return;
 
-    const style = GameLogic.getJewelryIcon(item.type);
     const canAfford = user.money >= item.price;
 
     const modalHtml = `
         <div class="space-y-4 text-left">
             <div class="flex items-start gap-3">
-                <div class="w-12 h-12 rounded-full bg-slate-900 flex items-center justify-center border border-slate-700 shrink-0">
-                    <i class="fas ${style.icon} ${style.color} text-xl"></i>
+                <div class="w-24 h-24 rounded-full bg-slate-900 flex items-center justify-center border border-slate-700 shrink-0">
+                    ${jewelryIcon(item)}
                 </div>
                 <div class="min-w-0 flex-1">
                     <h4 class="font-bold text-white text-base leading-tight">${Utils.escapeHtml(item.name)}</h4>
@@ -421,6 +417,10 @@ export const openJewelryDetailsModal = (itemId) => {
 
 export const buyJewelry = (itemId) => {
     const user = state.gameState.user;
+    if ((user.age || 0) < 13) {
+        UI.showModal("Too Young", "You must be at least 13 years old to buy fine jewelry.");
+        return;
+    }
     const item = (GameLogic.JEWELRY_FOR_SALE || []).find(i => i.id === itemId);
     if (!item) return;
 
@@ -429,6 +429,7 @@ export const buyJewelry = (itemId) => {
         return;
     }
 
+    const selectedCategory = document.querySelector('#jewelry-tab-nav [aria-pressed="true"]')?.dataset.category;
     user.money -= item.price;
     const newAsset = {
         id: 'jew_' + Date.now() + '_' + Math.floor(Math.random() * 1000),
@@ -453,6 +454,6 @@ export const buyJewelry = (itemId) => {
     saveGame();
     UI.closeAllModals();
     UI.updateHeader(user);
-    renderJewelryDealer();
+    renderJewelryDealer(selectedCategory);
     UI.showModal("Purchase Successful", `You bought a ${item.name}! Check your Assets to wear, gift, or manage it.`);
 };
