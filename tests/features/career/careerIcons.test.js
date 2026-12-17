@@ -1,7 +1,6 @@
 import { jest } from '@jest/globals';
 import { GameLogic } from '../../../public/src/core/gameLogic.js';
 import { renderActionPanel } from '../../../public/src/features/player/desktopPanels.js';
-import { renderMobileNextStepsBar } from '../../../public/src/features/player/lifeLogRenderer.js';
 import { state } from '../../../public/src/core/state.js';
 import { CAREER_TRACKS, SPECIAL_CAREER_TRACKS, PART_TIME_JOBS } from '../../../public/src/core/constants.js';
 import { UI } from '../../../public/src/ui/ui.js';
@@ -69,19 +68,17 @@ test('the interview and current job screens retain the appropriate icon', () => 
     }
 });
 
-test.each([16, 24])('desktop and mobile recommendations match the application artwork at age %i', age => {
+test.each([16, 24])('desktop recommendations match the application artwork at age %i', age => {
     const user = state.gameState.user;
     user.age = age;
-    for (const html of [renderActionPanel(user), renderMobileNextStepsBar(user)]) {
-        const panel = document.createElement('div');
-        panel.innerHTML = html;
-        const buttons = panel.querySelectorAll('[data-action="applyForCareerTrack"], [data-action="applyForJob"]');
-        expect(buttons.length).toBeGreaterThan(0);
-        for (const button of buttons) {
-            const card = button.closest('.desktop-rec-card') || button;
-            const id = card.querySelector('svg').dataset.careerIcon;
-            expect(button.dataset.args).toContain(id);
-        }
+    const panel = document.createElement('div');
+    panel.innerHTML = renderActionPanel(user);
+    const buttons = panel.querySelectorAll('[data-action="applyForCareerTrack"], [data-action="applyForJob"]');
+    expect(buttons.length).toBeGreaterThan(0);
+    for (const button of buttons) {
+        const card = button.closest('.desktop-rec-card');
+        const id = card.querySelector('svg').dataset.careerIcon;
+        expect(button.dataset.args).toContain(id);
     }
 });
 

@@ -1,26 +1,17 @@
-import { careerIcon } from '../../ui/careerIcons.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { Utils } from '../../ui/utils.js';
-import { buildRecommendations } from '../../core/recommendations.js';
-
-function serializeArgs(args) {
-    if (!Array.isArray(args) || args.length === 0) return '';
-    return args.map(a => (typeof a === 'number' || typeof a === 'boolean') ? String(a) : `'${String(a).replace(/[',]/g, '')}'`).join(', ');
-}
 
 const FINANCE_REGEX = /\b(cash|money|tax|taxes|salary|wage|bonus|raise|stock|stocks|dividend|invest|portfolio|savings|rent|mortgage|property|house|apartment|mansion|business|revenue|profit|loss|loan|debt|estate|inherit|bought|sold|paid|earned|pension|income|bill|tuition|scholarship|bet|wager|jackpot|lottery|bribe|honorarium|grant|stipend|taxed)\b|[$£¥€₹]/i;
 
 let _activeLogFilter = 'all';
 let _activeLogSearch = '';
 let _visibleYearsLimit = 12;
-let _mobileNextStepsDismissedAge = null;
 
 export function resetLifeLogView() {
     _activeLogFilter = 'all';
     _activeLogSearch = '';
     _visibleYearsLimit = 12;
-    _mobileNextStepsDismissedAge = null;
 }
 
 export function getLifeLogFilterState() {
@@ -257,62 +248,20 @@ export function renderLifeLogSection(currentState, user, isVip, isCompact = fals
 
     return `
         <div id="life-history-card" class="relative flex-1 min-h-0 flex flex-col overflow-hidden ${cardExtraClass} bg-slate-800/50 rounded-xl border border-slate-700/50">
-            <h3 id="life-history-header" class="font-bold text-slate-300 px-4 pt-2.5 pb-1.5 shrink-0 ${isVip ? 'pr-32' : ''}">Life History</h3>
-            ${vipPillHtml}
+            <div class="flex items-center gap-2 px-4 pt-2.5 pb-1.5 shrink-0">
+                <h3 id="life-history-header" class="font-bold text-slate-300 shrink-0">Life History</h3>
+                <input type="search" id="life-log-search-input" data-action="setLifeLogSearch" value="${Utils.escapeHtml(_activeLogSearch)}" placeholder="Search log..." aria-label="Search life history" class="ml-auto min-w-0 w-28 sm:w-36 bg-slate-900/80 border border-slate-700 rounded-md px-2 py-0.5 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-400">
+            </div>
             <div id="life-log-toolbar" class="px-4 pb-2 border-b border-slate-700/50 shrink-0 flex flex-wrap items-center gap-1.5">
                 <div id="life-log-filter-chips" class="flex items-center gap-1 flex-wrap">
                     ${chipsHtml}
                 </div>
-                <input type="search" id="life-log-search-input" data-action="setLifeLogSearch" value="${Utils.escapeHtml(_activeLogSearch)}" placeholder="Search log..." aria-label="Search life history" class="ml-auto w-28 sm:w-36 bg-slate-900/80 border border-slate-700 rounded-md px-2 py-0.5 text-[11px] text-slate-200 placeholder-slate-500 focus:outline-none focus:border-indigo-400">
+                ${isVip ? vipPillHtml : ''}
             </div>
             <div id="life-history-scroll" class="flex-1 overflow-y-auto p-4">
                 <div id="life-history-list" class="space-y-2">
                     ${entriesHtml}
                 </div>
-            </div>
-        </div>
-    `;
-}
-
-export function renderMobileNextStepsBar(user) {
-    if (!user || user.isAlive === false || _mobileNextStepsDismissedAge === user.age) return '';
-    const allRecs = buildRecommendations(user) || [];
-    const prioritized = [
-        ...allRecs.filter(r => r && r.action),
-        ...allRecs.filter(r => r && !r.action && (r.tone === 'warn' || r.tone === 'bad'))
-    ].slice(0, 3);
-    if (prioritized.length === 0) return '';
-
-    const chips = prioritized.map(rec => {
-        const toneCls = rec.tone === 'bad'
-            ? 'border-rose-500/40 bg-rose-950/40 text-rose-200'
-            : rec.tone === 'warn'
-                ? 'border-amber-500/40 bg-amber-950/40 text-amber-200'
-                : rec.tone === 'good'
-                    ? 'border-emerald-500/40 bg-emerald-950/40 text-emerald-200'
-                    : 'border-slate-700 bg-slate-900/80 text-slate-200';
-        const argsStr = rec.action ? serializeArgs(rec.args) : '';
-        const actionAttr = rec.action
-            ? `data-action="${Utils.escapeHtml(rec.action)}"${argsStr ? ` data-args="${Utils.escapeHtml(argsStr)}"` : ''}`
-            : 'data-action="renderActivities"';
-        return `
-            <button type="button" ${actionAttr} class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition hover:brightness-110 ${toneCls}" title="${Utils.escapeHtml(rec.subtitle || rec.title)}">
-                ${rec.kind === 'career' || rec.kind === 'job'
-                    ? careerIcon(rec.args[0], 20)
-                    : `<i class="fas ${Utils.escapeHtml(rec.icon || 'fa-bolt')} text-[10px]"></i>`}
-                <span class="truncate max-w-[145px]">${Utils.escapeHtml(rec.title)}</span>
-            </button>
-        `;
-    }).join('');
-
-    return `
-        <div id="mobile-next-steps-bar" class="lg:hidden mb-2.5 bg-slate-800/80 border border-slate-700/70 rounded-xl px-2.5 py-1.5 shrink-0 shadow-sm">
-            <div class="flex items-center justify-between gap-2 mb-1">
-                <span class="text-[9px] uppercase tracking-wider font-extrabold text-slate-400 flex items-center gap-1"><i class="fas fa-compass text-indigo-400"></i> Next Steps</span>
-                <button type="button" data-action="dismissMobileNextSteps" aria-label="Dismiss Next Steps" class="text-slate-400 hover:text-white text-xs px-1 leading-none">&times;</button>
-            </div>
-            <div class="flex items-center gap-1.5 overflow-x-auto pb-0.5">
-                ${chips}
             </div>
         </div>
     `;
@@ -339,12 +288,15 @@ export function renderOnboardingTipHtml(user) {
     `;
 }
 
-function updateLifeHistoryDomInPlace() {
+function updateLifeHistoryDomInPlace({ preserveScroll = false } = {}) {
     if (typeof document === 'undefined') return;
     const listEl = document.getElementById('life-history-list');
     if (!listEl || !state.gameState?.user) return;
     const isCompact = typeof localStorage !== 'undefined' && localStorage.getItem('life_game_compact') === 'true';
     listEl.innerHTML = renderLifeLogEntriesHtml(state.gameState.lifeLog || [], state.gameState.user, isCompact);
+
+    const scroll = document.getElementById('life-history-scroll');
+    if (scroll && !preserveScroll) scroll.scrollTop = 0;
 
     const chips = document.querySelectorAll('#life-log-filter-chips [data-log-filter]');
     chips.forEach(btn => {
@@ -372,13 +324,5 @@ export function setLifeLogSearch(query = '') {
 
 export function expandEarlierLifeLogs() {
     _visibleYearsLimit += 12;
-    updateLifeHistoryDomInPlace();
-}
-
-export function dismissMobileNextSteps() {
-    _mobileNextStepsDismissedAge = state.gameState?.user?.age ?? null;
-    if (typeof document !== 'undefined') {
-        const el = document.getElementById('mobile-next-steps-bar');
-        if (el) el.remove();
-    }
+    updateLifeHistoryDomInPlace({ preserveScroll: true });
 }
