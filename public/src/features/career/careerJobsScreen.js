@@ -1,3 +1,4 @@
+import { careerIcon } from '../../ui/careerIcons.js';
 import { state, hasPurchasedPack } from '../../core/state.js';
 import { renderActivities } from './occupationScreen.js';
 import { addLog } from '../player/mainScreen.js';
@@ -6,7 +7,7 @@ import { UI } from '../../ui/ui.js';
 import { saveGame } from '../../core/main.js';
 import { CAREER_TRACKS, PART_TIME_JOBS, SPECIAL_CAREER_TRACKS, PRO_SPORTS_LEAGUES } from '../../core/constants.js';
 import { GameLogic } from '../../core/gameLogic.js';
-import { isTrackLocked, getTrackWarnings } from '../../core/recommendations.js';
+import { isTrackLocked, getTrackWarnings, isPartTimeJobLocked } from '../../core/recommendations.js';
 import { SoundManager } from '../../core/soundManager.js';
 
 const get = id => document.getElementById(id);
@@ -172,8 +173,13 @@ function _showInterviewModal(question, jobLabel, isRetry = false) {
 
     const modalHtml = `
         <div>
-            <p class="text-xs text-slate-400 uppercase font-bold mb-1 tracking-wider">Interviewing for</p>
-            <p class="text-blue-300 font-semibold mb-4">${jobLabel}</p>
+            <div class="flex items-center gap-3 mb-4">
+                ${careerIcon(_pendingInterview.trackKey ?? _pendingInterview.title)}
+                <div class="min-w-0">
+                    <p class="text-xs text-slate-400 uppercase font-bold mb-1 tracking-wider">Interviewing for</p>
+                    <p class="text-blue-300 font-semibold">${Utils.escapeHtml(jobLabel)}</p>
+                </div>
+            </div>
             <div class="bg-slate-900 rounded-xl p-4 mb-4">
                 <p class="text-white font-medium leading-snug">${question.question}</p>
             </div>
@@ -316,11 +322,9 @@ export function openLockedCareerModal(trackKey) {
         <div class="space-y-3 text-left">
             <div class="bg-slate-900 p-3 rounded-xl border border-slate-700 flex items-center justify-between gap-3">
                 <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-10 h-10 rounded-full bg-blue-900/30 flex items-center justify-center text-blue-400 shrink-0">
-                        <i class="fas ${track.icon}"></i>
-                    </div>
+                    ${careerIcon(track.key)}
                     <div class="min-w-0">
-                        <h4 class="font-bold text-white text-sm truncate">${track.label}</h4>
+                        <h4 class="font-bold text-white text-sm leading-tight">${track.label}</h4>
                         <div class="text-xs text-emerald-400">Entry: ${entry.title} · ${Utils.formatMoney(scaledSalary)}/yr</div>
                     </div>
                 </div>
@@ -389,11 +393,9 @@ export function renderCareerMarket() {
                 return `
                     <button type="button" data-action="openLockedCareerModal" data-args="&apos;${track.key}&apos;" class="w-full text-left bg-slate-800/70 hover:bg-slate-800 p-3.5 rounded-xl border border-slate-700 opacity-75 hover:opacity-95 mb-2.5 flex items-center justify-between gap-2 transition">
                         <div class="flex items-center gap-3 min-w-0 flex-1">
-                            <div class="w-10 h-10 rounded-full bg-slate-900 flex items-center justify-center text-slate-500 shrink-0">
-                                <i class="fas ${track.icon}"></i>
-                            </div>
+                            ${careerIcon(track.key)}
                             <div class="min-w-0 flex-1">
-                                <h3 class="font-bold text-slate-200 text-sm truncate">${track.label}</h3>
+                                <h3 class="font-bold text-slate-200 text-sm leading-tight">${track.label}</h3>
                                 <div class="text-xs text-slate-400">${Utils.formatMoney(scaledSalary)}/yr · ${entry.title}</div>
                                 ${warningHtml}
                             </div>
@@ -411,11 +413,9 @@ export function renderCareerMarket() {
                 <div class="bg-slate-800 p-3.5 rounded-xl border ${isCurrent ? 'border-green-500/30' : 'border-slate-700'} mb-2.5">
                     <div class="flex items-center justify-between gap-2">
                         <div class="flex items-center gap-3 min-w-0 flex-1">
-                            <div class="w-10 h-10 rounded-full bg-blue-900/30 flex items-center justify-center text-blue-400 shrink-0">
-                                <i class="fas ${track.icon}"></i>
-                            </div>
+                            ${careerIcon(track.key)}
                             <div class="min-w-0 flex-1">
-                                <h3 class="font-bold text-white text-sm truncate">${track.label}</h3>
+                                <h3 class="font-bold text-white text-sm leading-tight">${track.label}</h3>
                                 <div class="text-xs text-green-400">${Utils.formatMoney(scaledSalary)}/yr <span class="text-slate-400">· ${entry.title}</span></div>
                                 ${certUnlockBadge}
                                 ${skillBonusBadge}
@@ -489,15 +489,10 @@ export function applyForCareerTrack(trackKey) {
     const track = CAREER_TRACKS.find(t => t.key === trackKey);
     if (!track) return;
 
-    if (track.reqGrad && user.gradSchoolDegree !== track.reqGrad)
-        return UI.showModal('Qualifications Missing', `This career requires ${track.reqGrad}.`);
-
-    const hasSkillCert = GameLogic.hasCareerSkillCertification ? GameLogic.hasCareerSkillCertification(user, trackKey) : null;
-    if (!hasSkillCert) {
-        if (track.reqDegree && !user.universityGraduated)
-            return UI.showModal('Qualifications Missing', 'This career requires a University Degree (or a matching Master Certification from Skills & Courses).');
-        if (track.reqMajors && !track.reqMajors.includes(user.major))
-            return UI.showModal('Wrong Major', `${track.label} requires a degree in ${track.reqMajors.join(' or ')} (or a matching Master Certification from Skills & Courses).`);
+    if ((user.age || 0) < 18) return UI.showModal('Not Eligible', 'Full-time careers unlock at age 18.');
+    if (isTrackLocked(track, user)) {
+        const warnings = getTrackWarnings(track, user);
+        return UI.showModal('Qualifications Missing', Utils.escapeHtml(warnings.join(' · ')));
     }
 
     _pendingInterview = { type: 'career', trackKey, title: null, salary: null, seenQuestions: [], correctAnswer: null };
@@ -506,15 +501,18 @@ export function applyForCareerTrack(trackKey) {
 
 // ─── APPLY FOR PART-TIME JOB ─────────────────────────────────────────────────
 
-export function applyForJob(title, salary) {
+export function applyForJob(title) {
     const user = state.gameState.user;
     const jobDef = PART_TIME_JOBS.find(j => j.title === title);
-    if (jobDef?.reqUniversity && !user.universityEnrolled && !user.universityGraduated) {
+    if (!jobDef) return UI.showModal('Job Unavailable', 'Please select a job from the current listings.');
+    const minAge = Math.max(15, jobDef.minAge || 0);
+    if ((user.age || 0) < minAge) {
+        return UI.showModal('Not Eligible', `This job requires you to be at least ${minAge} years old.`);
+    }
+    if (isPartTimeJobLocked(jobDef, user)) {
         return UI.showModal('Not Eligible', 'This job requires university enrollment or a degree.');
     }
-    if (jobDef?.minAge && user.age < jobDef.minAge) {
-        return UI.showModal('Not Eligible', `This job requires you to be at least ${jobDef.minAge} years old.`);
-    }
+    const salary = Math.round(jobDef.salary * GameLogic.getCityCostMultiplier(user.city));
     _pendingInterview = { type: 'parttime', trackKey: null, title, salary, seenQuestions: [], correctAnswer: null };
     startPartTimeInterview(title, salary);
 }
@@ -635,9 +633,7 @@ export function joinSpecialCareer(trackKey) {
     const modalHtml = `
         <div class="text-left space-y-4">
             <div class="bg-red-950/40 border border-red-800/60 p-3.5 rounded-xl flex items-center gap-3">
-                <div class="w-12 h-12 rounded-full bg-red-900/80 border border-red-500 flex items-center justify-center text-red-400 text-2xl shrink-0">
-                    <i class="fas ${track.icon}"></i>
-                </div>
+                ${careerIcon(track.key)}
                 <div>
                     <h4 class="font-bold text-white text-sm">${track.label}</h4>
                     <div class="text-xs text-red-300 font-semibold">Starting Rank: ${level.title} (${Utils.formatMoney(level.salary)}/yr)</div>

@@ -1,3 +1,4 @@
+import { careerIcon } from '../../ui/careerIcons.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // desktopPanels.js
 // Renders the persistent desktop (≥1024px) side columns:
@@ -226,7 +227,9 @@ function recommendationCard(rec) {
     return `
         <div class="desktop-rec-card bg-slate-800/80 border ${tone.border} rounded-xl p-2.5" data-rec-id="${esc(rec.id)}" data-rec-kind="${esc(rec.kind)}">
             <div class="flex items-center gap-2.5">
-                <div class="w-8 h-8 rounded-lg ${tone.icon} flex items-center justify-center shrink-0"><i class="fas ${esc(rec.icon)} text-xs"></i></div>
+                <div class="w-8 h-8 rounded-lg ${tone.icon} flex items-center justify-center shrink-0">${rec.kind === 'career' || rec.kind === 'job'
+                    ? careerIcon(rec.args[0], 32)
+                    : `<i class="fas ${esc(rec.icon)} text-xs"></i>`}</div>
                 <div class="min-w-0 flex-1">
                     <div class="text-xs font-bold text-white leading-snug">${esc(rec.title)}</div>
                     ${rec.subtitle ? `<div class="text-[11px] text-slate-400 leading-snug mt-0.5">${esc(rec.subtitle)}</div>` : ''}

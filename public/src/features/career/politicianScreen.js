@@ -459,6 +459,7 @@ export function renderPoliticianManager(page) {
     const section = (title, icon, arg, disabled = false, description = '') =>
         careerRow(title, icon, 'renderPoliticianManager', { arg, disabled, description });
     showCareerScreen({
+        trackKey: 'politician',
         title: pol.officeTitle || user.jobTitle,
         salary: user.jobSalary,
         banner: banner ? `<div class="mb-3 rounded-xl border px-3 py-2 text-xs font-semibold ${bannerCls}">${Utils.escapeHtml(banner.text)}</div>` : '',

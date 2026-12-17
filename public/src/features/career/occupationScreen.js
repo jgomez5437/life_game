@@ -1,3 +1,4 @@
+import { careerIcon } from '../../ui/careerIcons.js';
 import { SCHOOL_ACTIVITIES } from '../../core/schoolActivitiesData.js';
 import { saveGame } from '../../core/main.js';
 import { GameLogic } from '../../core/gameLogic.js';
@@ -498,9 +499,7 @@ export const renderActivities = () => {
         activeCards += `
             <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2">
                 <button type="button" data-action="renderCareerManager" class="flex items-center gap-3 min-w-0 flex-1 text-left hover:opacity-90">
-                    <div class="w-10 h-10 rounded-xl bg-orange-900/50 flex items-center justify-center text-orange-400 shrink-0">
-                        <i class="fas fa-clock"></i>
-                    </div>
+                    ${careerIcon(user.jobTitle)}
                     <div class="min-w-0">
                         <div class="text-[10px] uppercase font-extrabold tracking-wider text-orange-400">Part-Time Job</div>
                         <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(user.jobTitle)}</h3>
@@ -515,9 +514,9 @@ export const renderActivities = () => {
     } else if (hasCareer) {
         const isSpecial = SPECIAL_CAREER_TRACKS.some(t => t.key === user.careerTrack);
         const specialTrack = isSpecial ? SPECIAL_CAREER_TRACKS.find(t => t.key === user.careerTrack) : null;
-        const icon = user.careerTrack === 'pro_athlete' && user.athleteSport && PRO_SPORTS_LEAGUES[user.athleteSport]
+        const sportIcon = user.careerTrack === 'pro_athlete' && user.athleteSport && PRO_SPORTS_LEAGUES[user.athleteSport]
             ? PRO_SPORTS_LEAGUES[user.athleteSport].icon
-            : (specialTrack?.icon || 'fa-briefcase');
+            : null;
         const isPolReelection = user.careerTrack === 'politician' && Boolean(user.politicalCareer?.reelectionDue);
         const label = user.careerTrack === 'pro_athlete' && user.athleteContract?.team
             ? user.athleteContract.team : specialTrack?.label || 'Career';
@@ -525,12 +524,10 @@ export const renderActivities = () => {
         activeCards += `
             <div class="bg-slate-800 p-3.5 rounded-xl border ${isPolReelection ? 'border-amber-500/60' : 'border-slate-700'} flex items-center justify-between gap-2">
                 <button type="button" data-action="renderCareerManager" class="flex items-center gap-3 min-w-0 flex-1 text-left hover:opacity-90">
-                    <div class="w-10 h-10 rounded-xl bg-blue-900/50 flex items-center justify-center text-blue-400 shrink-0">
-                        <i class="fas ${icon}"></i>
-                    </div>
+                    ${careerIcon(user.careerTrack)}
                     <div class="min-w-0">
                         <div class="flex items-center gap-1.5 flex-wrap">
-                            <span class="text-[10px] uppercase font-extrabold tracking-wider text-blue-400">${Utils.escapeHtml(label)}</span>
+                            <span class="text-[10px] uppercase font-extrabold tracking-wider text-blue-400">${sportIcon ? `<i class="fas ${sportIcon}"></i> ` : ''}${Utils.escapeHtml(label)}</span>
                             ${isPolReelection ? '<span class="text-[9px] font-black uppercase px-1.5 py-0.5 rounded bg-amber-500/20 text-amber-300 border border-amber-500/40">Re-Election Due</span>' : ''}
                         </div>
                         <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(user.jobTitle)}</h3>
@@ -697,11 +694,9 @@ export const renderActivities = () => {
         return `
             <button type="button" ${actionAttrs} class="w-full text-left p-3.5 rounded-xl border border-slate-700 bg-slate-800 hover:border-blue-500/50 transition flex items-center justify-between gap-2">
                 <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-10 h-10 rounded-xl bg-slate-700 flex items-center justify-center text-slate-300 shrink-0">
-                        <i class="fas ${t.icon} text-base"></i>
-                    </div>
+                    ${careerIcon(t.key)}
                     <div class="min-w-0">
-                        <h3 class="font-bold text-white text-sm truncate">${t.label}</h3>
+                        <h3 class="font-bold text-white text-sm leading-tight">${t.label}</h3>
                         <div class="text-xs ${isUnownedPremium ? 'text-amber-400' : 'text-slate-400'} truncate">${Utils.escapeHtml(subtitle)}</div>
                     </div>
                 </div>
