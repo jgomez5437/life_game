@@ -1,3 +1,5 @@
+import { isDeadNPC } from '../relationships/npcStatus.js';
+import { jewelryIcon } from '../../ui/jewelryIcons.js';
 import { ownedVehicleIcon, vehicleLabel, paintLabel } from './vehicleAppearance.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
@@ -172,15 +174,16 @@ export const sellVehicle = (id) => {
 };
 
 // --- JEWELRY ASSET MANAGER ---
+const matchesJewelry = (asset, id) => asset?.category === 'jewelry' && id != null && String(asset.id) === String(id);
+
 export const renderJewelryManager = (id) => {
     const user = state.gameState.user;
-    const item = (user.assets || []).find(a => a.id === id);
+    const item = (user.assets || []).find(a => matchesJewelry(a, id));
     if (!item) {
         renderAssets();
         return;
     }
 
-    const style = GameLogic.getJewelryIcon(item.type);
     const insureFee = Math.max(10, Math.floor(item.value * 0.005));
 
     UI.updateBottomNav('assets');
@@ -194,7 +197,7 @@ export const renderJewelryManager = (id) => {
 
             <div class="text-center mb-4">
                 <div class="w-20 h-20 rounded-full bg-slate-800 flex items-center justify-center border-4 border-slate-700 mx-auto mb-3 shadow-lg">
-                    <i class="fas ${style.icon} ${style.color} text-3xl"></i>
+                    ${jewelryIcon(item)}
                 </div>
                 <h2 class="text-2xl font-bold text-white">${Utils.escapeHtml(item.name)}</h2>
                 <div class="text-green-400 font-bold text-lg mt-0.5">${Utils.formatMoney(item.value)}</div>
@@ -209,11 +212,11 @@ export const renderJewelryManager = (id) => {
 
                 <!-- Inline Toggles -->
                 <div class="grid grid-cols-2 gap-2">
-                    <button type="button" data-action="toggleWearJewelry" data-args="&apos;${item.id}&apos;" class="${item.wearing ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-900 hover:bg-slate-700 border-slate-700 text-white'} border py-2 px-2.5 rounded-lg font-bold flex items-center justify-between transition">
+                    <button type="button" data-action="toggleWearJewelry" data-args="&apos;${Utils.escapeHtml(item.id)}&apos;" class="${item.wearing ? 'bg-amber-500 text-slate-950 border-amber-400' : 'bg-slate-900 hover:bg-slate-700 border-slate-700 text-white'} border py-2 px-2.5 rounded-lg font-bold flex items-center justify-between transition">
                         <span><i class="fas fa-user-check mr-1"></i>Equipped</span>
                         <span>${item.wearing ? 'ON' : 'OFF'}</span>
                     </button>
-                    <button type="button" data-action="toggleInsureJewelry" data-args="&apos;${item.id}&apos;" class="${item.insured ? 'bg-blue-600/20 border-blue-500 text-blue-300' : 'bg-slate-900 hover:bg-slate-700 border-slate-700 text-slate-300'} border py-2 px-2.5 rounded-lg font-bold flex items-center justify-between transition">
+                    <button type="button" data-action="toggleInsureJewelry" data-args="&apos;${Utils.escapeHtml(item.id)}&apos;" class="${item.insured ? 'bg-blue-600/20 border-blue-500 text-blue-300' : 'bg-slate-900 hover:bg-slate-700 border-slate-700 text-slate-300'} border py-2 px-2.5 rounded-lg font-bold flex items-center justify-between transition">
                         <span><i class="fas fa-shield-alt mr-1"></i>Insured</span>
                         <span>${item.insured ? 'ON' : Utils.formatMoney(insureFee)}</span>
                     </button>
@@ -221,12 +224,12 @@ export const renderJewelryManager = (id) => {
             </div>
 
             <div class="grid grid-cols-2 gap-2.5">
-                <button type="button" data-action="openGiftJewelryModal" data-args="&apos;${item.id}&apos;" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white p-3.5 rounded-xl text-left transition">
+                <button type="button" data-action="openGiftJewelryModal" data-args="&apos;${Utils.escapeHtml(item.id)}&apos;" class="bg-slate-800 hover:bg-slate-700 border border-slate-700 text-white p-3.5 rounded-xl text-left transition">
                     <div class="flex items-center gap-2 text-pink-400 font-bold text-sm mb-0.5"><i class="fas fa-gift"></i> Gift</div>
                     <div class="text-[11px] text-slate-400">To family/partner</div>
                 </button>
 
-                <button type="button" data-action="confirmSellJewelry" data-args="&apos;${item.id}&apos;" class="bg-red-900/30 hover:bg-red-900/50 border border-red-800 text-red-300 p-3.5 rounded-xl text-left transition">
+                <button type="button" data-action="confirmSellJewelry" data-args="&apos;${Utils.escapeHtml(item.id)}&apos;" class="bg-red-900/30 hover:bg-red-900/50 border border-red-800 text-red-300 p-3.5 rounded-xl text-left transition">
                     <div class="flex items-center gap-2 text-red-400 font-bold text-sm mb-0.5"><i class="fas fa-dollar-sign"></i> Sell</div>
                     <div class="text-[11px] text-red-300">${Utils.formatMoney(item.value)}</div>
                 </button>
@@ -237,7 +240,7 @@ export const renderJewelryManager = (id) => {
 
 export const toggleWearJewelry = (id) => {
     const user = state.gameState.user;
-    const item = (user.assets || []).find(a => a.id === id);
+    const item = (user.assets || []).find(a => matchesJewelry(a, id));
     if (!item) return;
 
     item.wearing = !item.wearing;
@@ -252,7 +255,7 @@ export const toggleWearJewelry = (id) => {
 
 export const toggleInsureJewelry = (id) => {
     const user = state.gameState.user;
-    const item = (user.assets || []).find(a => a.id === id);
+    const item = (user.assets || []).find(a => matchesJewelry(a, id));
     if (!item) return;
 
     item.insured = !item.insured;
@@ -267,7 +270,7 @@ export const toggleInsureJewelry = (id) => {
 
 export const confirmSellJewelry = (id) => {
     const user = state.gameState?.user;
-    const item = (user?.assets || []).find(a => a.id === id);
+    const item = (user?.assets || []).find(a => matchesJewelry(a, id));
     if (!item) return;
 
     UI.showConfirm(
@@ -281,7 +284,7 @@ export const confirmSellJewelry = (id) => {
 
 export const sellJewelry = (id) => {
     const user = state.gameState.user;
-    const index = (user.assets || []).findIndex(a => a.id === id);
+    const index = (user.assets || []).findIndex(a => matchesJewelry(a, id));
     if (index === -1) return;
 
     const item = user.assets[index];
@@ -297,17 +300,17 @@ export const sellJewelry = (id) => {
 
 export const openGiftJewelryModal = (id) => {
     const user = state.gameState.user;
-    const item = (user.assets || []).find(a => a.id === id);
+    const item = (user.assets || []).find(a => matchesJewelry(a, id));
     if (!item) return;
 
-    const relationships = user.relationships || [];
+    const relationships = (user.relationships || []).filter(rel => !isDeadNPC(rel));
     if (relationships.length === 0) {
         UI.showModal("No Relationships", "You don't have any family or friends to gift this item to!");
         return;
     }
 
     const relHtml = relationships.map(rel => `
-        <button type="button" data-action="confirmGiftJewelry" data-args="&apos;${item.id}&apos;, &apos;${rel.id}&apos;" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-pink-500 text-white font-bold p-3 rounded-xl mb-2 flex items-center justify-between transition">
+        <button type="button" data-action="confirmGiftJewelry" data-args="&apos;${Utils.escapeHtml(item.id)}&apos;, &apos;${Utils.escapeHtml(rel.id)}&apos;" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-pink-500 text-white font-bold p-3 rounded-xl mb-2 flex items-center justify-between transition">
             <div class="text-left">
                 <div class="text-sm text-white font-bold">${Utils.escapeHtml(rel.name)}</div>
                 <div class="text-xs text-slate-400 capitalize">${Utils.escapeHtml(rel.type)} · ${rel.status}%</div>
@@ -330,15 +333,15 @@ export const openGiftJewelryModal = (id) => {
 
 export const confirmGiftJewelry = (jewelryId, relationshipId) => {
     const user = state.gameState.user;
-    const itemIndex = (user.assets || []).findIndex(a => a.id === jewelryId);
-    const person = (user.relationships || []).find(r => r.id === relationshipId);
+    const itemIndex = (user.assets || []).findIndex(a => matchesJewelry(a, jewelryId));
+    const person = (user.relationships || []).find(r => String(r.id) === String(relationshipId));
 
-    if (itemIndex === -1 || !person) return;
+    if (itemIndex === -1 || isDeadNPC(person)) return;
 
     const item = user.assets[itemIndex];
     user.assets.splice(itemIndex, 1);
 
-    const statusBoost = Math.min(35, Math.max(15, Math.floor(Math.log10(Math.max(10, item.value)) * 8)));
+    const statusBoost = Math.min(100 - (person.status || 0), 35, Math.max(15, Math.floor(Math.log10(Math.max(10, item.value)) * 8)));
     person.status = Math.min(100, (person.status || 0) + statusBoost);
     person.interactedThisYear = true;
 

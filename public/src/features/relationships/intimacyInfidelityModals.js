@@ -1,3 +1,4 @@
+import { jewelryIcon } from '../../ui/jewelryIcons.js';
 import { state } from '../../core/state.js';
 import { addLog } from '../player/mainScreen.js';
 import { GameLogic } from '../../core/gameLogic.js';
@@ -55,12 +56,11 @@ export const openRingSelectionModal = (personId) => {
     const rings = (user.assets || []).filter(a => a.category === 'jewelry' && a.type === 'ring');
 
     const ringsListHtml = rings.map(ring => {
-        const style = GameLogic.getJewelryIcon(ring.type);
         return `
             <div class="bg-slate-800 p-3 rounded-xl border border-slate-700 mb-2.5 flex items-center justify-between group hover:border-amber-500/50 transition">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600">
-                        <i class="fas ${style.icon} ${style.color} text-lg"></i>
+                    <div class="w-10 h-10 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 shrink-0">
+                        ${jewelryIcon(ring)}
                     </div>
                     <div class="text-left">
                         <div class="text-sm font-bold text-white">${Utils.escapeHtml(ring.name)}</div>
@@ -106,10 +106,15 @@ export const proposeWithRing = (personId, ringAssetId) => {
     const user = state.gameState?.user;
     if (!user) return;
     const person = (user.relationships || []).find(r => r.id === personId);
-    const ringIndex = (user.assets || []).findIndex(a => a.id === ringAssetId);
+    const ringIndex = (user.assets || []).findIndex(a => ringAssetId != null && String(a.id) === String(ringAssetId) && a.category === 'jewelry' && a.type === 'ring');
 
-    if (!person || ringIndex === -1 || isDeadNPC(person)) {
+    if (!person || isDeadNPC(person)) {
         UI.showModal("Cannot Interact", "This person has passed away.");
+        return;
+    }
+
+    if (ringIndex === -1) {
+        UI.showModal("Ring Unavailable", "Choose a ring you still own.");
         return;
     }
 

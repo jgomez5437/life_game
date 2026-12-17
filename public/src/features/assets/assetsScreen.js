@@ -1,3 +1,4 @@
+import { jewelryIcon } from '../../ui/jewelryIcons.js';
 import { propertyIcon } from '../../ui/propertyIcons.js';
 import { ownedVehicleIcon, paintLabel } from './vehicleAppearance.js';
 import { GameLogic } from '../../core/gameLogic.js';
@@ -126,15 +127,14 @@ function getJewelryListHtml(assets) {
     }
 
     return jewelry.map(j => {
-        const style = GameLogic.getJewelryIcon(j.type);
         const wearingBadge = j.wearing ? `<span class="bg-emerald-900/60 text-emerald-300 border border-emerald-700 text-[9px] uppercase px-1.5 py-0.5 rounded font-bold">Equipped</span>` : '';
         const insuredBadge = j.insured ? `<span class="bg-blue-900/60 text-blue-300 border border-blue-700 text-[9px] uppercase px-1.5 py-0.5 rounded font-bold">Insured</span>` : '';
 
         return `
-            <button type="button" data-action="renderJewelryManager" data-args="&apos;${j.id}&apos;" class="w-full text-left cursor-pointer hover:bg-slate-700 transition bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2 mb-2.5 group">
+            <button type="button" data-action="renderJewelryManager" data-args="&apos;${Utils.escapeHtml(j.id)}&apos;" class="w-full text-left cursor-pointer hover:bg-slate-700 transition bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2 mb-2.5 group">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
                     <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 group-hover:border-slate-500 shrink-0">
-                        <i class="fas ${style.icon} ${style.color} text-lg"></i>
+                        ${jewelryIcon(j)}
                     </div>
                     <div class="min-w-0 flex-1">
                         <h4 class="font-bold text-white text-sm group-hover:text-amber-300 transition truncate">${Utils.escapeHtml(j.name)}</h4>
