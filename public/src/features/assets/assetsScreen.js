@@ -56,7 +56,7 @@ function getPropertyListHtml(assets) {
             <button type="button" data-action="renderPropertyManager" data-args="&apos;${p.id}&apos;" class="w-full text-left cursor-pointer hover:bg-slate-700 transition bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2 mb-2.5 group">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
                     <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 group-hover:border-slate-500 shrink-0">
-                        ${propertyIcon(p.type)}
+                        ${propertyIcon(p.type, p.clubId)}
                     </div>
                     <div class="min-w-0 flex-1">
                         <h4 class="font-bold text-white text-sm group-hover:text-green-300 transition truncate">${Utils.escapeHtml(p.name)}</h4>

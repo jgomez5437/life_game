@@ -367,7 +367,9 @@ export const renderPersonInteraction = (id, backAction = null) => {
     _currentInteractionPersonId = id;
 
     let backLabel = 'Back to Relationships';
-    if (targetBackAction === 'renderClassmates') {
+    if (targetBackAction === 'returnToClubStaff') {
+        backLabel = 'Back to Personal Staff';
+    } else if (targetBackAction === 'renderClassmates') {
         backLabel = 'Back to Classmates';
     } else if (targetBackAction === 'renderEducation') {
         backLabel = 'Back to Education';

@@ -1,3 +1,4 @@
+import { createVehicle } from './ownedAssets.js';
 import { paintKey, vehicleIcon } from '../../ui/vehicleIcons.js';
 import { ownedVehicleIcon, vehicleLabel, paintLabel, paintSelector } from './vehicleAppearance.js';
 import { GameLogic } from '../../core/gameLogic.js';
@@ -233,30 +234,6 @@ export const openVehicleDetailsModal = (carId, paint) => {
         showCloseBtn: true
     });
 };
-
-function createVehicle(user, car, paint, isPrimary, loan = null) {
-    // Keep the numeric IDs expected by the action router, even for simultaneous purchases.
-    let id = Date.now();
-    while (user.assets.some(asset => String(asset.id) === String(id))) id++;
-    return {
-        id,
-        name: car.name.replace(/^New\s+/i, ''),
-        type: car.type,
-        modelId: car.id,
-        paint: paintKey(paint),
-        purchasePrice: car.price,
-        value: car.price,
-        condition: car.condition,
-        reliability: car.reliability || 3,
-        statusBonus: car.statusBonus || 0,
-        valuationType: car.valuationType || 'standard',
-        category: "vehicle",
-        acquiredAge: user.age || 18,
-        isPrimary,
-        insured: false,
-        loan
-    };
-}
 
 export const buyVehicleCash = (carId, paint) => {
     const user = state.gameState.user;

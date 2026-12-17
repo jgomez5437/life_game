@@ -1,3 +1,4 @@
+import { savingsRate, savingsLabel } from '../clubBenefits.js';
 import { state, addLog } from '../state.js';
 import { isAlive } from './playerStatsLogic.js';
 import { formatUsdBillionsPlus } from '../numberFormat.js';
@@ -89,16 +90,17 @@ export function generateInvestmentBlogPosts(stockMarket, age) {
     });
 }
 
-export function processInvestmentsAgeUp(user) {
+export function processInvestmentsAgeUp(user, { prisonYear = false } = {}) {
+    const account = prisonYear ? null : user;
     ensureInvestmentState(user);
 
-    // 1. High-Yield Savings 3.5% APY compounding
+    // 1. High-Yield Savings compounding
     let savingsInterest = 0;
     if (user.investments.savings > 0) {
-        savingsInterest = Math.floor(user.investments.savings * 0.035);
+        savingsInterest = Math.floor(user.investments.savings * savingsRate(account));
         user.investments.savings += savingsInterest;
         if (savingsInterest > 0) {
-            addLog(`Your High-Yield Savings Account earned ${formatUsdBillionsPlus(savingsInterest)} in interest (3.5% APY).`, 'good');
+            addLog(`Your High-Yield Savings Account earned ${formatUsdBillionsPlus(savingsInterest)} in interest (${savingsLabel(account)} APY).`, 'good');
         }
     }
 

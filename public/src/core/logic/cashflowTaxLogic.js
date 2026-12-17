@@ -1,3 +1,4 @@
+import { payroll, savingsRate, savingsLabel } from '../clubBenefits.js';
 import { isWorkingCreator, socialSummary } from './socialMediaLogic.js';
 import { addLivingExpenses } from './playerStatsLogic.js';
 import { calculateTotalAutoLoanMonthlyOutflow } from './vehiclesJewelryLogic.js';
@@ -94,7 +95,7 @@ export function calculateUserMonthlyOutflow(user) {
         : calculateAnnualTaxBreakdown(user).monthlyTax;
     monthlyOutflow += taxMonthly;
 
-    return monthlyOutflow;
+    return monthlyOutflow + Math.round(payroll(user) / 12);
 }
 
 /**
@@ -140,6 +141,7 @@ export function calculateFinancialBreakdown(user) {
     }
 
     const assets = Array.isArray(user.assets) ? user.assets : [];
+    const balances = balanceSheet(user, assets);
     const relationships = Array.isArray(user.relationships) ? user.relationships : [];
 
     // ─── 1. CASHFLOW: INCOME STREAMS ──────────────────────────────────────────
@@ -268,16 +270,14 @@ export function calculateFinancialBreakdown(user) {
         active: dividendsAnnual > 0
     });
 
-    // 1.6 High-Yield Savings Interest (3.5% APY)
-    const savingsBalance = (user.investments && typeof user.investments.savings === 'number' && user.investments.savings > 0)
-        ? user.investments.savings
-        : 0;
-    const savingsInterestAnnual = savingsBalance > 0 ? Math.floor(savingsBalance * 0.035) : 0;
+    // 1.6 High-Yield Savings Interest
+    const { savingsBalance } = balances;
+    const savingsInterestAnnual = savingsBalance > 0 ? Math.floor(savingsBalance * savingsRate(user)) : 0;
     const savingsInterestMonthly = Math.round(savingsInterestAnnual / 12);
     if (savingsBalance > 0) {
         incomeItems.push({
             id: 'savings_interest',
-            label: 'Savings Interest (3.5% APY)',
+            label: `Savings Interest (${savingsLabel(user)} APY)`,
             sublabel: 'High-Yield Savings Compounding',
             icon: 'fa-piggy-bank',
             color: 'text-cyan-400',
@@ -392,7 +392,7 @@ export function calculateFinancialBreakdown(user) {
     }
 
     // 2.5 Student Loans
-    const studentLoanBalance = Math.max(0, Number(user.studentLoans) || 0);
+    const { studentLoanBalance } = balances;
     const studentLoanAnnual = (studentLoanBalance > 0 && !user.isStudent && (user.age || 0) >= 18)
         ? Math.min(2400, studentLoanBalance)
         : 0;
@@ -409,6 +409,13 @@ export function calculateFinancialBreakdown(user) {
             active: studentLoanMonthly > 0
         });
     }
+
+    const annualStaff = payroll(user);
+    if (annualStaff) expenseItems.push({
+        id: 'club_staff', label: 'Personal Staff', sublabel: 'Annual contract renewals',
+        icon: 'fa-user-tie', color: 'text-rose-400', monthly: Math.round(annualStaff / 12),
+        annual: annualStaff, active: true
+    });
 
     // 2.6 Diet & Gym Membership
     const healthAnnual = calculateActiveHealthCosts(user);
@@ -484,41 +491,18 @@ export function calculateFinancialBreakdown(user) {
     const totalAnnualIncome = incomeItems.reduce((sum, item) => sum + item.annual, 0);
 
     const totalMonthlyOutflow = calculateUserMonthlyOutflow(user);
-    const totalAnnualOutflow = totalMonthlyOutflow * 12;
+    const totalAnnualOutflow = (totalMonthlyOutflow - Math.round(annualStaff / 12)) * 12 + annualStaff;
 
     const netMonthly = totalMonthlyIncome - totalMonthlyOutflow;
     const netAnnual = totalAnnualIncome - totalAnnualOutflow;
 
     // ─── 3. NET WORTH: ASSETS & LIABILITIES ───────────────────────────────────
-    const cash = Number(user.money) || 0;
-    const properties = assets.filter(a => a && a.category === 'property');
-    const vehicles = assets.filter(a => a && a.category === 'vehicle');
-    const jewelry = assets.filter(a => a && a.category === 'jewelry');
-
-    const propGrossVal = properties.reduce((sum, p) => sum + (Number(p.value) || 0), 0);
-    const propDebt = properties.reduce((sum, p) => sum + (Number(p.mortgage?.remainingBalance) || 0), 0);
-    const propEquity = propGrossVal - propDebt;
-
-    const vehGrossVal = vehicles.reduce((sum, v) => sum + (Number(v.value) || 0), 0);
-    const vehDebt = vehicles.reduce((sum, v) => sum + (Number(v.loan?.remainingBalance) || 0), 0);
-    const vehEquity = vehGrossVal - vehDebt;
-
-    const jewelryVal = jewelry.reduce((sum, j) => sum + (Number(j.value) || 0), 0);
-    const businessCash = (user.hasBusiness && Number(user.compCash) > 0) ? Number(user.compCash) : 0;
-
-    let stockPortfolioVal = 0;
-    if (user.investments && Array.isArray(user.investments.stockMarket) && user.investments.stocks) {
-        user.investments.stockMarket.forEach(stock => {
-            const holding = user.investments.stocks[stock.symbol];
-            if (holding && holding.shares > 0) {
-                stockPortfolioVal += Math.round(holding.shares * stock.price);
-            }
-        });
-    }
-
+    const { cash, properties, vehicles, jewelry, propGrossVal, propDebt, propEquity,
+        vehGrossVal, vehDebt, vehEquity, jewelryVal, businessCash, stockPortfolioVal,
+        totalAssets, totalLiabilities, totalNetWorth } = balances;
     const assetItems = [
         { id: 'cash', label: 'Bank Balance (Liquid Cash)', sublabel: 'Checking Account', icon: 'fa-wallet', color: 'text-emerald-400', value: Math.max(0, cash) },
-        { id: 'savings', label: 'High-Yield Savings', sublabel: '3.5% APY Account', icon: 'fa-piggy-bank', color: 'text-cyan-400', value: savingsBalance },
+        { id: 'savings', label: 'High-Yield Savings', sublabel: `${savingsLabel(user)} APY Account`, icon: 'fa-piggy-bank', color: 'text-cyan-400', value: savingsBalance },
         { id: 'stocks', label: 'Stock Market Portfolio', sublabel: 'Equities & Shares', icon: 'fa-chart-line', color: 'text-purple-400', value: stockPortfolioVal },
         {
             id: 'real_estate',
@@ -601,10 +585,6 @@ export function calculateFinancialBreakdown(user) {
         });
     }
 
-    const totalAssets = Math.max(0, cash) + savingsBalance + stockPortfolioVal + propGrossVal + vehGrossVal + jewelryVal + businessCash;
-    const totalLiabilities = (cash < 0 ? Math.abs(cash) : 0) + propDebt + vehDebt + studentLoanBalance;
-    const totalNetWorth = totalAssets - totalLiabilities;
-
     return {
         cashflow: {
             incomeItems,
@@ -637,4 +617,52 @@ export function calculateFinancialBreakdown(user) {
             netWorth: totalNetWorth
         }
     };
+}
+
+// Keep saves, birthday reviews and the life log independent of expense forecasts
+// and display formatting while sharing the financial screen's valuation rules.
+function balanceSheet(user, assets) {
+    const savingsBalance = (user.investments && typeof user.investments.savings === 'number' && user.investments.savings > 0)
+        ? user.investments.savings
+        : 0;
+    const studentLoanBalance = Math.max(0, Number(user.studentLoans) || 0);
+    const cash = Number(user.money) || 0;
+    const properties = assets.filter(a => a && a.category === 'property');
+    const vehicles = assets.filter(a => a && a.category === 'vehicle');
+    const jewelry = assets.filter(a => a && a.category === 'jewelry');
+
+    const propGrossVal = properties.reduce((sum, p) => sum + (Number(p.value) || 0), 0);
+    const propDebt = properties.reduce((sum, p) => sum + (Number(p.mortgage?.remainingBalance) || 0), 0);
+    const propEquity = propGrossVal - propDebt;
+
+    const vehGrossVal = vehicles.reduce((sum, v) => sum + (Number(v.value) || 0), 0);
+    const vehDebt = vehicles.reduce((sum, v) => sum + (Number(v.loan?.remainingBalance) || 0), 0);
+    const vehEquity = vehGrossVal - vehDebt;
+
+    const jewelryVal = jewelry.reduce((sum, j) => sum + (Number(j.value) || 0), 0);
+    const businessCash = (user.hasBusiness && Number(user.compCash) > 0) ? Number(user.compCash) : 0;
+
+    let stockPortfolioVal = 0;
+    if (user.investments && Array.isArray(user.investments.stockMarket) && user.investments.stocks) {
+        user.investments.stockMarket.forEach(stock => {
+            if (!stock || !Number.isFinite(Number(stock.price))) return;
+            const holding = user.investments.stocks[stock.symbol];
+            if (holding && holding.shares > 0) {
+                stockPortfolioVal += Math.round(holding.shares * stock.price);
+            }
+        });
+    }
+
+    const totalAssets = Math.max(0, cash) + savingsBalance + stockPortfolioVal + propGrossVal + vehGrossVal + jewelryVal + businessCash;
+    const totalLiabilities = (cash < 0 ? Math.abs(cash) : 0) + propDebt + vehDebt + studentLoanBalance;
+    const totalNetWorth = totalAssets - totalLiabilities;
+
+    return { savingsBalance, studentLoanBalance, cash, properties, vehicles, jewelry, propGrossVal, propDebt, propEquity,
+        vehGrossVal, vehDebt, vehEquity, jewelryVal, businessCash, stockPortfolioVal,
+        totalAssets, totalLiabilities, totalNetWorth };
+}
+
+export function calculateNetWorth(user) {
+    if (!user) return 0;
+    return balanceSheet(user, Array.isArray(user.assets) ? user.assets : []).totalNetWorth;
 }

@@ -1,3 +1,5 @@
+import { syncStaff } from './clubPeople.js';
+import { checkClubMembership } from './clubMembership.js';
 import { state, hasPurchasedPack } from './state.js';
 import { UI } from '../ui/ui.js';
 import { Utils } from '../ui/utils.js';
@@ -352,6 +354,8 @@ export function saveToSlot(slotId = null, customName = null) {
     const targetId = isValidSlotId(rawTargetId) ? rawTargetId : 'slot_1';
     state.gameState._slotId = targetId;
 
+    syncStaff(state.gameState.user);
+    checkClubMembership(state.gameState);
     const cleanState = sanitizeGameState(state.gameState);
     state.gameState = cleanState;
 

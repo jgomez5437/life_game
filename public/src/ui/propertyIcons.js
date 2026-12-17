@@ -1,3 +1,5 @@
+import { clubIcon } from './clubIcons.js';
+
 // All geometry uses a 128-unit square. Keep shared glass, trim and ink
 // consistent with the original suburban house at small display sizes.
 const cream = '#FFF2D6';
@@ -250,7 +252,8 @@ const illustrations = {
     oceanview, cabin, adobe, chalet, loft, canal, courtyard, brownstone
 };
 
-export function propertyIcon(type) {
+export function propertyIcon(type, clubId) {
+    if (type === 'island') return clubIcon(clubId >= 201 && clubId <= 205 ? clubId : 'islands');
     const artwork = Object.hasOwn(illustrations, type) ? illustrations[type] : house;
     return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="90%" height="90%"
         aria-hidden="true" stroke="#262626" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round">${artwork}</svg>`;

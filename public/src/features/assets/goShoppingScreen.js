@@ -1,3 +1,4 @@
+import { addOwnedProperty } from './ownedAssets.js';
 import { jewelryIcon } from '../../ui/jewelryIcons.js';
 import { propertyLabel } from '../../core/propertyCatalog.js';
 import { propertyIcon } from '../../ui/propertyIcons.js';
@@ -193,25 +194,6 @@ export const openRealEstateDetailsModal = (propertyId) => {
         showCloseBtn: true
     });
 };
-
-function addOwnedProperty(user, prop, mortgage) {
-    if (!user.assets) user.assets = [];
-    let id = Date.now();
-    while (user.assets.some(asset => String(asset.id) === String(id))) id++;
-    const property = {
-        id,
-        name: prop.name,
-        type: prop.type,
-        city: user.city,
-        value: prop.price,
-        purchasePrice: prop.price,
-        condition: 100,
-        category: "property",
-        mortgage
-    };
-    user.assets.push(property);
-    return property;
-}
 
 export const buyPropertyCash = (propertyId) => {
     const user = state.gameState.user;

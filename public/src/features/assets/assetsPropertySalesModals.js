@@ -46,7 +46,7 @@ export const renderPropertyManager = (id) => {
 
             <div class="text-center mb-5">
                 <div class="w-20 h-20 rounded-full bg-slate-800 flex items-center justify-center border-4 border-slate-700 mx-auto mb-3">
-                    ${propertyIcon(property.type)}
+                    ${propertyIcon(property.type, property.clubId)}
                 </div>
                 <h2 class="text-2xl font-bold text-white">${Utils.escapeHtml(property.name)}</h2>
                 <div class="text-green-400 font-bold text-lg mt-0.5">${Utils.formatMoney(property.value)}</div>

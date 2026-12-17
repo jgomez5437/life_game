@@ -1,3 +1,4 @@
+import { savingsRate, savingsLabel } from '../../core/clubBenefits.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { saveGame } from '../../core/main.js';
@@ -154,7 +155,7 @@ export function renderInvestmentsScreen(tabName, filterName) {
                         <div class="text-emerald-400 font-bold text-xs mt-0.5">${Utils.formatCompactMoney(user.money)}</div>
                     </div>
                     <div class="border-x border-slate-700 px-1">
-                        <div class="text-[10px] text-slate-400 uppercase font-semibold">Savings (3.5%)</div>
+                        <div class="text-[10px] text-slate-400 uppercase font-semibold">Savings (${savingsLabel(user)})</div>
                         <div class="text-cyan-400 font-bold text-xs mt-0.5">${Utils.formatCompactMoney(savingsBalance)}</div>
                     </div>
                     <div>
@@ -335,7 +336,7 @@ function renderStockMarketSection(user) {
 // --- TAB 3: SAVINGS ACCOUNT ---
 function renderSavingsSection(user) {
     const savings = user.investments.savings || 0;
-    const estAnnualInterest = Math.floor(savings * 0.035);
+    const estAnnualInterest = Math.floor(savings * savingsRate(user));
 
     return `
         <div class="bg-slate-800 p-5 rounded-2xl border border-slate-700 text-center space-y-4">
@@ -345,7 +346,7 @@ function renderSavingsSection(user) {
             <div>
                 <h3 class="text-lg font-bold text-white">High-Yield Savings</h3>
                 <span class="inline-block mt-1 bg-cyan-900/40 border border-cyan-500/40 rounded-full px-3 py-0.5 text-cyan-300 font-bold text-xs">
-                    3.5% Guaranteed APY
+                    ${savingsLabel(user)} Guaranteed APY
                 </span>
             </div>
 

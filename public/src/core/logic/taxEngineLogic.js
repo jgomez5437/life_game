@@ -1,3 +1,4 @@
+import { savingsRate } from '../clubBenefits.js';
 import { socialSummary } from './socialMediaLogic.js';
 import { isAlive } from './playerStatsLogic.js';
 import { calculateTotalRentalIncome } from './landlordTenantLogic.js';
@@ -175,7 +176,7 @@ export function calculateAnnualTaxBreakdown(user, options = {}) {
     const savingsBalance = (user.investments && typeof user.investments.savings === 'number' && user.investments.savings > 0)
         ? user.investments.savings
         : 0;
-    const savingsInterestAnnual = savingsBalance > 0 ? Math.floor(savingsBalance * 0.035) : 0;
+    const savingsInterestAnnual = savingsBalance > 0 ? Math.floor(savingsBalance * savingsRate(user)) : 0;
 
     const taxableIncome = creatorIncome + jobAnnual + ceoAnnual + pensionAnnual + formerHeadStipend + rentalAnnual + dividendsAnnual + savingsInterestAnnual;
     const propertyTax = calculateAnnualPropertyTax(assets, country, policyMod);

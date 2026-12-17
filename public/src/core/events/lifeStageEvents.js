@@ -1,3 +1,4 @@
+import { savingsLabel } from '../clubBenefits.js';
 import { GameLogic } from '../gameLogic.js';
 import { activityStage } from '../logic/schoolActivitiesLogic.js';
 import { Utils } from '../../ui/utils.js';
@@ -51,7 +52,7 @@ export const LIFE_STAGE_EVENTS = {
             narrative: `You have ${Utils.formatMoney(user.money)} in cash and owe ${Utils.formatMoney(user.studentLoans)} in student loans. Where should your next paycheck go?`,
             options: [
                 { id: 'repay', title: `Pay ${Utils.formatMoney(loanPayment(user))} toward debt`, description: 'Make an extra payment on your student loans.', icon: 'fa-graduation-cap', color: 'blue', disabled: !(user.studentLoans > 0 && user.money >= loanPayment(user)) },
-                { id: 'save', title: `Save ${Utils.formatMoney(1000)}`, description: 'Earn 3.5% annual interest in high-yield savings.', icon: 'fa-piggy-bank', color: 'emerald', disabled: !(user.money >= 1000) },
+                { id: 'save', title: `Save ${Utils.formatMoney(1000)}`, description: `Earn ${savingsLabel(user)} annual interest in high-yield savings.`, icon: 'fa-piggy-bank', color: 'emerald', disabled: !(user.money >= 1000) },
                 { id: 'keep', title: 'Keep the cash', description: 'Leave your balance available for upcoming bills.', icon: 'fa-wallet', color: 'slate' }
             ]
         }),

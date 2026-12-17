@@ -1,3 +1,6 @@
+import { syncStaff } from './clubPeople.js';
+import { roles } from './clubBenefits.js';
+import { checkClubMembership, restoreStaff } from './clubMembership.js';
 import { restoreSocialMedia } from './logic/socialMediaLogic.js';
 import { restoreSchoolActivities } from './schoolActivitiesData.js';
 import { state } from './state.js';
@@ -636,6 +639,11 @@ export function migrateState(rawState) {
         retainedMafiaCareer,
         hasInvested,
         gymVisitsThisYear,
+        clubMember: u.clubMember === true,
+        clubTier: u.clubTier,
+        clubPromotion: u.clubPromotion === true,
+        clubProcessedAge: u.clubProcessedAge === age ? age : null,
+        clubRetreats: Math.floor(toNum(u.clubRetreats, 0, 0, 7)),
         scholarshipTried,
         lastAnnualTaxPaid,
         lastPracticedSkillKey,
@@ -754,6 +762,13 @@ export function migrateState(rawState) {
     const completedEventsHistory = sanitizeCompletedEventsHistory(rawState.completedEventsHistory);
     const pendingEvents = sanitizePendingEvents(rawState.pendingEvents);
 
+    checkClubMembership({ user: migratedUser, lifeLog });
+    migratedUser.clubStaff = restoreStaff(migratedUser, u.clubStaff);
+    if (u.staffHires) {
+        migratedUser.staffHires = Object.fromEntries(roles.map(({ id }) =>
+            [id, Math.floor(toNum(u.staffHires[id], 0, 0, Number.MAX_SAFE_INTEGER))]));
+    }
+    syncStaff(migratedUser);
     return {
         user: migratedUser,
         lifeLog,

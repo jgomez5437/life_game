@@ -207,6 +207,29 @@ const intake = 'M84 64L103 55 94 72 85 76Z';
 const roundLights = '<ellipse cx="13" cy="62" rx="5" ry="6" fill="#F5F5F5"/><circle cx="49" cy="64" r="7" fill="#F5F5F5"/>';
 
 const models = {
+    // Bolide — high wing and crossed racing lights
+    101: p => exotic('wedge', path('M89 41L92 30 122 26 124 35 107 38 112 49 104 48 99 39ZM6 75L23 65 29 84 55 62 52 86 11 82ZM81 62L106 55 87 76Z') +
+        path('M24 72Q30 62 36 73L34 84H26Z',p.body,2) +
+        '<path d="M10 70L21 80M12 80L20 69M38 69L51 80M39 82L52 66" stroke="#92ffff" stroke-width="3"/>',p),
+    // Huayra Codalunga — teardrop lamps and long tail
+    102: p => exotic('round', path('M7 76Q25 87 55 75L50 86 13 82ZM10 71Q15 58 23 70ZM38 72Q43 59 57 65L51 73ZM83 63L112 54 90 72Z') +
+        path('M12 69H19V71H12ZM43 68H49V71H43ZM51 66H54V69H51Z',light) +
+        line('M64 56L59 45H51M78 53L86 43H95M26 72Q22 55 50 50',2),p),
+    // Centodieci — five circular vents and split intakes
+    103: p => exotic('wedge', path('M7 72L23 69 19 74H7ZM37 69L59 62 55 68 38 73ZM7 77L20 76 21 84 10 82ZM38 77L56 71 49 86 36 85ZM22 84Q19 58 36 71L34 85Z') +
+        path('M41 70L55 65 54 67 41 72Z', light) + [0,1,2,3,4].map(i =>
+            `<circle cx="${85+i*5}" cy="${66-i*2}" r="2.3" stroke="none"/>`).join(''),p),
+    // Sweptail — brushed silver grille and sloping roof
+    104: p => roadCar('coupe', path('M16 57L43 60V87L16 83Z',silver,2) +
+        line('M20 59V83M25 60V84M30 61V84M35 62V85M40 62V85M30 58V50M81 72L117 52',2) +
+        path('M7 63H15V69H7ZM44 65L58 63 54 70H44Z',light,2),p),
+    // La Voiture Noire — wraparound side trim
+    105: p => exotic('round', path('M8 69L22 72 20 77 6 74ZM38 72L59 63 55 71 38 77ZM20 72Q28 58 37 72L34 86 23 85ZM84 58L108 52 85 76Z') +
+        path('M101 50Q69 54 87 77L98 73 86 81Q63 53 101 50ZM40 73L56 66 54 69 40 75ZM26 54L30 55 31 66 28 66Z',light),p),
+    // Boat Tail — two-tone coachwork and gold pinstripes
+    106: p => roadCar('classic', path('M9 62L34 51 65 54 48 63ZM91 34L107 45 119 47 96 50Z','#47556c') +
+        path('M17 59L42 62V86L17 83Z',ink,2) + path('M7 64H16V70H7ZM43 65H57V70H43Z',light,2) +
+        path('M20 61L22 61V82H20ZM26 62H28V83H26ZM32 63H34V84H32ZM38 64H40V84H38ZM59 61L121 48V51L59 64Z','#ffcc76'),p),
     // Used lot
     // Beater Hatchback
     1: p => roadCar('hatch', path('M8 62L54 65V74L7 70ZM9 77L54 81V86L9 82Z') +
