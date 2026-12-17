@@ -1,3 +1,4 @@
+import { businessIcon } from '../../ui/businessIcons.js';
 import { state } from '../../core/state.js';
 import { renderActivities } from '../career/occupationScreen.js';
 import { renderLifeDashboard, addLog } from '../player/mainScreen.js';
@@ -171,12 +172,13 @@ export function renderBusinessDashboard() {
         <div class="fade-in pb-24 max-w-4xl mx-auto">
             <!-- Row 1: Compact Company Identity + Key Metrics -->
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3 bg-slate-800 p-3.5 rounded-xl border border-slate-700 shadow-sm">
+                <button type="button" data-action="renderActivities" class="text-slate-400 hover:text-white text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-700 transition border border-slate-700 shrink-0">
+                    <i class="fas fa-arrow-left"></i> Exit Office
+                </button>
                 <div class="flex items-center gap-2.5 min-w-0">
-                    <button type="button" data-action="renderActivities" class="text-slate-400 hover:text-white text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-900/80 hover:bg-slate-700 transition border border-slate-700 shrink-0">
-                        <i class="fas fa-arrow-left"></i> Exit Office
-                    </button>
+                    ${businessIcon(ind.id)}
                     <div class="min-w-0">
-                        <div class="flex items-center gap-1.5">
+                        <div class="flex flex-wrap items-center gap-1.5">
                             <h1 class="text-base sm:text-lg font-bold text-white truncate">${Utils.escapeHtml(user.companyName)}</h1>
                             <span class="text-[10px] font-bold uppercase px-1.5 py-0.5 rounded ${user.isPublic ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-500/30' : 'bg-slate-900 text-slate-300 border border-slate-700'} shrink-0">
                                 ${user.isPublic ? 'Public' : 'Private'}
@@ -382,20 +384,24 @@ export function openHQUpgradeModal() {
     const user = state.gameState.user;
     if (!user || !user.hasBusiness) return;
 
+    GameLogic.ensureBusinessState(user);
     const cardsHtml = HQ_TIERS.map(h => {
         const isCurrent = user.hqTier === h.id;
         const canAfford = user.compCash >= h.cost;
+        const tooSmall = user.employees > h.maxEmployees;
         return `
-            <div class="bg-slate-900/70 border ${isCurrent ? 'border-indigo-500 bg-indigo-950/25' : 'border-slate-700'} rounded-xl p-3 flex items-center justify-between gap-3 text-left">
+            <div class="bg-slate-900/70 border ${isCurrent ? 'border-indigo-500 bg-indigo-950/25' : 'border-slate-700'} rounded-xl p-3 flex flex-wrap items-center justify-between gap-3 text-left">
                 <div class="flex items-center gap-3 min-w-0">
-                    <i class="fas ${h.icon} text-lg text-indigo-400 w-6 text-center shrink-0"></i>
+                    ${businessIcon(h.id)}
                     <div class="min-w-0">
-                        <div class="font-bold text-white text-sm truncate">${h.name}</div>
+                        <div class="font-bold text-white text-sm leading-tight">${h.name}</div>
                         <div class="text-[11px] text-slate-400">${Utils.formatMoney(h.monthlyRent)}/mo · Max Staff: ${h.maxEmployees} · ${h.capacityBonus}x Output</div>
                     </div>
                 </div>
                 ${isCurrent
                     ? '<span class="text-[11px] text-indigo-300 font-bold bg-indigo-950 border border-indigo-500/40 px-2.5 py-1 rounded-lg shrink-0">Current</span>'
+                    : tooSmall
+                    ? '<span class="text-xs font-bold text-amber-300">Too small for current staff</span>'
                     : `<button type="button" data-action="upgradeHQTier" data-args="&apos;${h.id}&apos;"
                                class="text-xs font-bold px-3 py-1.5 rounded-lg shrink-0 transition ${canAfford ? 'bg-indigo-600 hover:bg-indigo-500 text-white' : 'bg-slate-700 text-slate-400 opacity-75'}">
                            ${Utils.formatCompactMoney(h.cost)}
@@ -421,9 +427,14 @@ export function openHQUpgradeModal() {
 }
 
 export function upgradeHQTier(hqId) {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user?.hasBusiness) return;
     const hq = HQ_TIERS.find(h => h.id === hqId);
-    if (!hq) return;
+    if (!hq || hq.id === user.hqTier) return;
+    if (user.employees > hq.maxEmployees) {
+        UI.showModal('HQ Capacity Exceeded', `${hq.name} has space for ${hq.maxEmployees} employees. Your team has ${user.employees}.`);
+        return;
+    }
 
     if (user.compCash < hq.cost) {
         UI.showModal('Insufficient Funds', `You need ${Utils.formatMoney(hq.cost)} in company treasury to relocate HQ.`);
