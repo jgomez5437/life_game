@@ -68,6 +68,40 @@ describe('Achievements Screen & Trophy Room UI', () => {
         expect(content.innerHTML).toContain('Luck (');
     });
 
+    test('every achievement reveals distinct artwork shared by the gallery and unlock banner', () => {
+        openAchievementsModal('all');
+        const content = document.getElementById('modal-content');
+        const locked = [...content.querySelectorAll('svg[data-unlocked="false"]')];
+        expect(locked).toHaveLength(ACHIEVEMENTS_CATALOG.length);
+        const designs = new Set();
+        for (const item of ACHIEVEMENTS_CATALOG) {
+            const selector = `svg[data-achievement-badge="${item.id}"]`;
+            const before = content.querySelector(selector);
+            expect(before.dataset.unlocked).toBe('false');
+            showAchievementToast(item);
+            const banner = document.querySelector(`.achievement-toast ${selector}`);
+            expect(banner.dataset.unlocked).toBe('true');
+            expect(banner.getAttribute('aria-hidden')).toBe('true');
+            expect(banner.innerHTML).not.toBe(before.innerHTML);
+            const svg = new DOMParser().parseFromString(banner.outerHTML, 'image/svg+xml');
+            expect(svg.documentElement.localName).toBe('svg');
+            expect(banner.innerHTML).not.toMatch(/NaN|undefined/);
+            designs.add(banner.innerHTML);
+        }
+        expect(designs.size).toBe(ACHIEVEMENTS_CATALOG.length);
+        // Existing saves contain IDs and progress, never artwork.
+        state.gameState.achievements = Object.fromEntries(ACHIEVEMENTS_CATALOG.map(({ id }) => [
+            id, { id, unlocked: true, characterName: 'Returning player', generation: 1 }
+        ]));
+        filterAchievementsCategory('unlocked');
+        expect(content.textContent).toContain('100%');
+        for (const { id } of ACHIEVEMENTS_CATALOG) {
+            const selector = `svg[data-achievement-badge="${id}"][data-unlocked="true"]`;
+            expect(content.querySelector(selector).innerHTML)
+                .toBe(document.querySelector(`.achievement-toast ${selector}`).innerHTML);
+        }
+    });
+
     test('openAchievementsModal renders unlocked cards with badges, metadata, and progress bars on locked cards', () => {
         unlockAchievement('centenarian', state.gameState.user);
         unlockAchievement('supermax_houdini', state.gameState.user);
@@ -131,6 +165,33 @@ describe('Achievements Screen & Trophy Room UI', () => {
         expect(content.innerHTML).toContain('Clue:');
         expect(content.innerHTML).toContain('Junk Food Immortal');
         expect(content.innerHTML).toContain('Near Death Experience');
+    });
+
+    test('the selected filter stays visible and shows the right badges after a scroll', () => {
+        openAchievementsModal();
+        document.getElementById('achievement-filters').scrollLeft = 180;
+        filterAchievementsCategory('luck');
+        const filters = document.getElementById('achievement-filters');
+        expect(filters.scrollLeft).toBe(180);
+        expect(filters.querySelector('[aria-pressed="true"]').textContent).toContain('Luck');
+        const badges = document.querySelectorAll('#modal-content [data-achievement-badge]');
+        expect([...badges].map(node => node.dataset.achievementBadge)).toEqual(
+            ACHIEVEMENTS_CATALOG.filter(item => item.category === 'luck').map(item => item.id)
+        );
+    });
+
+    test('a delayed dismissal cannot remove a newer badge or the open gallery', () => {
+        openAchievementsModal();
+        showAchievementToast(ACHIEVEMENTS_CATALOG[0]);
+        const first = document.querySelector('.achievement-toast');
+        showAchievementToast(ACHIEVEMENTS_CATALOG[1]);
+        dismissAchievementToast(first.id);
+        dismissAchievementToast(first.id);
+        dismissAchievementToast('modal-content');
+        expect(document.getElementById('modal-content')).not.toBeNull();
+        expect(document.querySelectorAll('.achievement-toast')).toHaveLength(1);
+        expect(document.querySelector('.achievement-toast [data-achievement-badge]').dataset.achievementBadge)
+            .toBe(ACHIEVEMENTS_CATALOG[1].id);
     });
 
     test('showAchievementToast displays declarative floating banner with high z-index and supports manual + timer dismiss', () => {
