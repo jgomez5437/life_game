@@ -1,3 +1,4 @@
+import { isWorkingCreator } from './socialMediaLogic.js';
 export function sanitizeName(rawInput) {
     if (!rawInput || typeof rawInput !== 'string') {
         return { isValid: false, error: "Name cannot be empty." };
@@ -215,7 +216,7 @@ export function generateLifeSuggestions(user) {
     }
 
     // 2. Career & Education
-    if (!user.jobTitle && !user.hasBusiness && !user.isRetired && user.age >= 18 && !user.isStudent && !user.universityEnrolled && !user.gradSchoolEnrolled) {
+    if (!user.jobTitle && !user.hasBusiness && !user.isRetired && !isWorkingCreator(user) && user.age >= 18 && !user.isStudent && !user.universityEnrolled && !user.gradSchoolEnrolled) {
         suggestions.push({
             category: 'Career Aspiration',
             icon: 'fa-briefcase text-amber-400',

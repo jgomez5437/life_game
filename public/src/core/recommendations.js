@@ -1,3 +1,4 @@
+import { isWorkingCreator, pendingCreatorEvent, platforms } from './logic/socialMediaLogic.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // recommendations.js
 // Pure, DOM-free helpers that power the desktop "Next Steps" panel.
@@ -125,7 +126,7 @@ export function needsWorkAttention(user) {
     if (!user) return false;
     return (
         Boolean(GameLogic.currentProInvite(user) || GameLogic.activityScholarships(user).length) ||
-        ((user.age || 0) >= 18 && user.age < 65 && !user.isStudent && !user.universityEnrolled && !user.gradSchoolEnrolled && !user.jobTitle && !user.hasBusiness && !user.isRetired) ||
+        ((user.age || 0) >= 18 && user.age < 65 && !user.isStudent && !user.universityEnrolled && !user.gradSchoolEnrolled && !user.jobTitle && !user.hasBusiness && !user.isRetired && !isWorkingCreator(user)) ||
         (user.careerTrack === 'mafia_syndicate' && (user.mafiaCrimesThisYear || 0) < 3) ||
         (user.careerTrack === 'pro_athlete' && (user.athleteGamesThisYear || 0) < 3) ||
         (user.careerTrack === 'politician' && (Boolean(user.politicalCareer?.reelectionDue) || (user.politicalCareer?.scandalHeat || 0) >= 65))
@@ -133,6 +134,10 @@ export function needsWorkAttention(user) {
 }
 
 export function needsAssetsAttention(user) {
+    return !!pendingCreatorEvent(user) || needsPhysicalAssetAttention(user);
+}
+
+function needsPhysicalAssetAttention(user) {
     if (!user || !Array.isArray(user.assets)) return false;
     return user.assets.some(a =>
         ((a.category === 'property' || a.type === 'Property') && (a.pendingOffer || a.hasBuyerOffer)) || ((a.condition ?? 100) < 25)
@@ -330,7 +335,16 @@ export function buildRecommendations(user) {
             action: 'openCashflowModal', args: [], actionLabel: 'Review'
         });
     }
-    if (needsAssetsAttention(user)) {
+    const channel = pendingCreatorEvent(user);
+    if (channel) {
+        push({
+            id: 'creator-event', kind: 'cta', tone: 'warn', icon: 'fa-hashtag',
+            title: `New ${platforms[channel].name} event`,
+            subtitle: 'Choose a response before your next post.',
+            action: 'renderSocialMedia', args: [channel], actionLabel: 'Respond'
+        });
+    }
+    if (needsPhysicalAssetAttention(user)) {
         push({
             id: 'alert-assets', kind: 'alert', tone: 'warn', icon: 'fa-coins',
             title: 'Your assets need attention',
@@ -526,6 +540,16 @@ export function buildRecommendations(user) {
                 subtitle: 'Keep your grades up to graduate on time.'
             });
         }
+        return recs;
+    }
+
+    if (isWorkingCreator(user)) {
+        if (!channel) push({
+            id: 'creator', kind: 'cta', tone: 'good', icon: 'fa-hashtag',
+            title: 'Social Media Creator', subtitle: 'Check your audience, brand deals and ad earnings.',
+            action: 'renderSocialMedia', args: [], actionLabel: 'Manage'
+        });
+        getEligibleCareers(user, { limit: 2 }).forEach(c => push(careerRec(c)));
         return recs;
     }
 

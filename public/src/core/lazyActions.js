@@ -192,6 +192,8 @@ export const openJewelryDetailsModal = lazy('goShopping', 'openJewelryDetailsMod
 export const buyJewelry = lazy('goShopping', 'buyJewelry');
 
 // Investments
+export const renderSocialMedia = lazy('socialMedia', 'renderSocialMedia');
+export const socialAction = lazy('socialMedia', 'socialAction');
 export const renderInvestmentsScreen = lazy('investments', 'renderInvestmentsScreen');
 export const switchInvestmentTab = lazy('investments', 'switchInvestmentTab');
 export const setStockFilter = lazy('investments', 'setStockFilter');

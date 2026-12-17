@@ -147,6 +147,8 @@ export const ACTION_TO_MODULE = {
     buyJewelry: 'goShopping',
 
     // Investments
+    renderSocialMedia: 'socialMedia',
+    socialAction: 'socialMedia',
     renderInvestmentsScreen: 'investments',
     switchInvestmentTab: 'investments',
     setStockFilter: 'investments',

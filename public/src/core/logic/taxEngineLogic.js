@@ -1,3 +1,4 @@
+import { socialSummary } from './socialMediaLogic.js';
 import { isAlive } from './playerStatsLogic.js';
 import { calculateTotalRentalIncome } from './landlordTenantLogic.js';
 
@@ -121,7 +122,7 @@ export function calculateCapitalGainsTax(profitAmount, country = 'United States'
 }
 
 export function calculateAnnualTaxBreakdown(user, options = {}) {
-    if (!user || !isAlive(user) || (user.age || 0) < 18 || user.inPrison) {
+    if (!user || !isAlive(user) || (user.age || 0) < 18) {
         return {
             taxableIncome: 0,
             incomeTax: 0,
@@ -136,6 +137,9 @@ export function calculateAnnualTaxBreakdown(user, options = {}) {
 
     const country = user.country || 'United States';
     const policyMod = Number(user.politicalCareer?.activePolicies?.taxModifier) || 0;
+    const creatorIncome = socialSummary(user).earnings;
+    // In prison the regular income and property cycle pauses, but past posts already paid out.
+    if (user.inPrison) return annualTotals(creatorIncome, 0, country, policyMod);
     const assets = Array.isArray(user.assets) ? user.assets : [];
 
     // Unreported Mafia syndicate earnings are excluded from legal income tax
@@ -173,9 +177,13 @@ export function calculateAnnualTaxBreakdown(user, options = {}) {
         : 0;
     const savingsInterestAnnual = savingsBalance > 0 ? Math.floor(savingsBalance * 0.035) : 0;
 
-    const taxableIncome = jobAnnual + ceoAnnual + pensionAnnual + formerHeadStipend + rentalAnnual + dividendsAnnual + savingsInterestAnnual;
-    const incomeTaxResult = calculateProgressiveIncomeTax(taxableIncome, country, policyMod);
+    const taxableIncome = creatorIncome + jobAnnual + ceoAnnual + pensionAnnual + formerHeadStipend + rentalAnnual + dividendsAnnual + savingsInterestAnnual;
     const propertyTax = calculateAnnualPropertyTax(assets, country, policyMod);
+    return annualTotals(taxableIncome, propertyTax, country, policyMod);
+}
+
+function annualTotals(taxableIncome, propertyTax, country, policyMod) {
+    const incomeTaxResult = calculateProgressiveIncomeTax(taxableIncome, country, policyMod);
     const totalAnnualTax = incomeTaxResult.taxAmount + propertyTax;
 
     return {

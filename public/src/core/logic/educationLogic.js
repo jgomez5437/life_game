@@ -1,3 +1,4 @@
+import { isWorkingCreator } from './socialMediaLogic.js';
 import { GRAD_SCHOOL_DEGREE_TITLES, SKILL_TRACKS } from '../constants.js';
 
 export function addStudentLoanPayment(age, studentLoanAmount, isStudent) {
@@ -24,6 +25,8 @@ export function checkLifeStatus(user) {
        return "CEO & Founder";
     } else if (user.jobTitle) {
        return user.jobTitle;
+    } else if (!user.isStudent && !user.highSchoolRetained && isWorkingCreator(user)) {
+       return "Social Media Creator";
     } else if (user.gradSchoolDegree) {
        return `${user.gradSchoolDegree} Graduate`;
     } else if (user.universityGraduated) {

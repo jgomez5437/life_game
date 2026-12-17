@@ -1,3 +1,4 @@
+import { isWorkingCreator, socialSummary } from './socialMediaLogic.js';
 import { addLivingExpenses } from './playerStatsLogic.js';
 import { calculateTotalAutoLoanMonthlyOutflow } from './vehiclesJewelryLogic.js';
 import { getDietPlan, calculateActiveHealthCosts, calculateChildMonthlyOutflow } from './healthMortalityLogic.js';
@@ -39,7 +40,7 @@ export function getMinRetireYears(userOrTrack) {
 
 export function calculateUserMonthlyIncome(user) {
     if (!user) return 0;
-    let monthlyIncome = 0;
+    let monthlyIncome = Math.floor(socialSummary(user).earnings / 12);
     if (user.hasBusiness && user.ceoSalary) monthlyIncome += user.ceoSalary;
     if (user.jobTitle && user.jobSalary) monthlyIncome += Math.floor(user.jobSalary / 12);
     if (user.isRetired && user.retirementPension) monthlyIncome += Math.floor(user.retirementPension / 12);
@@ -150,13 +151,22 @@ export function calculateFinancialBreakdown(user) {
     incomeItems.push({
         id: 'salary',
         label: user.jobTitle ? `Salary (${user.jobTitle})` : 'Job Salary',
-        sublabel: user.jobTitle ? 'Primary Career' : 'Unemployed',
+        sublabel: user.jobTitle ? 'Primary Career' : isWorkingCreator(user) ? 'Self-employed' : 'Unemployed',
         icon: 'fa-briefcase',
         color: 'text-emerald-400',
         monthly: jobMonthly,
         annual: jobAnnual,
         active: jobAnnual > 0
     });
+
+    const socialIncome = socialSummary(user).earnings;
+    if (socialIncome > 0) {
+        incomeItems.push({
+            id: 'social_media', label: 'Social Media', sublabel: 'Earned this year · monthly average',
+            icon: 'fa-hashtag', color: 'text-emerald-400', active: true,
+            monthly: Math.floor(socialIncome / 12), annual: socialIncome
+        });
+    }
 
     // 1.2 CEO / Business Salary
     const ceoMonthly = (user.hasBusiness && user.ceoSalary > 0) ? Math.round(user.ceoSalary) : 0;

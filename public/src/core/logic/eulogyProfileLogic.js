@@ -1,3 +1,4 @@
+import { socialSummary } from './socialMediaLogic.js';
 /**
  * Life Profile Harvester & Archetype Classifier for Procedural Eulogy Engine.
  *
@@ -309,7 +310,7 @@ export function harvestLifeProfile(user, lifeLog = [], cause = null) {
         loggedRetiredJobTitle ||
         loggedPeakJobTitle ||
         loggedLastJobTitle ||
-        null;
+        (!user.hasBusiness && socialSummary(user).lifetime > 0 ? 'Social Media Creator' : null);
 
     const jobTitle = activeJobTitle || historicalJobTitle || null;
     const formerJobTitle = !isActiveJob ? historicalJobTitle : null;

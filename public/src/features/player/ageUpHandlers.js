@@ -1,3 +1,4 @@
+import { closeSocialYear } from '../../core/logic/socialMediaLogic.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state, addLog } from '../../core/state.js';
 import { Utils } from '../../ui/utils.js';
@@ -536,6 +537,10 @@ export async function handleFinances(user) {
             addLog(`Paid ${Utils.formatMoney(taxInfo.totalAnnualTax)} in taxes (${parts.join(', ')}${effLabel}).`, 'neutral');
         }
     }
+
+    const social = closeSocialYear(user);
+    if (social.earnings) addLog(`Social media income last year totaled ${Utils.formatMoney(social.earnings)} before tax.`, 'good');
+    if (social.lost) addLog(`Inactive accounts lost ${social.lost.toLocaleString()} followers.`, 'bad');
 
     // 12. Sync Monthly Outflow Snapshot
     user.monthlyOutflow = GameLogic.calculateUserMonthlyOutflow(user);

@@ -1,3 +1,4 @@
+import { restoreSocialMedia } from './logic/socialMediaLogic.js';
 import { restoreSchoolActivities } from './schoolActivitiesData.js';
 import { state } from './state.js';
 import {
@@ -102,7 +103,7 @@ export function migrateState(rawState) {
     // Life Status validation
     const validLifeStatuses = [
         "Baby", "Toddler", "Child", "Teen", "Young Adult", "Adult", "Senior", "Deceased", "Inmate",
-        "Retired", "University Student", "University Graduate", "High School Graduate", "CEO & Founder", "Unemployed"
+        "Retired", "University Student", "University Graduate", "High School Graduate", "CEO & Founder", "Social Media Creator", "Unemployed"
     ];
     let lifeStatus = rawLifeStatus;
     const preJobTitle = toStr(u.jobTitle || u.job_title, '');
@@ -671,6 +672,7 @@ export function migrateState(rawState) {
         assets,
         propertyManager,
         investments,
+        socialMedia: restoreSocialMedia(u.socialMedia),
 
         relationships,
         hadUnfaithfulHookupThisYear,

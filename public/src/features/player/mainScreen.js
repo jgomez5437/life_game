@@ -1,3 +1,4 @@
+import { closeSocialYear, socialSummary } from '../../core/logic/socialMediaLogic.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state, hasPurchasedPack, addLog } from '../../core/state.js';
 export { addLog };
@@ -96,6 +97,13 @@ export async function ageUp() {
             user.lastAnnualTaxPaid = 0;
 
             user.age++;
+            const { incomeTax } = GameLogic.calculateAnnualTaxBreakdown(user);
+            if (incomeTax > 0) {
+                user.money -= incomeTax;
+                user.lastAnnualTaxPaid = incomeTax;
+                addLog(`Paid ${Utils.formatMoney(incomeTax)} in tax on social media income earned before prison.`, 'neutral');
+            }
+            closeSocialYear(user);
             SoundManager.play('ageUp');
             const prisonRes = GameLogic.processPrisonAgeUp(user);
             if (prisonRes.events && prisonRes.events.length > 0) {
@@ -346,6 +354,7 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
             || (parentState.isRetired && (parentState.peakJobTitle || parentState.lastJobTitle) ? `${parentState.peakJobTitle || parentState.lastJobTitle} (Retired)` : null)
             || parentState.peakJobTitle
             || parentState.lastJobTitle
+            || (socialSummary(parentState).lifetime > 0 ? 'Social Media Creator' : null)
             || (parentState.isRetired ? 'Retired' : 'Unemployed'),
         finalNetWorth: parentTotalEstate,
         inheritedMoney: safeInheritedMoney,
@@ -420,6 +429,7 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
         skills: {},
         lifeEventFlags: {},
         assets: [],
+        socialMedia: { accounts: {} },
         diseases: [],
         isSick: false,
         hasFlu: false,
@@ -564,7 +574,8 @@ export function renderLifeDashboard(maybeGameState) {
 
     // Current Life Snapshot Strip Data
     const statusLabel = typeof GameLogic.checkLifeStatus === 'function' ? GameLogic.checkLifeStatus(user) : (user.lifeStatus || 'Citizen');
-    const statusIcon = (user.isStudent || user.universityEnrolled || user.gradSchoolEnrolled)
+    const creatorRole = statusLabel === 'Social Media Creator';
+    const statusIcon = creatorRole ? 'fa-hashtag text-indigo-400' : (user.isStudent || user.universityEnrolled || user.gradSchoolEnrolled)
         ? 'fa-graduation-cap text-blue-400'
         : ((user.jobTitle || user.hasBusiness) ? 'fa-briefcase text-emerald-400' : (user.age < 5 ? 'fa-baby text-pink-400' : 'fa-user-clock text-amber-400'));
 
@@ -584,7 +595,7 @@ export function renderLifeDashboard(maybeGameState) {
 
     const snapshotStripHtml = `
         <div id="dashboard-snapshot-strip" class="bg-slate-800/80 border border-slate-700/70 rounded-xl p-2 mb-2.5 grid grid-cols-3 gap-1.5 shrink-0 shadow-sm">
-            <button type="button" data-action="renderActivities" class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/60 hover:bg-slate-700/70 border border-slate-700/50 transition text-left min-w-0" title="View Occupation & Education">
+            <button type="button" data-action="${creatorRole ? 'renderSocialMedia' : 'renderActivities'}" class="flex items-center gap-1.5 px-2 py-1 rounded-lg bg-slate-900/60 hover:bg-slate-700/70 border border-slate-700/50 transition text-left min-w-0" title="${creatorRole ? 'View Social Media' : 'View Occupation & Education'}">
                 <i class="fas ${statusIcon} text-xs shrink-0"></i>
                 <div class="min-w-0 flex-1">
                     <div class="text-[9px] uppercase tracking-wider text-slate-400 font-bold leading-none">Role</div>
