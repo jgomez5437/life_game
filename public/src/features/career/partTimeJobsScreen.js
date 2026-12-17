@@ -1,3 +1,4 @@
+import { careerIcon } from '../../ui/careerIcons.js';
 import { state } from '../../core/state.js';
 import { renderActivities } from './occupationScreen.js';
 import { Utils } from '../../ui/utils.js';
@@ -34,8 +35,9 @@ export function renderJobMarket() {
             </button>
         </div>
     ` : `
-        <button type="button" data-action="renderCareerManager" class="w-full bg-slate-800 hover:bg-slate-700/80 border border-orange-500/40 rounded-xl p-3 mb-3 flex items-center justify-between text-left transition">
-            <div class="min-w-0">
+        <button type="button" data-action="renderCareerManager" class="w-full bg-slate-800 hover:bg-slate-700/80 border border-orange-500/40 rounded-xl p-3 mb-3 flex items-center gap-3 text-left transition">
+            ${careerIcon(user.jobTitle)}
+            <div class="min-w-0 flex-1">
                 <div class="text-[10px] font-extrabold uppercase tracking-wider text-orange-400">Active Role</div>
                 <div class="text-xs font-bold text-white truncate">${Utils.escapeHtml(user.jobTitle)}</div>
             </div>
@@ -67,11 +69,9 @@ export function renderJobMarket() {
         <div class="bg-slate-800 p-3.5 rounded-xl border ${isCurrent ? 'border-green-500/30' : locked ? 'border-slate-700 opacity-60' : 'border-slate-700'} mb-2.5">
             <div class="flex items-center justify-between gap-2">
                 <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-10 h-10 rounded-full bg-indigo-900/30 flex items-center justify-center text-indigo-400 shrink-0">
-                        <i class="fas ${job.icon}"></i>
-                    </div>
+                    ${careerIcon(job.title)}
                     <div class="min-w-0">
-                        <h3 class="font-bold text-white text-sm truncate">${job.title}</h3>
+                        <h3 class="font-bold text-white text-sm leading-tight">${job.title}</h3>
                         <div class="text-xs text-green-400">${Utils.formatMoney(scaledHourly)}/hr <span class="text-slate-500">(${Utils.formatMoney(scaledSalary)}/yr)</span></div>
                         ${reqHtml}
                     </div>

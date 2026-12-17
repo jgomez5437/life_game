@@ -1,3 +1,4 @@
+import { careerIcon } from '../../ui/careerIcons.js';
 import { careerBack, careerRow, showCareerScreen } from './careerLayout.js';
 import { MAX_MAFIA_CRIMES_PER_YEAR } from '../../core/logic/crimePrisonLogic.js';
 import { MAX_ATHLETE_SEASON_ACTIONS, MAX_ATHLETE_MATCHES_PER_YEAR } from '../../core/logic/athleteCareerLogic.js';
@@ -184,7 +185,7 @@ export function renderCareerManager() {
             ${bannerHtml}
             <div class="text-center mb-4">
                 <div class="w-14 h-14 rounded-full ${isPartTime ? 'bg-orange-900/50 text-orange-400' : 'bg-blue-900/50 text-blue-400'} flex items-center justify-center mx-auto mb-2.5 text-2xl">
-                    <i class="fas ${isPartTime ? 'fa-clock' : 'fa-briefcase'}"></i>
+                    ${careerIcon(isPartTime ? user.jobTitle : user.careerTrack)}
                 </div>
                 <h2 class="text-2xl font-bold text-white">${Utils.escapeHtml(user.jobTitle)}</h2>
                 <p class="text-green-400 text-sm font-bold">${salaryDisplayHtml}</p>
@@ -464,6 +465,7 @@ function renderMafiaManager() {
         arg, description, disabled: capped
     });
     showCareerScreen({
+        trackKey: user.careerTrack,
         title: user.jobTitle,
         salary: user.jobSalary,
         banner: consumeCareerBannerHtml(),
@@ -570,6 +572,7 @@ export function renderAthleteManager(page) {
     }
     const signed = user.athleteEndorsementThisYear;
     showCareerScreen({
+        trackKey: user.careerTrack,
         title: user.jobTitle || level.title, salary, banner,
         summary: `<div class="font-bold text-white">${team}</div>${readiness}`,
         rows: [

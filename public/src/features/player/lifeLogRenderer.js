@@ -1,3 +1,4 @@
+import { careerIcon } from '../../ui/careerIcons.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { Utils } from '../../ui/utils.js';
@@ -296,7 +297,9 @@ export function renderMobileNextStepsBar(user) {
             : 'data-action="renderActivities"';
         return `
             <button type="button" ${actionAttr} class="shrink-0 inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition hover:brightness-110 ${toneCls}" title="${Utils.escapeHtml(rec.subtitle || rec.title)}">
-                <i class="fas ${Utils.escapeHtml(rec.icon || 'fa-bolt')} text-[10px]"></i>
+                ${rec.kind === 'career' || rec.kind === 'job'
+                    ? careerIcon(rec.args[0], 20)
+                    : `<i class="fas ${Utils.escapeHtml(rec.icon || 'fa-bolt')} text-[10px]"></i>`}
                 <span class="truncate max-w-[145px]">${Utils.escapeHtml(rec.title)}</span>
             </button>
         `;

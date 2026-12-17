@@ -1,3 +1,4 @@
+import { careerIcon } from '../../ui/careerIcons.js';
 import { Utils } from '../../ui/utils.js';
 import { UI } from '../../ui/ui.js';
 
@@ -30,7 +31,7 @@ export function careerRow(title, icon, action, { arg, description, disabled, exi
         </button>`;
 }
 
-export function showCareerScreen({ title, salary, summary, banner = '', rows = '', detail = false }) {
+export function showCareerScreen({ title, trackKey, salary, summary, banner = '', rows = '', detail = false }) {
     const container = document.getElementById('game-container');
     UI.updateBottomNav('work');
     container.innerHTML = `
@@ -38,6 +39,7 @@ export function showCareerScreen({ title, salary, summary, banner = '', rows = '
             ${careerBack(detail)}
             ${banner}
             <div class="text-center mb-4">
+                ${trackKey ? `<div class="flex justify-center mb-2">${careerIcon(trackKey)}</div>` : ''}
                 <h2 class="text-2xl font-bold text-white break-words">${Utils.escapeHtml(title)}</h2>
                 ${detail ? '' : `<p class="text-green-400 text-sm font-bold">${Utils.formatMoney(salary)} / year</p>`}
             </div>
