@@ -1,3 +1,4 @@
+import { closeSocialYear } from '../../core/logic/socialMediaLogic.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state, hasPurchasedPack, addLog } from '../../core/state.js';
 export { addLog };
@@ -96,6 +97,7 @@ export async function ageUp() {
             user.lastAnnualTaxPaid = 0;
 
             user.age++;
+            closeSocialYear(user);
             SoundManager.play('ageUp');
             const prisonRes = GameLogic.processPrisonAgeUp(user);
             if (prisonRes.events && prisonRes.events.length > 0) {
@@ -420,6 +422,7 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
         skills: {},
         lifeEventFlags: {},
         assets: [],
+        socialMedia: { accounts: {} },
         diseases: [],
         isSick: false,
         hasFlu: false,

@@ -41,6 +41,7 @@ export const MODULE_REGISTRY = {
     // --- Tier 2: Background Preload (Conservative) ---
     businessDashboard: () => import('../features/business/businessDashboard.js'),
     createBusiness: () => import('../features/business/createBusinessScreen.js'),
+    socialMedia: () => import('../features/assets/socialMediaScreen.js'),
     investments: () => import('../features/assets/investmentsScreen.js'),
     romance: () => import('../features/relationships/romanceScreen.js'),
     funeral: () => import('../features/relationships/funeralScreen.js'),

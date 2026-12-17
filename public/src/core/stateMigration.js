@@ -1,3 +1,4 @@
+import { restoreSocialMedia } from './logic/socialMediaLogic.js';
 import { restoreSchoolActivities } from './schoolActivitiesData.js';
 import { state } from './state.js';
 import {
@@ -671,6 +672,7 @@ export function migrateState(rawState) {
         assets,
         propertyManager,
         investments,
+        socialMedia: restoreSocialMedia(u.socialMedia),
 
         relationships,
         hadUnfaithfulHookupThisYear,

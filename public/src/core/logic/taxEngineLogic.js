@@ -1,3 +1,4 @@
+import { socialSummary } from './socialMediaLogic.js';
 import { isAlive } from './playerStatsLogic.js';
 import { calculateTotalRentalIncome } from './landlordTenantLogic.js';
 
@@ -173,7 +174,7 @@ export function calculateAnnualTaxBreakdown(user, options = {}) {
         : 0;
     const savingsInterestAnnual = savingsBalance > 0 ? Math.floor(savingsBalance * 0.035) : 0;
 
-    const taxableIncome = jobAnnual + ceoAnnual + pensionAnnual + formerHeadStipend + rentalAnnual + dividendsAnnual + savingsInterestAnnual;
+    const taxableIncome = socialSummary(user).earnings + jobAnnual + ceoAnnual + pensionAnnual + formerHeadStipend + rentalAnnual + dividendsAnnual + savingsInterestAnnual;
     const incomeTaxResult = calculateProgressiveIncomeTax(taxableIncome, country, policyMod);
     const propertyTax = calculateAnnualPropertyTax(assets, country, policyMod);
     const totalAnnualTax = incomeTaxResult.taxAmount + propertyTax;
