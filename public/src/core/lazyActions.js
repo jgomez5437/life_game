@@ -117,7 +117,6 @@ export const showFullEulogy = lazy('mainScreen', 'showFullEulogy');
 export const setLifeLogFilter = lazy('mainScreen', 'setLifeLogFilter');
 export const setLifeLogSearch = lazy('mainScreen', 'setLifeLogSearch');
 export const expandEarlierLifeLogs = lazy('mainScreen', 'expandEarlierLifeLogs');
-export const dismissMobileNextSteps = lazy('mainScreen', 'dismissMobileNextSteps');
 
 // Player Overview
 export const openPlayerOverviewModal = lazy('playerOverview', 'openPlayerOverviewModal');

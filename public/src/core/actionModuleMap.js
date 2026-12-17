@@ -383,7 +383,6 @@ export const ACTION_TO_MODULE = {
     setLifeLogFilter: 'mainScreen',
     setLifeLogSearch: 'mainScreen',
     expandEarlierLifeLogs: 'mainScreen',
-    dismissMobileNextSteps: 'mainScreen',
     ageUp: 'mainScreen',
     showFullEulogy: 'mainScreen',
     showDeathScreen: 'mainScreen',

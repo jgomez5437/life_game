@@ -520,7 +520,11 @@ describe('Persistent Global Bottom Navigation & Active Tab States', () => {
             expect(scrollEl).not.toBeNull();
 
             // Header is outside and above the scroll container
-            expect(header.parentElement).toBe(card);
+            const search = document.getElementById('life-log-search-input');
+            expect(header.nextElementSibling).toBe(search);
+            expect(header.parentElement.parentElement).toBe(card);
+            expect(header.parentElement.nextElementSibling.id).toBe('life-log-toolbar');
+            expect(document.getElementById('mobile-next-steps-bar')).toBeNull();
             expect(scrollEl.parentElement).toBe(card);
             expect(scrollEl.contains(header)).toBe(false);
 

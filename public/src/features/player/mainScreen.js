@@ -30,21 +30,18 @@ import {
     capturePreAgeSnapshot,
     attachYearSummary,
     renderLifeLogSection,
-    renderMobileNextStepsBar,
     renderOnboardingTipHtml,
     resetLifeLogView,
     setLifeLogFilter,
     setLifeLogSearch,
-    expandEarlierLifeLogs,
-    dismissMobileNextSteps
+    expandEarlierLifeLogs
 } from './lifeLogRenderer.js';
 export {
     refreshClassmates,
     resetLifeLogView,
     setLifeLogFilter,
     setLifeLogSearch,
-    expandEarlierLifeLogs,
-    dismissMobileNextSteps
+    expandEarlierLifeLogs
 };
 const get = id => document.getElementById(id);
 
@@ -614,7 +611,7 @@ export function renderLifeDashboard(maybeGameState) {
     // Define VIP Pill & Inline Bottom Nav
     const isVip = hasPurchasedPack('vip_supporter');
     const vipPillHtml = isVip ? `
-        <button type="button" data-action="renderVipLoungeModal" title="Open VIP Lounge" class="absolute top-2 sm:top-2.5 right-3 z-10 inline-flex items-center gap-1 bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-[10px] uppercase px-2 py-0.5 rounded-full border border-amber-300 shadow-sm hover:brightness-105 transition shrink-0">
+        <button type="button" data-action="renderVipLoungeModal" title="Open VIP Lounge" class="ml-auto inline-flex items-center gap-1 bg-gradient-to-r from-amber-400 to-yellow-500 text-slate-950 font-black text-[10px] uppercase px-2 py-0.5 rounded-full border border-amber-300 shadow-sm hover:brightness-105 transition shrink-0">
             <i class="fas fa-crown text-[9px]"></i> VIP Supporter
         </button>
     ` : '';
@@ -661,14 +658,12 @@ export function renderLifeDashboard(maybeGameState) {
     ` : '';
 
     const onboardingTipHtml = renderOnboardingTipHtml(user);
-    const mobileNextStepsHtml = renderMobileNextStepsBar(user);
     const lifeLogCardHtml = renderLifeLogSection(currentState, user, isVip, isCompact, vipPillHtml, !isBottomNav ? 'mb-2' : '');
 
     const dashboardHTML = `
         <div class="flex flex-col h-full max-w-lg mx-auto">
             ${snapshotStripHtml}
             ${onboardingTipHtml}
-            ${mobileNextStepsHtml}
             ${medicalBannerHtml}
             ${lifeLogCardHtml}
             ${inlineNavHtml}
