@@ -160,9 +160,9 @@ function renderAchievementsModalContent(replaceExisting = false) {
             </div>
 
             <!-- Filter Pills -->
-            <div id="achievement-filters" class="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+            <div id="achievement-filters" class="flex flex-wrap items-center gap-1.5 text-xs">
                 ${filterPills.map(p => `
-                    <button type="button" aria-pressed="${_activeFilter === p.id}" data-action="filterAchievementsCategory" data-args="'${p.id}'" class="px-3 py-1.5 rounded-lg font-bold transition whitespace-nowrap ${_activeFilter === p.id ? 'bg-amber-600 text-white shadow-md shadow-amber-900/40' : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white border border-slate-700'}">
+                    <button type="button" aria-pressed="${_activeFilter === p.id}" data-action="filterAchievementsCategory" data-args="'${p.id}'" class="px-3 py-1.5 rounded-lg font-bold transition shrink-0 border ${_activeFilter === p.id ? 'border-transparent bg-amber-600 text-white shadow-md shadow-amber-900/40' : 'bg-slate-800 text-slate-400 hover:bg-slate-700 hover:text-white border-slate-700'}">
                         ${p.label}
                     </button>
                 `).join('')}
@@ -175,7 +175,7 @@ function renderAchievementsModalContent(replaceExisting = false) {
         </div>
     `;
 
-    const scrollLeft = document.getElementById('achievement-filters')?.scrollLeft;
+    const restoreFilterFocus = document.getElementById('achievement-filters')?.contains(document.activeElement);
     const overlay = document.getElementById('modal-overlay');
     if (replaceExisting && overlay && !overlay.classList.contains('hidden')) {
         UI.replaceModalContent("Achievements & Trophies", html);
@@ -186,7 +186,9 @@ function renderAchievementsModalContent(replaceExisting = false) {
             showCloseBtn: true
         });
     }
-    UI.preserveTabScroll('achievement-filters', '[aria-pressed="true"]', scrollLeft);
+    if (restoreFilterFocus) {
+        document.querySelector('#achievement-filters [aria-pressed="true"]')?.focus();
+    }
 }
 
 export function openAchievementsModal(filter = null) {

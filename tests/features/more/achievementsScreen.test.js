@@ -167,12 +167,14 @@ describe('Achievements Screen & Trophy Room UI', () => {
         expect(content.innerHTML).toContain('Near Death Experience');
     });
 
-    test('the selected filter stays visible and shows the right badges after a scroll', () => {
+    test('filters wrap as whole buttons and retain focus on the selected category', () => {
         openAchievementsModal();
-        document.getElementById('achievement-filters').scrollLeft = 180;
+        document.querySelector('#achievement-filters button:last-child').focus();
         filterAchievementsCategory('luck');
         const filters = document.getElementById('achievement-filters');
-        expect(filters.scrollLeft).toBe(180);
+        expect(filters.classList.contains('flex-wrap')).toBe(true);
+        expect(filters.querySelectorAll('button.shrink-0')).toHaveLength(8);
+        expect(document.activeElement).toBe(filters.querySelector('[aria-pressed="true"]'));
         expect(filters.querySelector('[aria-pressed="true"]').textContent).toContain('Luck');
         const badges = document.querySelectorAll('#modal-content [data-achievement-badge]');
         expect([...badges].map(node => node.dataset.achievementBadge)).toEqual(
