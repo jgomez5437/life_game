@@ -1,3 +1,4 @@
+import { recordCareerYear } from '../../core/careerCollection.js';
 import { closeSocialYear } from '../../core/logic/socialMediaLogic.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state, addLog } from '../../core/state.js';
@@ -86,7 +87,10 @@ export async function handleFinances(user) {
     let politicalRetiredWithSalaryThisTurn = false;
     if (user.jobTitle) {
         // Political service is counted when processPoliticalAgeUp pays the term salary.
-        if (user.careerTrack !== 'politician') user.yearsInCareer = (user.yearsInCareer || 0) + 1;
+        if (user.careerTrack !== 'politician') {
+            user.yearsInCareer = (user.yearsInCareer || 0) + 1;
+            if (user.careerTrack) recordCareerYear(user);
+        }
         
         if (user.careerTrack === 'mafia_syndicate') {
             const crimes = user.mafiaCrimesThisYear || 0;
@@ -324,7 +328,7 @@ export async function handleFinances(user) {
         } else if (user.careerTrack === 'politician') {
             processedPoliticalAgeUp = true;
             const polResult = typeof GameLogic.processPoliticalAgeUp === 'function'
-                ? GameLogic.processPoliticalAgeUp(user)
+                ? GameLogic.processPoliticalAgeUp(user, Math.random, recordCareerYear)
                 : { logs: [] };
             if (polResult?.termLimited) {
                 politicalRetiredWithSalaryThisTurn = true;

@@ -1,4 +1,4 @@
-import { state } from '../core/state.js';
+import { clearGameState, state } from '../core/state.js';
 import { Utils } from '../ui/utils.js';
 import { UI } from '../ui/ui.js';
 import { resetAdState } from '../core/adManager.js';
@@ -102,10 +102,7 @@ export async function logout() {
     if (Utils && Utils.guestStorage && typeof Utils.guestStorage.clearSave === 'function') {
         Utils.guestStorage.clearSave();
     }
-    state.gameState = null;
-    state.userAuthId = null;
-    state.userEmail = null;
-    state.verifiedPurchases = null;
+    clearGameState();
 
     if (state.auth0Client && typeof state.auth0Client.logout === 'function') {
         await state.auth0Client.logout({

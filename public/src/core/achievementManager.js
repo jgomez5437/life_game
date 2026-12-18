@@ -144,7 +144,7 @@ export function getUnlockedAchievements() {
  * Saves unlocked achievements mapping to account storage (if signed in),
  * active gameState, and its active save slot.
  */
-function saveUnlockedAchievements(unlockedMap) {
+export function saveUnlockedAchievements(unlockedMap) {
     const cleanMap = (unlockedMap && typeof unlockedMap === 'object' && !Array.isArray(unlockedMap))
         ? { ...unlockedMap }
         : {};

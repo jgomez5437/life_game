@@ -725,7 +725,7 @@ export function resignOrRetireFromOffice(user) {
     return { ok: true, retiredHeadOfState: false, message: `Resigned cleanly from your post as ${formerTitle}.` };
 }
 
-export function processPoliticalAgeUp(user, rng = Math.random) {
+export function processPoliticalAgeUp(user, rng = Math.random, onServiceYear) {
     if (!user || !isAlive(user)) return { logs: [], impeached: false, termLimited: false, reelectionDue: false };
     const pol = ensurePoliticalCareer(user);
     const logs = [];
@@ -763,6 +763,7 @@ export function processPoliticalAgeUp(user, rng = Math.random) {
     const salary = Math.max(0, Number(user.jobSalary) || 0);
     user.money += salary;
     user.yearsInCareer = (user.yearsInCareer || 0) + 1;
+    onServiceYear?.(user);
     user.yearsInRole = (user.yearsInRole || 0) + 1;
     logs.push({ msg: `Served as ${pol.officeTitle || user.jobTitle} and earned $${salary.toLocaleString()}.`, type: 'good' });
 

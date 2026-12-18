@@ -51,6 +51,7 @@ export const MODULE_REGISTRY = {
     more: () => import('../features/more/moreScreen.js'),
     skills: () => import('../features/more/skillsScreen.js'),
     settings: () => import('../features/more/settingsScreen.js'),
+    careerCollection: () => import('../features/more/careerCollectionScreen.js'),
     achievements: () => import('../features/more/achievementsScreen.js'),
     graveyard: () => import('../features/player/graveyardScreen.js'),
 

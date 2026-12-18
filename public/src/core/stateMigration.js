@@ -581,6 +581,7 @@ export function migrateState(rawState) {
         careerLevel,
         yearsInRole,
         yearsInCareer,
+        careerStreakYears: careerTrack ? Math.floor(toNum(u.careerStreakYears, yearsInCareer, 0, yearsInCareer)) : 0,
         isRetired,
         retirementPension,
         ...(lastJobTitle ? { lastJobTitle } : {}),
