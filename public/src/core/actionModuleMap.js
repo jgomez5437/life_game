@@ -211,6 +211,7 @@ export const ACTION_TO_MODULE = {
 
     // More, Settings & Casino
     renderMoreDashboard: 'more',
+    renderPrivateClub: 'more',
     openPrivateClub: 'more',
     returnToClubStaff: 'more',
     manageClubStaff: 'more',

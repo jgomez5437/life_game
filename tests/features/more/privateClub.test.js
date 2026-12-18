@@ -4,7 +4,9 @@ import { propertyIcon } from '../../../public/src/ui/propertyIcons.js';
 import { state } from '../../../public/src/core/state.js';
 import { saveToSlot, migrateState } from '../../../public/src/core/saveSlotManager.js';
 import { GameLogic } from '../../../public/src/core/gameLogic.js';
-import { clubCard, openPrivateClub, chooseClubOffer } from '../../../public/src/features/more/privateClub.js';
+import { checkClubMembership } from '../../../public/src/core/clubMembership.js';
+import { renderMoreDashboard, returnToClubStaff, renderPrivateClub } from '../../../public/src/features/more/moreScreen.js';
+import { openPrivateClub, chooseClubOffer } from '../../../public/src/features/more/privateClub.js';
 import { cars, islands, retreats, purchase, quote } from '../../../public/src/features/more/clubOffers.js';
 import { UI } from '../../../public/src/ui/ui.js';
 
@@ -18,12 +20,29 @@ beforeEach(() => {
 test('locked progress accounts for debt, and direct actions cannot bypass the gate', () => {
     const game = state.gameState;
     game.user.assets.push({ category: 'property', value: 100, mortgage: { remainingBalance: 101 } });
-    expect(clubCard(game)).toContain('<progress');
+    document.body.insertAdjacentHTML('beforeend', '<div id="game-container"></div>');
+    renderMoreDashboard();
+    expect(document.querySelector('#more-options-screen').textContent).toContain('Private Club');
+    expect(document.querySelector('[data-action="renderPrivateClub"]')).toBeNull();
+    expect(renderPrivateClub()).toBe(false);
     openPrivateClub('retreats');
     expect(document.querySelector('.club-offer')).toBeNull();
     expect(purchase(game.user, retreats[0].id)).toBe(false);
     game.user.money++;
-    expect(clubCard(game)).toContain('openPrivateClub');
+    renderMoreDashboard();
+    expect(document.querySelector('[data-action="renderPrivateClub"]').textContent).toContain('Gold member');
+    expect(document.querySelector('.club-panel')).toBeNull();
+    document.getElementById('more-options-list').scrollTop = 220;
+    expect(renderPrivateClub()).toBe(true);
+    expect(document.querySelectorAll('#private-club-screen .club-choices button')).toHaveLength(4);
+    expect(document.querySelector('#private-club-screen [data-action="renderMoreDashboard"]')).toBeTruthy();
+    expect(document.activeElement.dataset.args).toBe("'privateClub'");
+    renderMoreDashboard('privateClub');
+    expect(document.querySelector('#private-club-screen')).toBeNull();
+    expect(document.getElementById('more-options-list').scrollTop).toBe(220);
+    expect(document.activeElement.dataset.action).toBe('renderPrivateClub');
+    renderMoreDashboard();
+    expect(document.getElementById('more-options-list').scrollTop).toBe(0);
     expect(game.user.clubMember).toBe(true);
 });
 
@@ -56,7 +75,7 @@ test.each([[cars[0], 'vehicle', 403], [islands[0], 'property', 402]])(
     'club asset %s counts toward wealth and unlocks activities only while owned', (offer, category, activity) => {
         const user = state.gameState.user;
         user.money = 30000000;
-        clubCard(state.gameState);
+        checkClubMembership(state.gameState);
         expect(purchase(user, activity)).toBe(false);
         expect(purchase(user, offer.id, 'red')).toBe(true);
         expect(purchase(user, offer.id)).toBe(false);
@@ -73,7 +92,7 @@ test.each([[cars[0], 'vehicle', 403], [islands[0], 'property', 402]])(
 );
 
 test('cancelling or losing funds before confirming cannot charge the player', () => {
-    clubCard(state.gameState);
+    checkClubMembership(state.gameState);
     openPrivateClub('retreats');
     chooseClubOffer(301);
     document.getElementById('modal-cancel').click();
@@ -85,7 +104,7 @@ test('cancelling or losing funds before confirming cannot charge the player', ()
 });
 
 test('club offers use distinct illustrations and keep island artwork in Assets', () => {
-    clubCard(state.gameState);
+    checkClubMembership(state.gameState);
     state.gameState.user.assets = [{ clubId: 201 }, { clubId: 101 }];
     const icons = new Set();
     for (const group of ['islands', 'cars', 'retreats']) {
@@ -102,7 +121,7 @@ test('club offers use distinct illustrations and keep island artwork in Assets',
 });
 
 test('Gold shows all seven fixed salaries and benefits with one hire action per role', () => {
-    clubCard(state.gameState);
+    checkClubMembership(state.gameState);
     openPrivateClub('staff');
     const rows = [...document.querySelectorAll('.club-offer')];
     expect(rows).toHaveLength(7);
@@ -121,18 +140,22 @@ test('the staff portrait opens the same relationship and reflects social actions
     const { manageClubStaff } = await import('../../../public/src/features/more/clubStaff.js');
     const { performRelationshipAction } = await import('../../../public/src/features/relationships/relationshipScreen.js');
     document.body.insertAdjacentHTML('beforeend', '<div id="game-container"></div>');
-    clubCard(state.gameState);
+    checkClubMembership(state.gameState);
     openPrivateClub('staff');
     expect(document.querySelectorAll('.staff-portrait > svg')).toHaveLength(7);
-    const preview = document.querySelector('.staff-name').textContent;
-    manageClubStaff('chef', 'Hire');
+    const advisor = '[data-staff-role="advisor"]';
+    const preview = document.querySelector(advisor + ' .staff-name').textContent;
+    manageClubStaff('advisor', 'Hire');
     document.getElementById('modal-confirm').click();
     const person = state.gameState.user.relationships[0];
-    expect(document.querySelector('.staff-name').textContent).toBe(preview);
-    await manageClubStaff('chef', 'Interact');
+    expect(document.querySelector(advisor + ' .staff-name').textContent).toBe(preview);
+    await manageClubStaff('advisor', 'Interact');
     expect(document.querySelector('[data-person-interaction-id]').dataset.personInteractionId).toBe(person.id);
     performRelationshipAction(person.id, 'spend_time');
     expect(state.gameState.user.relationships[0].status).toBe(65);
-    openPrivateClub('staff');
-    expect(document.querySelector('.club-offer').textContent).toContain('Relationship 65%');
+    returnToClubStaff();
+    expect(document.querySelector('#private-club-screen')).toBeTruthy();
+    expect(document.querySelector(advisor).textContent).toContain('Relationship 65%');
+    expect(document.activeElement.closest(advisor)).toBeTruthy();
+    expect(document.activeElement.textContent).toBe('Interact');
 });
