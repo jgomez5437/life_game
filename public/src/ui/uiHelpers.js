@@ -1,3 +1,4 @@
+import { navigationIcon } from './navigationIcons.js';
 import { Utils } from './utils.js';
 import { state } from '../core/state.js';
 import { SoundManager } from '../core/soundManager.js';
@@ -198,16 +199,17 @@ export function updateBottomNavImpl(activeTab = 'home', { elements, hideBottomNa
     bottomNav.classList.remove('hidden');
 
     const centerBtn = elements.navBtnCenter || document.getElementById('nav-btn-center');
-    if (centerBtn) {
+    const centerIcon = activeTab === 'home' ? 'age' : 'home';
+    if (centerBtn && centerBtn.querySelector('[data-nav-icon]')?.dataset.navIcon !== centerIcon) {
         if (activeTab === 'home') {
             centerBtn.dataset.action = 'ageUp';
             centerBtn.className = 'btn-age-up btn-primary text-white font-bold rounded-xl shadow-lg flex flex-col items-center justify-center transition hover:brightness-110';
-            centerBtn.innerHTML = '<i class="fas fa-arrow-up mb-1 text-lg sm:text-xl"></i><span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Age Up +</span>';
+            centerBtn.innerHTML = '<span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Age Up +</span>';
             centerBtn.title = 'Age Up (+1 Year)';
         } else {
             centerBtn.dataset.action = 'renderLifeDashboard';
             centerBtn.className = 'btn-nav text-slate-200 font-bold rounded-xl shadow-lg flex flex-col items-center justify-center hover:bg-slate-700 transition';
-            centerBtn.innerHTML = '<i class="fas fa-home mb-1 text-lg sm:text-xl text-emerald-400"></i><span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Home</span>';
+            centerBtn.innerHTML = '<span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Home</span>';
             centerBtn.title = 'Return to Dashboard & Life History';
         }
     }
@@ -247,15 +249,17 @@ export function updateBottomNavImpl(activeTab = 'home', { elements, hideBottomNa
     tabs.forEach(t => {
         if (!t.btn) return;
         t.btn.classList.remove('nav-tab-active', 'nav-tab-assets', 'nav-tab-work', 'nav-tab-home', 'nav-tab-social', 'nav-tab-more');
-        const icon = t.btn.querySelector('i');
-        if (icon) icon.classList.remove('nav-icon-bounce');
+        let icon = t.btn.querySelector('[data-nav-icon]');
+        if (!icon) {
+            t.btn.insertAdjacentHTML('afterbegin', navigationIcon(t.key === 'home' ? centerIcon : t.key));
+            icon = t.btn.firstElementChild;
+        }
+        icon.classList.toggle('nav-icon-bounce', t.key === activeTab);
+        t.btn.removeAttribute('aria-current');
 
         if (t.key === activeTab) {
             t.btn.classList.add('nav-tab-active', t.tabClass);
-            if (icon) {
-                void icon.offsetWidth;
-                icon.classList.add('nav-icon-bounce');
-            }
+            if (t.key !== 'home') t.btn.setAttribute('aria-current', 'page');
         }
     });
 }
@@ -351,7 +355,8 @@ export function hideBottomNavBarImpl(elements) {
     tabs.forEach(btn => {
         if (!btn) return;
         btn.classList.remove('nav-tab-active', 'nav-tab-assets', 'nav-tab-work', 'nav-tab-home', 'nav-tab-social', 'nav-tab-more');
-        const icon = btn.querySelector('i');
+        btn.removeAttribute('aria-current');
+        const icon = btn.querySelector('[data-nav-icon]');
         if (icon) icon.classList.remove('nav-icon-bounce');
         const dot = btn.querySelector('.nav-badge-dot');
         if (dot) dot.remove();

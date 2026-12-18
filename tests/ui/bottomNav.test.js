@@ -38,23 +38,18 @@ describe('Persistent Global Bottom Navigation & Active Tab States', () => {
             <nav id="bottom-nav" class="bg-slate-800 border-t border-slate-700 px-3 py-2 shadow-lg z-10 shrink-0 hidden select-none" aria-label="Main Navigation">
                 <div id="bottom-nav-container" class="w-full max-w-lg mx-auto grid grid-cols-5 gap-1.5 sm:gap-2 h-16 sm:h-18">
                     <button id="nav-btn-assets" data-action="renderAssets" class="btn-nav text-slate-200 font-bold rounded-xl shadow-lg flex flex-col items-center justify-center hover:bg-slate-700 transition" title="Assets">
-                        <i class="fas fa-coins mb-1 text-lg sm:text-xl text-yellow-400"></i>
                         <span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Assets</span>
                     </button>
                     <button id="nav-btn-work" data-action="renderActivities" class="btn-nav text-slate-200 font-bold rounded-xl shadow-lg flex flex-col items-center justify-center hover:bg-slate-700 transition" title="Work & Education">
-                        <i class="fas fa-user-graduate mb-1 text-lg sm:text-xl text-blue-400"></i>
                         <span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Work</span>
                     </button>
                     <button id="nav-btn-center" data-action="ageUp" class="btn-age-up btn-primary text-white font-bold rounded-xl shadow-lg flex flex-col items-center justify-center transition" title="Age Up (+1 Year)">
-                        <i class="fas fa-arrow-up mb-1 text-lg sm:text-xl"></i>
                         <span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Age Up +</span>
                     </button>
                     <button id="nav-btn-social" data-action="renderRelationships" class="btn-nav text-slate-200 font-bold rounded-xl shadow-lg flex flex-col items-center justify-center hover:bg-slate-700 transition" title="Relationships & Social">
-                        <i class="fas fa-users mb-1 text-lg sm:text-xl text-pink-400"></i>
                         <span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Social</span>
                     </button>
                     <button id="nav-btn-more" data-action="renderMoreDashboard" class="btn-nav text-slate-200 font-bold rounded-xl shadow-lg flex flex-col items-center justify-center hover:bg-slate-700 transition" title="More Options & Activities">
-                        <i class="fas fa-ellipsis-h mb-1 text-lg sm:text-xl text-slate-400"></i>
                         <span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">More</span>
                     </button>
                 </div>
@@ -113,8 +108,10 @@ describe('Persistent Global Bottom Navigation & Active Tab States', () => {
         expect(centerBtn.classList.contains('nav-tab-active')).toBe(true);
         expect(centerBtn.classList.contains('nav-tab-home')).toBe(true);
 
-        const centerIcon = centerBtn.querySelector('i');
-        expect(centerIcon.classList.contains('fa-arrow-up')).toBe(true);
+        const centerIcon = centerBtn.querySelector('[data-nav-icon]');
+        expect([...bottomNav.querySelectorAll('[data-nav-icon]')].map(svg => svg.dataset.navIcon))
+            .toEqual(['assets', 'work', 'age', 'social', 'more']);
+        expect(centerIcon.dataset.navIcon).toBe('age');
         expect(centerIcon.classList.contains('nav-icon-bounce')).toBe(true);
 
         // Other buttons should not have active tab state
@@ -139,12 +136,14 @@ describe('Persistent Global Bottom Navigation & Active Tab States', () => {
         expect(centerBtn.textContent).toContain('Home');
         expect(centerBtn.classList.contains('btn-nav')).toBe(true);
         expect(centerBtn.classList.contains('btn-age-up')).toBe(false);
-        expect(centerBtn.querySelector('i').classList.contains('fa-home')).toBe(true);
+        expect(centerBtn.querySelector('[data-nav-icon]').dataset.navIcon).toBe('home');
 
         // Assets button is highlighted with active glow & bounce
+        expect(assetsBtn.getAttribute('aria-current')).toBe('page');
+        expect(bottomNav.querySelectorAll('[data-nav-icon]')).toHaveLength(5);
         expect(assetsBtn.classList.contains('nav-tab-active')).toBe(true);
         expect(assetsBtn.classList.contains('nav-tab-assets')).toBe(true);
-        expect(assetsBtn.querySelector('i').classList.contains('nav-icon-bounce')).toBe(true);
+        expect(assetsBtn.querySelector('[data-nav-icon]').classList.contains('nav-icon-bounce')).toBe(true);
 
         // Other tabs inactive
         expect(centerBtn.classList.contains('nav-tab-active')).toBe(false);
@@ -163,7 +162,7 @@ describe('Persistent Global Bottom Navigation & Active Tab States', () => {
 
         expect(workBtn.classList.contains('nav-tab-active')).toBe(true);
         expect(workBtn.classList.contains('nav-tab-work')).toBe(true);
-        expect(workBtn.querySelector('i').classList.contains('nav-icon-bounce')).toBe(true);
+        expect(workBtn.querySelector('[data-nav-icon]').classList.contains('nav-icon-bounce')).toBe(true);
 
         expect(assetsBtn.classList.contains('nav-tab-active')).toBe(false);
     });
@@ -179,7 +178,7 @@ describe('Persistent Global Bottom Navigation & Active Tab States', () => {
 
         expect(socialBtn.classList.contains('nav-tab-active')).toBe(true);
         expect(socialBtn.classList.contains('nav-tab-social')).toBe(true);
-        expect(socialBtn.querySelector('i').classList.contains('nav-icon-bounce')).toBe(true);
+        expect(socialBtn.querySelector('[data-nav-icon]').classList.contains('nav-icon-bounce')).toBe(true);
     });
 
     test('UI.updateBottomNav("more") highlights More tab and maintains Home Center button', () => {
@@ -193,7 +192,32 @@ describe('Persistent Global Bottom Navigation & Active Tab States', () => {
 
         expect(moreBtn.classList.contains('nav-tab-active')).toBe(true);
         expect(moreBtn.classList.contains('nav-tab-more')).toBe(true);
-        expect(moreBtn.querySelector('i').classList.contains('nav-icon-bounce')).toBe(true);
+        expect(moreBtn.querySelector('[data-nav-icon]').classList.contains('nav-icon-bounce')).toBe(true);
+    });
+
+    test('refreshing a tab preserves focus, artwork and badges while the center switches actions', () => {
+        state.gameState.user.jobTitle = null;
+        const nav = document.getElementById('bottom-nav');
+        const assets = document.getElementById('nav-btn-assets');
+        const center = document.getElementById('nav-btn-center');
+        UI.updateBottomNav('assets');
+        assets.focus();
+        const icons = [...nav.querySelectorAll('[data-nav-icon]')];
+        UI.updateBottomNav('assets');
+        expect(document.activeElement).toBe(assets);
+        expect(nav.querySelectorAll('[data-nav-icon]')).toHaveLength(5);
+        icons.forEach(icon => expect(nav.contains(icon)).toBe(true));
+        expect(nav.querySelectorAll('#nav-btn-work .nav-badge-dot')).toHaveLength(1);
+        expect(center.dataset.action).toBe('renderLifeDashboard');
+        UI.updateBottomNav('work');
+        expect(nav.querySelector('#nav-btn-work .nav-badge-dot')).toBeNull();
+        expect(nav.querySelectorAll('[aria-current]')).toHaveLength(1);
+        expect(assets.hasAttribute('aria-current')).toBe(false);
+        UI.hideBottomNav();
+        expect(nav.querySelector('[aria-current], .nav-icon-bounce, .nav-badge-dot')).toBeNull();
+        UI.updateBottomNav('home');
+        expect(center.dataset.action).toBe('ageUp');
+        expect(center.querySelector('[data-nav-icon="age"]')).not.toBeNull();
     });
 
     test('UI.hideBottomNav hides the bottom navigation bar and clears tab states', () => {
@@ -323,6 +347,8 @@ describe('Persistent Global Bottom Navigation & Active Tab States', () => {
             const gameContainer = document.getElementById('game-container');
             expect(gameContainer.innerHTML).toContain('data-action="renderAssets"');
             expect(gameContainer.innerHTML).toContain('data-action="renderActivities"');
+            expect([...gameContainer.querySelectorAll('.mobile-inline-nav [data-nav-icon]')].map(svg => svg.dataset.navIcon))
+                .toEqual(['assets', 'work', 'age', 'social', 'more']);
             expect(gameContainer.innerHTML).toContain('data-action="ageUp"');
             expect(gameContainer.innerHTML).toContain('data-action="renderRelationships"');
             expect(gameContainer.innerHTML).toContain('data-action="renderMoreDashboard"');

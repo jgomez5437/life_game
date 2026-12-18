@@ -1,3 +1,4 @@
+import { navigationIcon } from '../../ui/navigationIcons.js';
 import { careerIcon } from '../../ui/careerIcons.js';
 // ─────────────────────────────────────────────────────────────────────────────
 // desktopPanels.js
@@ -211,10 +212,10 @@ export function renderProfilePanel(user) {
 // ─── RIGHT COLUMN: ACTIONS & NEXT STEPS ──────────────────────────────────────
 
 const NAV_TABS = [
-    { key: 'assets', action: 'renderAssets',        icon: 'fa-coins text-yellow-400',        label: 'Assets', title: 'Assets' },
-    { key: 'work',   action: 'renderActivities',    icon: 'fa-user-graduate text-blue-400',  label: 'Work',   title: 'Work & Education' },
-    { key: 'social', action: 'renderRelationships', icon: 'fa-users text-pink-400',          label: 'Social', title: 'Relationships & Social' },
-    { key: 'more',   action: 'renderMoreDashboard', icon: 'fa-ellipsis-h text-slate-400',    label: 'More',   title: 'More Options & Activities' }
+    { key: 'assets', action: 'renderAssets',        label: 'Assets', title: 'Assets' },
+    { key: 'work',   action: 'renderActivities',    label: 'Work',   title: 'Work & Education' },
+    { key: 'social', action: 'renderRelationships', label: 'Social', title: 'Relationships & Social' },
+    { key: 'more',   action: 'renderMoreDashboard', label: 'More',   title: 'More Options & Activities' }
 ];
 
 function recommendationCard(rec) {
@@ -251,7 +252,7 @@ export function renderActionPanel(user, activeTab = 'home') {
         const isActive = t.key === activeTab;
         return `
             <button type="button" id="desktop-nav-${t.key}" data-action="${t.action}" class="btn-nav relative rounded-xl py-3 flex flex-col items-center justify-center gap-1 text-slate-200 font-bold transition ${isActive ? `nav-tab-active nav-tab-${t.key}` : ''}" title="${esc(t.title)}"${isActive ? ' aria-current="page"' : ''}>
-                <i class="fas ${t.icon} text-lg"></i>
+                ${navigationIcon(t.key)}
                 <span class="text-[10px] uppercase tracking-wider">${t.label}</span>
                 ${badges[t.key] ? '<span class="nav-badge-dot"></span>' : ''}
             </button>`;
@@ -266,7 +267,7 @@ export function renderActionPanel(user, activeTab = 'home') {
     return `
         <div class="desktop-actions flex flex-col gap-3 p-4">
             <button type="button" id="desktop-btn-ageup" data-action="ageUp" class="btn-age-up btn-primary w-full rounded-2xl py-5 flex items-center justify-center gap-3 font-extrabold text-white shadow-lg transition hover:brightness-110" title="Age Up (+1 Year)">
-                <i class="fas fa-arrow-up text-2xl"></i>
+                ${navigationIcon('age')}
                 <span class="flex flex-col items-start leading-tight">
                     <span class="text-lg uppercase tracking-wider">Age Up</span>
                     <span class="text-[11px] font-semibold opacity-90">Turn ${esc((user.age || 0) + 1)}</span>
@@ -276,7 +277,7 @@ export function renderActionPanel(user, activeTab = 'home') {
             <div class="grid grid-cols-2 gap-2">${navButtons}</div>
 
             <button type="button" id="desktop-nav-home" data-action="renderLifeDashboard" class="btn-nav rounded-xl py-2.5 flex items-center justify-center gap-2 text-slate-200 text-xs font-bold transition ${isHome ? 'nav-tab-active nav-tab-home' : ''}" title="Return to Life History"${isHome ? ' aria-current="page"' : ''}>
-                <i class="fas fa-stream text-emerald-400"></i> Life History
+                ${navigationIcon('home')} Life History
             </button>
 
             <div class="pt-1">

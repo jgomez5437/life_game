@@ -1,3 +1,4 @@
+import { navigationIcon } from '../../ui/navigationIcons.js';
 import { checkClubMembership, finishStaffYear } from '../../core/clubMembership.js';
 import { closeSocialYear, socialSummary } from '../../core/logic/socialMediaLogic.js';
 import { GameLogic } from '../../core/gameLogic.js';
@@ -642,23 +643,23 @@ export function renderLifeDashboard(maybeGameState) {
     const inlineNavHtml = !isBottomNav ? `
         <div class="mobile-inline-nav grid grid-cols-5 gap-1.5 sm:gap-2 pt-2 h-16 sm:h-18 shrink-0">
             <button data-action="renderAssets" class="btn-nav text-slate-200 font-bold rounded-xl shadow-lg flex flex-col items-center justify-center hover:bg-slate-700 transition" title="Assets">
-                <i class="fas fa-coins mb-1 text-lg sm:text-xl text-yellow-400"></i>
+                ${navigationIcon('assets')}
                 <span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Assets</span>
             </button>
             <button data-action="renderActivities" class="btn-nav text-slate-200 font-bold rounded-xl shadow-lg flex flex-col items-center justify-center hover:bg-slate-700 transition" title="Work & Education">
-                <i class="fas fa-user-graduate mb-1 text-lg sm:text-xl text-blue-400"></i>
+                ${navigationIcon('work')}
                 <span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Work</span>
             </button>
             <button data-action="ageUp" class="btn-age-up btn-primary text-white font-bold rounded-xl shadow-lg flex flex-col items-center justify-center transition hover:brightness-110" title="Age Up (+1 Year)">
-                <i class="fas fa-arrow-up mb-1 text-lg sm:text-xl"></i>
+                ${navigationIcon('age')}
                 <span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Age Up +</span>
             </button>
             <button data-action="renderRelationships" class="btn-nav text-slate-200 font-bold rounded-xl shadow-lg flex flex-col items-center justify-center hover:bg-slate-700 transition" title="Relationships & Social">
-                <i class="fas fa-users mb-1 text-lg sm:text-xl text-pink-400"></i>
+                ${navigationIcon('social')}
                 <span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">Social</span>
             </button>
             <button data-action="renderMoreDashboard" class="btn-nav text-slate-200 font-bold rounded-xl shadow-lg flex flex-col items-center justify-center hover:bg-slate-700 transition" title="More Options & Activities">
-                <i class="fas fa-ellipsis-h mb-1 text-lg sm:text-xl text-slate-400"></i>
+                ${navigationIcon('more')}
                 <span class="text-[9px] sm:text-[10px] uppercase tracking-wider font-bold">More</span>
             </button>
         </div>
