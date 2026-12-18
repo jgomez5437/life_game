@@ -1,10 +1,9 @@
 import { clubIcon } from '../../ui/clubIcons.js';
 import { showStaff } from './clubStaff.js';
 export { manageClubStaff } from './clubStaff.js';
-import { renderPrivateClub } from './privateClub.js';
+import { renderPrivateClub as showClubScreen } from './privateClub.js';
 import { checkClubMembership, CLUB_THRESHOLD } from '../../core/clubMembership.js';
 import { currentTier } from '../../core/clubBenefits.js';
-export { renderPrivateClub };
 export { openPrivateClub, chooseClubOffer, previewClubPaint } from './privateClub.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
@@ -111,7 +110,15 @@ export function closeSkillsModal() {
     renderMoreDashboard();
 }
 
-export function renderMoreDashboard() {
+// Keep the list position across club screens, including visits to Relationships.
+let clubEntryScroll = 0;
+
+export function renderPrivateClub() {
+    clubEntryScroll = get('more-options-list')?.scrollTop ?? 0;
+    return showClubScreen();
+}
+
+export function renderMoreDashboard(returnFrom) {
     resetSkillsViewState();
     const user = state.gameState?.user;
     if (!user) return;
@@ -161,7 +168,7 @@ export function renderMoreDashboard() {
                 <p class="text-slate-400 text-xs">Health, lifestyle, wagering, underworld &amp; extras.</p>
             </div>
             
-            <div class="flex-1 overflow-y-auto pb-6 space-y-4">
+            <div id="more-options-list" class="flex-1 overflow-y-auto pb-6 space-y-4">
 
                 <!-- 1. HEALTH & BODY -->
                 <div class="space-y-1.5 text-left">
@@ -369,8 +376,17 @@ export function renderMoreDashboard() {
             </div>
         </div>
     `;
+    if (returnFrom === 'privateClub') {
+        const list = get('more-options-list');
+        list.scrollTop = clubEntryScroll;
+        const entry = list.querySelector('[data-action="renderPrivateClub"]');
+        entry?.focus({ preventScroll: true });
+        entry?.scrollIntoView?.({ block: 'nearest' });
+    }
 }
 
 export function returnToClubStaff() {
-    if (renderPrivateClub() && !UI.isModalOpen()) showStaff(state.gameState.user);
+    const personId = get('game-container')?.querySelector('[data-person-interaction-id]')?.dataset.personInteractionId;
+    const role = state.gameState?.user?.relationships?.find(person => person.id === personId)?.staffRole;
+    if (showClubScreen() && !UI.isModalOpen()) showStaff(state.gameState.user, role);
 }

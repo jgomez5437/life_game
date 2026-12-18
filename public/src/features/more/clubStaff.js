@@ -58,7 +58,7 @@ function staffRow(user, role) {
     const reason = user.age < 18 ? 'Available at 18'
         : !active && user.money < price ? 'Insufficient cash' : '';
     const action = active ? 'Dismiss' : 'Hire';
-    return `<article class="club-offer">
+    return `<article class="club-offer" data-staff-role="${role.id}">
         <div class="staff-portrait">${renderAvatar(person)}<span>${clubIcon(role.id)}</span></div>
         <div><strong>${role.name}</strong>
         <p class="staff-name">${Utils.escapeHtml(person.name)} · ${person.age}</p>
@@ -70,7 +70,7 @@ function staffRow(user, role) {
     </article>`;
 }
 
-export function showStaff(user) {
+export function showStaff(user, focusRole) {
     const cost = payroll(user);
     UI.showCustomModal({ title: 'Personal Staff', showCloseBtn: true,
         content: `<div class="club-panel" style="${tierStyle(currentTier(user))}">
@@ -78,6 +78,11 @@ export function showStaff(user) {
         <h3>${money(cost)} / year</h3>
         <p>${money(cost / 12)} monthly equivalent. One hire per role. Fixed salaries are paid upfront and renewed automatically each birthday in hiring order. Unaffordable contracts end.</p>
         ${roles.map(role => staffRow(user, role)).join('')}</div>` });
+    if (focusRole && roles.some(role => role.id === focusRole)) {
+        const row = document.querySelector(`#modal-content [data-staff-role="${focusRole}"]`);
+        row?.querySelector('button:enabled')?.focus({ preventScroll: true });
+        row?.scrollIntoView?.({ block: 'nearest' });
+    }
 }
 
 export function manageClubStaff(id, action) {
@@ -108,6 +113,6 @@ export function manageClubStaff(id, action) {
         saveGame();
         UI.updateHeader(state.gameState.user);
         refreshMembership(state.gameState.user);
-        showStaff(state.gameState.user);
+        showStaff(state.gameState.user, id);
     });
 }

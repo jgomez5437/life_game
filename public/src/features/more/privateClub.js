@@ -29,7 +29,7 @@ export function renderPrivateClub() {
 
     UI.updateBottomNav('more');
     UI.renderScreen(`<div id="private-club-screen" class="fade-in max-w-lg mx-auto pb-6">
-        <button type="button" data-action="renderMoreDashboard"
+        <button type="button" data-action="renderMoreDashboard" data-args="'privateClub'"
             class="mb-3 text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
             <i class="fas fa-arrow-left"></i> Back to More
         </button>
@@ -42,6 +42,7 @@ export function renderPrivateClub() {
             </div>
         </section>
     </div>`);
+    document.querySelector('#private-club-screen [data-action="renderMoreDashboard"]')?.focus();
     return true;
 }
 
