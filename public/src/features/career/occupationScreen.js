@@ -1,3 +1,4 @@
+import { menuIcon } from '../../ui/menuIcons.js';
 import { careerIcon } from '../../ui/careerIcons.js';
 import { SCHOOL_ACTIVITIES } from '../../core/schoolActivitiesData.js';
 import { saveGame } from '../../core/main.js';
@@ -32,7 +33,7 @@ function renderUniversityModalContent(selectedMajor = null, isUpdate = false) {
     const user = state.gameState.user;
 
     const instantBtn = hasInstantDiplomaPerk() 
-        ? `<button type="button" data-action="attemptEnrollment" data-args="&apos;instant&apos;" class="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold py-2.5 rounded-xl mb-2.5 flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 text-xs"><i class="fas fa-graduation-cap"></i> Instant Graduation (Diploma Perk)</button>`
+        ? `<button type="button" data-action="attemptEnrollment" data-args="&apos;instant&apos;" class="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold py-2.5 rounded-xl mb-2.5 flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 text-xs">${menuIcon('diploma', 22)} Instant Graduation (Diploma Perk)</button>`
         : '';
 
     const cashDisabled = user.money < 40000;
@@ -206,7 +207,7 @@ function renderGradModalContent(schoolType, isUpdate = false) {
     const user = state.gameState.user;
 
     const instantBtn = hasInstantDiplomaPerk() 
-        ? `<button type="button" data-action="attemptGradEnrollment" data-args="&apos;${schoolType}&apos;, &apos;instant&apos;" class="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold py-2.5 rounded-xl mb-2.5 flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 text-xs"><i class="fas fa-graduation-cap"></i> Instant Graduation (Diploma Perk)</button>`
+        ? `<button type="button" data-action="attemptGradEnrollment" data-args="&apos;${schoolType}&apos;, &apos;instant&apos;" class="w-full bg-gradient-to-r from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-extrabold py-2.5 rounded-xl mb-2.5 flex items-center justify-center gap-1.5 shadow-md shadow-amber-500/20 text-xs">${menuIcon('diploma', 22)} Instant Graduation (Diploma Perk)</button>`
         : '';
 
     const cashDisabled = user.money < 100000;
@@ -376,9 +377,7 @@ export const renderActivities = () => {
         activeCards += `
             <button type="button" data-action="enterBusinessMode" class="w-full text-left bg-slate-800 hover:bg-slate-700/80 border border-indigo-500/40 p-3.5 rounded-xl flex items-center justify-between gap-3 transition">
                 <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-10 h-10 rounded-xl bg-indigo-900/50 flex items-center justify-center text-indigo-400 shrink-0">
-                        <i class="fas fa-building"></i>
-                    </div>
+                    ${menuIcon('company', 40)}
                     <div class="min-w-0">
                         <div class="text-[10px] uppercase font-extrabold tracking-wider text-indigo-400">My Company · CEO</div>
                         <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(user.companyName)}</h3>
@@ -396,9 +395,7 @@ export const renderActivities = () => {
             <button type="button" data-action="renderEducation" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-purple-900/50 flex items-center justify-center text-purple-400 shrink-0">
-                            <i class="fas fa-university"></i>
-                        </div>
+                        ${menuIcon('university', 40)}
                         <div class="min-w-0">
                             <div class="text-[10px] uppercase font-extrabold tracking-wider text-purple-400">Graduate School · Year ${user.gradSchoolYear + 1}</div>
                             <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(user.gradSchoolType)}</h3>
@@ -414,9 +411,7 @@ export const renderActivities = () => {
             <button type="button" data-action="renderEducation" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-blue-900/50 flex items-center justify-center text-blue-400 shrink-0">
-                            <i class="fas fa-graduation-cap"></i>
-                        </div>
+                        ${menuIcon('degree', 40)}
                         <div class="min-w-0">
                             <div class="text-[10px] uppercase font-extrabold tracking-wider text-blue-400">University · Year ${(user.universitySchoolYear || 0) + 1} of 4</div>
                             <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(user.major)}</h3>
@@ -432,9 +427,7 @@ export const renderActivities = () => {
             <button type="button" data-action="renderEducation" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition">
                 <div class="flex items-center justify-between gap-2">
                     <div class="flex items-center gap-3 min-w-0">
-                        <div class="w-10 h-10 rounded-xl bg-green-900/50 flex items-center justify-center text-green-400 shrink-0">
-                            <i class="fas fa-school"></i>
-                        </div>
+                        ${menuIcon('school', 40)}
                         <div class="min-w-0">
                             <div class="text-[10px] uppercase font-extrabold tracking-wider text-green-400">Education · Enrolled</div>
                             <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(getSchoolName())}</h3>
@@ -448,9 +441,7 @@ export const renderActivities = () => {
         activeCards += `
             <div class="bg-slate-800/60 p-3 rounded-xl border border-slate-700/60 flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-emerald-950/60 flex items-center justify-center text-emerald-400 shrink-0">
-                        <i class="fas fa-user-graduate"></i>
-                    </div>
+                    ${menuIcon('diploma', 36)}
                     <div>
                         <div class="text-[10px] uppercase font-bold text-emerald-400">Degree Earned</div>
                         <div class="text-xs font-bold text-white">${Utils.escapeHtml(user.gradSchoolDegree)}</div>
@@ -463,9 +454,7 @@ export const renderActivities = () => {
         opportunityCards += `
             <button type="button" data-action="renderGradSchoolMarket" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-purple-900/40 flex items-center justify-center text-purple-400 shrink-0">
-                        <i class="fas fa-graduation-cap"></i>
-                    </div>
+                    ${menuIcon('degree', 40)}
                     <div>
                         <div class="text-[10px] uppercase font-extrabold tracking-wider text-purple-400">Graduate School</div>
                         <h3 class="font-bold text-white text-sm">Enroll in Program</h3>
@@ -475,14 +464,12 @@ export const renderActivities = () => {
             </button>
         `;
     } else if (user.age < 5) {
-        lockedItems.push({ label: 'School', unlock: 'Age 5+', icon: 'fa-school' });
+        lockedItems.push({ label: 'School', unlock: 'Age 5+', icon: 'school' });
     } else if (isAdult || user.highSchoolGraduated) {
         opportunityCards += `
             <button type="button" data-action="openUniversityModal" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-blue-900/40 flex items-center justify-center text-blue-400 shrink-0">
-                        <i class="fas fa-graduation-cap"></i>
-                    </div>
+                    ${menuIcon('degree', 40)}
                     <div>
                         <div class="text-[10px] uppercase font-extrabold tracking-wider text-blue-400">Higher Education</div>
                         <h3 class="font-bold text-white text-sm">Enroll in University</h3>
@@ -546,9 +533,7 @@ export const renderActivities = () => {
         activeCards += `
             <button type="button" data-action="openCampaignModalAction" class="w-full text-left bg-indigo-950/35 p-3.5 rounded-xl border border-indigo-500/50 hover:border-indigo-400 transition flex items-center justify-between gap-2">
                 <div class="flex items-center gap-3 min-w-0">
-                    <div class="w-10 h-10 rounded-xl bg-indigo-500/20 flex items-center justify-center text-indigo-300 shrink-0">
-                        <i class="fas fa-poll"></i>
-                    </div>
+                    ${menuIcon('poll', 40)}
                     <div class="min-w-0">
                         <div class="text-[10px] uppercase font-extrabold tracking-wider text-indigo-400">Active Political Campaign</div>
                         <h3 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(camp.officeTitle || 'Public Office')} (${camp.pollSupport ?? 40}% Polls)</h3>
@@ -563,9 +548,7 @@ export const renderActivities = () => {
         activeCards += `
             <div class="bg-slate-800 p-3 rounded-xl border border-amber-500/40 flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="w-9 h-9 rounded-xl bg-amber-900/50 flex items-center justify-center text-amber-400 shrink-0">
-                        <i class="fas fa-cocktail"></i>
-                    </div>
+                    ${menuIcon('retired', 36)}
                     <div>
                         <div class="text-[10px] uppercase font-extrabold tracking-wider text-amber-400">Retired · Pension Active</div>
                         <div class="text-xs font-bold text-white">${Utils.formatMoney(user.retirementPension)}/yr</div>
@@ -580,14 +563,12 @@ export const renderActivities = () => {
 
     // Opportunities: Part-Time Jobs, Full-Time Careers, Incorporate Business
     if (user.age < 15) {
-        lockedItems.push({ label: 'Part-Time Jobs', unlock: 'Age 15+', icon: 'fa-clock' });
+        lockedItems.push({ label: 'Part-Time Jobs', unlock: 'Age 15+', icon: 'clock' });
     } else if (!hasPartTime) {
         opportunityCards += `
             <button type="button" data-action="renderJobMarket" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition flex items-center justify-between">
                 <div class="flex items-center gap-3">
-                    <div class="w-10 h-10 rounded-xl bg-slate-700 flex items-center justify-center text-slate-300 shrink-0">
-                        <i class="fas fa-clock"></i>
-                    </div>
+                    ${menuIcon('clock', 40)}
                     <div>
                         <div class="text-[10px] uppercase font-extrabold tracking-wider text-slate-400">Part-Time Jobs</div>
                         <h3 class="font-bold text-white text-sm">Find a Part-Time Job</h3>
@@ -599,18 +580,16 @@ export const renderActivities = () => {
     }
 
     if (!isAdult) {
-        lockedItems.push({ label: 'Full-Time Careers', unlock: 'Age 18+', icon: 'fa-briefcase' });
+        lockedItems.push({ label: 'Full-Time Careers', unlock: 'Age 18+', icon: 'career' });
         if (!user.hasBusiness) {
-            lockedItems.push({ label: 'Entrepreneurship', unlock: 'Age 18+', icon: 'fa-rocket' });
+            lockedItems.push({ label: 'Entrepreneurship', unlock: 'Age 18+', icon: 'startup' });
         }
     } else {
         if (!hasCareer) {
             opportunityCards += `
                 <button type="button" data-action="renderCareerMarket" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition flex items-center justify-between">
                     <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-slate-700 flex items-center justify-center text-slate-300 shrink-0">
-                            <i class="fas fa-briefcase"></i>
-                        </div>
+                        ${menuIcon('career', 40)}
                         <div>
                             <div class="text-[10px] uppercase font-extrabold tracking-wider text-slate-400">Careers</div>
                             <h3 class="font-bold text-white text-sm">Find a Full-Time Career</h3>
@@ -624,9 +603,7 @@ export const renderActivities = () => {
             opportunityCards += `
                 <button type="button" data-action="renderBusinessSetup" class="w-full text-left bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-blue-500/50 transition flex items-center justify-between">
                     <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-blue-900/40 flex items-center justify-center text-blue-400 shrink-0">
-                            <i class="fas fa-rocket"></i>
-                        </div>
+                        ${menuIcon('startup', 40)}
                         <div>
                             <div class="text-[10px] uppercase font-extrabold tracking-wider text-blue-400">Entrepreneurship</div>
                             <h3 class="font-bold text-white text-sm">Incorporate Business</h3>
@@ -641,9 +618,7 @@ export const renderActivities = () => {
             opportunityCards += `
                 <button type="button" data-action="openPoliticianHub" class="w-full text-left bg-amber-950/25 p-3.5 rounded-xl border border-amber-500/40 hover:border-amber-400 transition flex items-center justify-between">
                     <div class="flex items-center gap-3">
-                        <div class="w-10 h-10 rounded-xl bg-amber-500/20 flex items-center justify-center text-amber-400 shrink-0">
-                            <i class="fas ${isHeadAlumni ? 'fa-microphone' : 'fa-book'}"></i>
-                        </div>
+                        ${menuIcon(isHeadAlumni ? 'microphone' : 'memoir', 40)}
                         <div>
                             <div class="text-[10px] uppercase font-extrabold tracking-wider text-amber-400">${isHeadAlumni ? 'Statesperson Emeritus' : 'Political Alumni'}</div>
                             <h3 class="font-bold text-white text-sm">${isHeadAlumni ? 'Former Head of State Hub & Tours' : 'Former Official Hub & Memoirs'}</h3>
@@ -664,7 +639,7 @@ export const renderActivities = () => {
             <div class="mt-2.5 space-y-1.5">
                 ${lockedItems.map(item => `
                     <div class="flex items-center justify-between text-xs px-2.5 py-1.5 rounded-lg bg-slate-800/70 text-slate-400">
-                        <span class="flex items-center gap-2"><i class="fas ${item.icon} w-4 text-center text-slate-500"></i>${item.label}</span>
+                        <span class="flex items-center gap-2">${menuIcon(item.icon, 22)}${item.label}</span>
                         <span class="text-[10px] font-bold text-amber-400">${item.unlock}</span>
                     </div>
                 `).join('')}
@@ -714,7 +689,7 @@ export const renderActivities = () => {
 
     const instantHeaderPill = hasInstantDiplomaPerk() ? `
         <button type="button" data-action="renderInstantDiplomaHub" class="text-[11px] font-bold text-amber-300 bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 px-2.5 py-1 rounded-full transition flex items-center gap-1.5">
-            <i class="fas fa-graduation-cap"></i> Instant Diplomas
+            ${menuIcon('diploma', 22)} Instant Diplomas
         </button>
     ` : '';
 
@@ -751,7 +726,7 @@ export const renderActivities = () => {
                 ${specialCardsHtml ? `
                     <div class="space-y-2">
                         <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-400 px-1 flex items-center gap-1.5">
-                            <i class="fas fa-star"></i> Special Careers
+                            ${menuIcon('star', 22)} Special Careers
                         </div>
                         <div class="grid grid-cols-1 gap-2">
                             ${specialCardsHtml}

@@ -1,4 +1,5 @@
 import { pendingCreatorEvent, socialAge, socialSummary } from '../../core/logic/socialMediaLogic.js';
+import { menuIcon } from '../../ui/menuIcons.js';
 import { jewelryIcon } from '../../ui/jewelryIcons.js';
 import { propertyIcon } from '../../ui/propertyIcons.js';
 import { ownedVehicleIcon, paintLabel } from './vehicleAppearance.js';
@@ -218,7 +219,7 @@ export function renderAssets() {
                     <div class="flex items-center gap-1.5 shrink-0">
                         ${pm.lastReport ? `
                             <button type="button" data-action="viewLastManagerReport" class="bg-indigo-600 hover:bg-indigo-500 text-white font-bold py-1.5 px-2.5 rounded-lg text-[11px] transition flex items-center gap-1">
-                                <i class="fas fa-file-invoice-dollar"></i> Report
+                                ${menuIcon('report', 18)} Report
                             </button>
                         ` : ''}
                         <button type="button" data-action="openFirePropertyManagerConfirm" class="bg-slate-900 hover:bg-red-950/60 text-slate-300 hover:text-red-300 hover:border-red-800/80 font-bold py-1.5 px-2.5 rounded-lg text-[11px] transition border border-slate-700" title="Fire Property Manager">
@@ -231,9 +232,7 @@ export function renderAssets() {
             propertyManagerCardHtml = `
                 <div class="bg-slate-800/90 p-3 rounded-xl border border-slate-700/80 mb-3 flex items-center justify-between gap-3 shadow-sm">
                     <div class="flex items-center gap-2.5 min-w-0">
-                        <div class="w-9 h-9 rounded-xl bg-indigo-900/40 border border-indigo-700/50 flex items-center justify-center text-indigo-400 shrink-0">
-                            <i class="fas fa-user-tie"></i>
-                        </div>
+                        ${menuIcon('manager', 36)}
                         <div class="min-w-0">
                             <h4 class="font-bold text-white text-xs">Hire Property Manager</h4>
                             <p class="text-[11px] text-slate-400 truncate">Auto-collect rent & handle renewals (10% fee).</p>
@@ -259,7 +258,7 @@ export function renderAssets() {
             bulkPropertyMaintenanceBtnHtml = `
                 <button type="button" data-action="openBulkPropertyMaintenanceModal" class="w-full mb-3 bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 px-3.5 rounded-xl text-xs transition flex items-center justify-between shadow-sm border border-emerald-500/40">
                     <span class="flex items-center gap-2">
-                        <i class="fas fa-tools"></i> Repair & Maintain All Properties (${labelCount})
+                        ${menuIcon('repair', 22)} Repair & Maintain All Properties (${labelCount})
                     </span>
                     <span class="text-emerald-200 font-semibold">${previewLabel}</span>
                 </button>
@@ -339,9 +338,7 @@ export function renderAssets() {
                 <!-- Primary Actions -->
                 <div class="grid grid-cols-2 gap-2.5 mb-3">
                     <button type="button" data-action="renderShoppingHub" class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:bg-slate-750 hover:border-yellow-500/50 transition flex items-center gap-3 text-left">
-                        <div class="w-9 h-9 rounded-xl bg-yellow-600/30 flex items-center justify-center text-yellow-500 shrink-0">
-                            <i class="fas fa-shopping-cart"></i>
-                        </div>
+                        ${menuIcon('market', 36)}
                         <div class="min-w-0">
                             <div class="font-bold text-white text-sm truncate">Marketplace</div>
                             <div class="text-[11px] text-slate-400 truncate">Cars, Homes, Gems</div>
@@ -349,9 +346,7 @@ export function renderAssets() {
                     </button>
 
                     <button type="button" data-action="renderInvestmentsScreen" class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 ${investmentsLocked ? 'opacity-80 hover:border-amber-500/50' : 'hover:bg-slate-750 hover:border-emerald-500/50'} transition flex items-center gap-3 text-left">
-                        <div class="w-9 h-9 rounded-xl ${investmentsLocked ? 'bg-amber-900/40 text-amber-400' : 'bg-emerald-600/30 text-emerald-400'} flex items-center justify-center shrink-0">
-                            <i class="fas ${investmentsLocked ? 'fa-lock' : 'fa-chart-line'}"></i>
-                        </div>
+                        ${menuIcon(investmentsLocked ? 'lock' : 'invest', 36)}
                         <div class="min-w-0">
                             <div class="font-bold text-white text-sm truncate">Investments</div>
                             <div class="text-[11px] ${investmentsLocked ? 'text-amber-400' : 'text-slate-400'} truncate">${investmentsLocked ? 'Unlocks Age 14' : 'Stocks & Savings'}</div>
@@ -360,9 +355,7 @@ export function renderAssets() {
                 </div>
 
                 <button type="button" data-action="renderSocialMedia" class="w-full mb-3 bg-slate-800 p-3.5 rounded-xl border border-slate-700 hover:border-indigo-400 transition flex items-center gap-3 text-left">
-                    <span class="w-9 h-9 rounded-xl bg-indigo-900/60 text-indigo-300 flex items-center justify-center">
-                        <i class="fas ${socialLocked ? 'fa-lock' : 'fa-hashtag'}"></i>
-                    </span>
+                    ${menuIcon(socialLocked ? 'lock' : 'social', 36)}
                     <div class="flex-1">
                         <div class="font-bold text-white text-sm">Social Media ${!socialLocked && social.verified ? `<i class="fas fa-circle-check text-sky-400"></i> ${social.verified} verified` : ''}</div>
                         <div class="text-[11px] ${socialLocked ? 'text-amber-400' : 'text-slate-400'}">${socialLocked ? `Unlocks Age ${socialAge(user)}` : `${social.followers.toLocaleString()} followers · ${creatorEvent ? 'New creator event' : social.rank}`}</div>
@@ -373,7 +366,7 @@ export function renderAssets() {
                 ${user.hasBusiness ? `
                     <button type="button" data-action="enterBusinessMode" class="w-full mb-4 bg-indigo-950/50 hover:bg-indigo-900/60 border border-indigo-700/60 px-3.5 py-2.5 rounded-xl flex items-center justify-between text-left transition">
                         <div class="flex items-center gap-2.5 min-w-0">
-                            <i class="fas fa-briefcase text-indigo-400"></i>
+                            ${menuIcon('company', 36)}
                             <div class="min-w-0">
                                 <span class="text-xs font-bold text-white truncate block">${Utils.escapeHtml(user.companyName || 'My Company')}</span>
                                 <span class="text-[11px] text-indigo-300">${Math.round((user.equityOwned ?? 1) * 100)}% equity · Treasury ${Utils.formatCompactMoney(user.compCash || 0)}</span>
@@ -388,7 +381,7 @@ export function renderAssets() {
                 ${showProps ? `
                     <div class="mb-5">
                         <h3 class="text-slate-400 font-bold mb-2 text-xs uppercase tracking-wider flex items-center gap-2 px-1">
-                            <i class="fas fa-home text-green-400"></i> Properties
+                            ${menuIcon('home', 22)} Properties
                         </h3>
                         ${propertyManagerCardHtml}
                         ${bulkPropertyMaintenanceBtnHtml}
@@ -399,7 +392,7 @@ export function renderAssets() {
                 ${showVehicles ? `
                     <div class="mb-5">
                         <h3 class="text-slate-400 font-bold mb-2 text-xs uppercase tracking-wider flex items-center gap-2 px-1">
-                            <i class="fas fa-car text-blue-400"></i> Vehicles
+                            ${menuIcon('car', 22)} Vehicles
                         </h3>
                         <div>${vehicleHtml}</div>
                     </div>
@@ -408,7 +401,7 @@ export function renderAssets() {
                 ${showJewelry ? `
                     <div class="mb-4">
                         <h3 class="text-slate-400 font-bold mb-2 text-xs uppercase tracking-wider flex items-center gap-2 px-1">
-                            <i class="fas fa-gem text-amber-400"></i> Jewelry & Luxury Goods
+                            ${menuIcon('gem', 22)} Jewelry & Luxury Goods
                         </h3>
                         <div>${jewelryHtml}</div>
                     </div>
