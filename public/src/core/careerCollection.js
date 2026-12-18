@@ -30,8 +30,8 @@ export function getCareerCollection() {
 // Tenure resets on a new hire, but can be restored after prison or estimated for heirs.
 export function careerStreak(user) {
     if (!user?.jobTitle || !user.careerTrack || user.inPrison) return 0;
-    const tenure = user.yearsInCareer || 0;
-    return Math.max(0, Math.floor(Math.min(tenure, user.careerStreakYears ?? tenure)));
+    const years = Math.min(user.yearsInCareer, user.careerStreakYears ?? user.yearsInCareer);
+    return Number.isFinite(years) ? Math.max(0, Math.floor(years)) : 0;
 }
 
 export function collectEligibleCareer(user) {

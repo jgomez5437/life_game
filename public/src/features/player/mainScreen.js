@@ -531,7 +531,7 @@ export function renderLifeDashboard(maybeGameState) {
     }
 
     // Credit existing saves already past the collection milestone.
-    collectEligibleCareer(user);
+    if (collectEligibleCareer(user)) saveGame(true);
 
     // Guard 2: Pending funerals check -> Lock to funeral screen
     if (currentState.pendingFunerals && currentState.pendingFunerals.length > 0) {

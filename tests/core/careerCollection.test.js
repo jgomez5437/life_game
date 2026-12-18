@@ -1,14 +1,17 @@
 import { jest } from '@jest/globals';
 import { captureAnnualSnapshot, rewindToAge } from '../../public/src/core/timeMachine.js';
 import { renderMoreDashboard } from '../../public/src/features/more/moreScreen.js';
+import { logout } from '../../public/src/auth/auth.js';
+import { renderLifeDashboard } from '../../public/src/features/player/mainScreen.js';
 import { state } from '../../public/src/core/state.js';
 import { careerStreak, collectEligibleCareer, getCareerCollection, recordCareerYear } from '../../public/src/core/careerCollection.js';
-import { getAchievementProgress, hydrateAccountAchievements } from '../../public/src/core/achievementManager.js';
+import { ACHIEVEMENTS_CATALOG, getAchievementProgress, hydrateAccountAchievements } from '../../public/src/core/achievementManager.js';
 import { migrateState } from '../../public/src/core/stateMigration.js';
 import { buildCloudSavePayload } from '../../public/src/core/saveSlotManager.js';
 import { initPrisonState, restoreRetainedMafiaCareer } from '../../public/src/core/logic/prisonSimulationLogic.js';
 import { handleFinances } from '../../public/src/features/player/ageUpHandlers.js';
-import { openCareerCollection } from '../../public/src/features/more/careerCollectionScreen.js';
+import { routeHandlers } from '../../public/src/core/actionRouter.js';
+import { CAREER_TRACKS, SPECIAL_CAREER_TRACKS } from '../../public/src/core/constants.js';
 import { UI } from '../../public/src/ui/ui.js';
 import { hideToast } from '../../public/src/ui/toast.js';
 import { sanitizeAccountAchievements } from '../../api/lib/validation.js';
@@ -23,6 +26,7 @@ function life(track = 'medicine', years = 19) {
 }
 
 beforeEach(() => {
+    state.gameState = null;
     localStorage.clear();
     state.userAuthId = null;
     state.accountAchievements = null;
@@ -113,13 +117,13 @@ test('legacy tenure unlocks survive slot changes, stale saves and cloud round tr
     expect([...getCareerCollection().collected.keys()]).toEqual(['retail']);
 });
 
-test('modal lists all tracks with live progress, safe attribution, and separate groups', () => {
+test('modal lists all tracks with live progress, safe attribution, and separate groups', async () => {
     const user = life('pharmacy', 20);
     user.username = '<img src=x>';
     collectEligibleCareer(user);
     life('retail', 7);
     const modal = jest.spyOn(UI, 'showCustomModal').mockImplementation(() => {});
-    openCareerCollection();
+    await routeHandlers.openCareerCollection();
     const container = document.createElement('div');
     container.innerHTML = modal.mock.calls[0][0].content;
     expect(container.querySelectorAll('li')).toHaveLength(24);
@@ -158,4 +162,55 @@ test('More displays the collection beside trophies', () => {
     const tile = document.querySelector('[data-action="openCareerCollection"]');
     expect(tile.textContent).toContain('1/24 collected');
     expect(tile.previousElementSibling.dataset.action).toBe('openAchievementsModal');
+});
+
+test('logout clears the account in memory without losing the owner’s collection', async () => {
+    state.userAuthId = 'first';
+    collectEligibleCareer(life('retail', 20));
+    state.auth0Client = { logout: jest.fn() };
+    try {
+        await logout();
+    } finally {
+        state.auth0Client = null;
+    }
+    state.userAuthId = 'second';
+    life('law', 1);
+    expect(getCareerCollection().collected.size).toBe(0);
+    state.userAuthId = 'first';
+    expect(getCareerCollection().collected.has('retail')).toBe(true);
+});
+
+test('opening an eligible legacy save syncs its unlock exactly once without another turn', async () => {
+    const originalFetch = globalThis.fetch;
+    globalThis.fetch = jest.fn().mockResolvedValue({ ok: true });
+    try {
+        document.body.innerHTML = '<div id="game-container"></div>';
+        state.userAuthId = 'legacy';
+        life('medicine', 23);
+        renderLifeDashboard(state.gameState);
+        renderLifeDashboard(state.gameState);
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(globalThis.fetch).toHaveBeenCalledTimes(1);
+        const [url, options] = globalThis.fetch.mock.calls[0];
+        expect(url).toBe('/api/saveGame');
+        const data = JSON.parse(options.body).game_data;
+        expect(data.accountAchievements.career_collection_medicine.unlocked).toBe(true);
+        expect(data.user.careerStreakYears).toBe(23);
+    } finally {
+        globalThis.fetch = originalFetch;
+    }
+});
+
+test('all collectible careers fit alongside the full trophy catalog in cloud storage', () => {
+    state.userAuthId = 'completionist';
+    const tracks = [...CAREER_TRACKS, ...SPECIAL_CAREER_TRACKS];
+    const progress = getAchievementProgress();
+    for (const { key } of tracks) {
+        expect(collectEligibleCareer(life(key, 20))).toBe(true);
+    }
+    expect(getAchievementProgress()).toEqual(progress);
+    const trophies = Object.fromEntries(ACHIEVEMENTS_CATALOG.map(({ id }) => [id, { unlocked: true }]));
+    const saved = sanitizeAccountAchievements({ ...trophies, ...buildCloudSavePayload().accountAchievements });
+    expect(Object.keys(saved)).toHaveLength(progress.total + tracks.length);
+    expect(getCareerCollection().collected.size).toBe(tracks.length);
 });

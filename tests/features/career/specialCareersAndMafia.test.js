@@ -202,6 +202,16 @@ describe('Special Careers & Mafia Syndicate System', () => {
     });
 
     describe('Mafia Annual Quota & Promotion Turn Engine', () => {
+        // Keep unrelated random health events out of the quota and service checks.
+        async function advanceQuotaYear() {
+            const roll = jest.spyOn(Math, 'random').mockReturnValue(0.5);
+            try {
+                await ageUp();
+            } finally {
+                roll.mockRestore();
+            }
+        }
+
         test('ageUp inflicts beatings and dock salary if annual quota (<3) not met', async () => {
             confirmJoinSpecialCareer('mafia_syndicate');
             const user = state.gameState.user;
@@ -210,9 +220,10 @@ describe('Special Careers & Mafia Syndicate System', () => {
             const salary = user.jobSalary;
             const initialMoney = user.money;
 
-            await ageUp();
+            await advanceQuotaYear();
 
             const activeUser = state.gameState.user;
+            expect(activeUser.careerStreakYears).toBe(1);
             expect(activeUser.health).toBeLessThanOrEqual(75); // -25 penalty plus natural age decay
             expect(activeUser.health).toBeGreaterThanOrEqual(70);
             // Money should equal initialMoney minus living expenses, WITHOUT salary added
@@ -229,9 +240,10 @@ describe('Special Careers & Mafia Syndicate System', () => {
             const initialMoney = user.money;
             const salary = user.jobSalary;
 
-            await ageUp();
+            await advanceQuotaYear();
 
             const activeUser = state.gameState.user;
+            expect(activeUser.careerStreakYears).toBe(1);
             expect(activeUser.health).toBeGreaterThanOrEqual(95);
             const expectedLivingExpenses = GameLogic.addLivingExpenses(activeUser.age - 1, activeUser.isStudent, activeUser.city);
             expect(activeUser.money).toBe(initialMoney + salary - expectedLivingExpenses);
