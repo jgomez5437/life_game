@@ -183,6 +183,9 @@ describe('Desktop Three-Column Panels & UI Lifecycle', () => {
 
             // Active tab styling
             expect(html).toContain('nav-tab-home');
+            for (const key of ['assets', 'work', 'age', 'social', 'more', 'home']) {
+                expect(html).toContain(`data-nav-icon="${key}"`);
+            }
         });
 
         test('marks sub-screen active tab correctly', () => {

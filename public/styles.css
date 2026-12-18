@@ -2729,3 +2729,63 @@ body.light-mode .sm-platform:hover, body.light-mode .sm-back:hover { background:
 .staff-portrait span { position: absolute; bottom: -5px; right: -5px; width: 45%; background: #15151c; border-radius: 50%; }
 .club-panel .staff-name { color: #fff; font-weight: 600; font-size: 14px; }
 .club-offer button + button:enabled { color: #ffc3b8; background: transparent; border-color: #936361; }
+
+/* Illustrated navigation. Keep label baselines level under the larger Age Up arrow. */
+#bottom-nav, .mobile-inline-nav {
+    --nav-selection: #263554;
+    --nav-accent: #8ebaff;
+    --nav-action: #2456b6;
+}
+body.light-mode :is(#bottom-nav, .mobile-inline-nav) {
+    --nav-selection: #deebff;
+    --nav-accent: #2456b6;
+    --nav-action: #285ac6;
+}
+body.onyx-gold-mode :is(#bottom-nav, .mobile-inline-nav) {
+    --nav-selection: #382a19;
+    --nav-accent: #ffc749;
+    --nav-action: #854805;
+}
+body.obsidian-emerald-mode :is(#bottom-nav, .mobile-inline-nav) {
+    --nav-selection: #103a31;
+    --nav-accent: #50edbb;
+    --nav-action: #066957;
+}
+:is(#bottom-nav, .mobile-inline-nav) [data-nav-icon] {
+    margin: 3px 0;
+}
+:is(#bottom-nav, .mobile-inline-nav) [data-nav-icon="age"] {
+    margin: 0;
+}
+:is(#bottom-nav, .mobile-inline-nav) .btn-nav {
+    background: transparent !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+:is(#bottom-nav, .mobile-inline-nav) .btn-nav:hover,
+#bottom-nav .btn-nav.nav-tab-active {
+    background: var(--nav-selection) !important;
+    color: var(--nav-accent) !important;
+}
+#bottom-nav .btn-nav.nav-tab-active::before {
+    content: "";
+    position: absolute;
+    top: 0;
+    left: 50%;
+    transform: translateX(-50%);
+    width: 22px;
+    height: 3px;
+    border-radius: 3px;
+    background: var(--nav-accent);
+}
+:is(#bottom-nav, .mobile-inline-nav) .btn-age-up[data-action="ageUp"] {
+    background: var(--nav-action) !important;
+    border-color: transparent !important;
+    box-shadow: none !important;
+}
+:is(#bottom-nav, .mobile-inline-nav) .btn-age-up[data-action="ageUp"] span {
+    color: white !important;
+}
+@media (prefers-reduced-motion: reduce) {
+    .nav-icon-bounce { animation: none; }
+}
