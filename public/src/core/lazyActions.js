@@ -260,6 +260,7 @@ export const chooseNameChange = lazy('romance', 'chooseNameChange');
 
 // More Dashboard & Lifestyle
 export const renderMoreDashboard = lazy('more', 'renderMoreDashboard');
+export const renderPrivateClub = lazy('more', 'renderPrivateClub');
 export const openPrivateClub = lazy('more', 'openPrivateClub');
 export const returnToClubStaff = lazy('more', 'returnToClubStaff');
 export const manageClubStaff = lazy('more', 'manageClubStaff');

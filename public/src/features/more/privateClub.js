@@ -2,7 +2,7 @@ import { currentTier, spaLimit, suspended } from '../../core/clubBenefits.js';
 import { membershipSummary, refreshMembership, tierStyle, showDirectory, showStaff } from './clubStaff.js';
 import { state, addLog } from '../../core/state.js';
 import { saveGame } from '../../core/main.js';
-import { checkClubMembership, CLUB_THRESHOLD } from '../../core/clubMembership.js';
+import { checkClubMembership } from '../../core/clubMembership.js';
 import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
 import { clubIcon } from '../../ui/clubIcons.js';
@@ -21,20 +21,28 @@ export function previewClubPaint(id, paint) {
     if (art) art.innerHTML = vehicleIcon(id, paint);
 }
 
-export function clubCard(game) {
-    const worth = checkClubMembership(game);
-    const member = game.user.clubMember;
-    const progress = Math.max(0, worth || 0) / CLUB_THRESHOLD * 100;
-    return `<section class="club-panel" aria-label="The Private Club" style="${tierStyle(currentTier(game.user))}">
-        ${member ? '' : `<small>${clubIcon('lock')} Members only</small>`}
-        <h3>The Private Club</h3>
-        ${member ? `<div id="club-membership">${membershipSummary(game.user, worth)}</div><div class="club-choices">${Object.entries(sections).map(([key, [name]]) =>
-            `<button type="button" data-action="openPrivateClub" data-args="'${key}'">
-                ${key === 'cars' ? vehicleIcon(101, 'red') : clubIcon(key)}${name}</button>`).join('')}</div>`
-        : `<p>Reach ${Utils.formatMoney(CLUB_THRESHOLD)} in net worth to unlock islands, hypercars and spa retreats for life.</p>
-            <progress aria-label="Net worth progress" value="${progress}" max="100"></progress>
-            <p>Net worth · ${Utils.formatMoney(worth)}</p>`}
-    </section>`;
+export function renderPrivateClub() {
+    const user = state.gameState?.user;
+    if (!user || suspended(user) || user.lifeStatus === 'Deceased') return false;
+    const worth = checkClubMembership(state.gameState);
+    if (!user.clubMember) return false;
+
+    UI.updateBottomNav('more');
+    UI.renderScreen(`<div id="private-club-screen" class="fade-in max-w-lg mx-auto pb-6">
+        <button type="button" data-action="renderMoreDashboard"
+            class="mb-3 text-slate-400 hover:text-white text-xs flex items-center gap-2 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+            <i class="fas fa-arrow-left"></i> Back to More
+        </button>
+        <section class="club-panel" aria-label="The Private Club" style="${tierStyle(currentTier(user))}">
+            <h3>The Private Club</h3>
+            <div id="club-membership">${membershipSummary(user, worth)}</div>
+            <div class="club-choices">${Object.entries(sections).map(([key, [name]]) =>
+                `<button type="button" data-action="openPrivateClub" data-args="'${key}'">
+                    ${key === 'cars' ? vehicleIcon(101, 'red') : clubIcon(key)}${name}</button>`).join('')}
+            </div>
+        </section>
+    </div>`);
+    return true;
 }
 
 function offerRow(user, item) {

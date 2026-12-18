@@ -1,6 +1,10 @@
+import { clubIcon } from '../../ui/clubIcons.js';
 import { showStaff } from './clubStaff.js';
 export { manageClubStaff } from './clubStaff.js';
-import { clubCard } from './privateClub.js';
+import { renderPrivateClub } from './privateClub.js';
+import { checkClubMembership, CLUB_THRESHOLD } from '../../core/clubMembership.js';
+import { currentTier } from '../../core/clubBenefits.js';
+export { renderPrivateClub };
 export { openPrivateClub, chooseClubOffer, previewClubPaint } from './privateClub.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
@@ -43,13 +47,13 @@ export * from './moreActivitiesModals.js';
 
 const get = id => document.getElementById(id);
 
-function renderSlimOptionRow({ icon, iconBg, iconColor, title, subtitle, badgeText, badgeColor, action, buttonText, buttonStyle, isLocked, lockText }) {
+function renderSlimOptionRow({ icon, artwork, iconBg, iconColor, title, subtitle, badgeText, badgeColor, action, buttonText, buttonStyle, isLocked, lockText }) {
     if (isLocked) {
         return `
             <div class="bg-slate-800/60 px-3 py-2.5 rounded-xl border border-slate-700/60 flex items-center justify-between gap-2 opacity-80">
                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
                     <div class="w-8 h-8 rounded-lg ${iconBg} ${iconColor} border ${badgeColor || 'border-slate-700'} flex items-center justify-center text-sm shrink-0">
-                        <i class="fas ${icon}"></i>
+                        ${artwork || `<i class="fas ${icon}"></i>`}
                     </div>
                     <div class="min-w-0 flex-1 text-left">
                         <div class="font-bold text-white text-xs truncate flex items-center gap-1.5">
@@ -70,7 +74,7 @@ function renderSlimOptionRow({ icon, iconBg, iconColor, title, subtitle, badgeTe
         <button type="button" data-action="${action}" class="w-full bg-slate-800/90 hover:bg-slate-800 px-3 py-2.5 rounded-xl border border-slate-700/80 hover:border-slate-500 transition flex items-center justify-between gap-2 text-left">
             <div class="flex items-center gap-2.5 min-w-0 flex-1">
                 <div class="w-8 h-8 rounded-lg ${iconBg} ${iconColor} border ${badgeColor || 'border-slate-700'} flex items-center justify-center text-sm shrink-0">
-                    <i class="fas ${icon}"></i>
+                    ${artwork || `<i class="fas ${icon}"></i>`}
                 </div>
                 <div class="min-w-0 flex-1 text-left">
                     <div class="font-bold text-white text-xs truncate flex items-center gap-1.5">
@@ -134,6 +138,7 @@ export function renderMoreDashboard() {
     const relocateLocked = age < 18;
     const crimeLocked = age < 12;
     const travelLocked = age < 16;
+    const worth = checkClubMembership(state.gameState);
     const currentDiet = GameLogic.getDietPlan(user.diet || (user.hasBetterDiet ? 'balanced' : 'junk'));
     const ticketsLeft = 10 - (user.lotteryTicketsBoughtThisYear || 0);
     const certCount = SKILL_TRACKS.filter(s => user.skills?.[s.key]?.certified).length;
@@ -216,8 +221,6 @@ export function renderMoreDashboard() {
                     </div>
                 </div>
 
-                ${clubCard(state.gameState)}
-
                 <!-- 2. LIFESTYLE & FUN -->
                 <div class="space-y-1.5 text-left">
                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-400 px-1 flex items-center gap-1.5">
@@ -251,6 +254,19 @@ export function renderMoreDashboard() {
                             buttonStyle: 'bg-cyan-700 hover:bg-cyan-600 text-white',
                             isLocked: travelLocked,
                             lockText: 'Age 16+'
+                        })}
+
+                        ${renderSlimOptionRow({
+                            artwork: `<span class="w-5 h-5">${clubIcon('crown')}</span>`,
+                            iconBg: 'bg-amber-950/60',
+                            iconColor: 'text-amber-400',
+                            title: 'Private Club',
+                            subtitle: user.clubMember ? `${currentTier(user).name} member`
+                                : `${Utils.formatMoney(worth)} / ${Utils.formatCompactMoney(CLUB_THRESHOLD)} net worth`,
+                            action: 'renderPrivateClub',
+                            buttonText: 'Enter',
+                            buttonStyle: 'bg-amber-700 hover:bg-amber-600',
+                            isLocked: !user.clubMember
                         })}
 
                         ${renderSlimOptionRow({
@@ -356,7 +372,5 @@ export function renderMoreDashboard() {
 }
 
 export function returnToClubStaff() {
-    renderMoreDashboard();
-    const user = state.gameState?.user;
-    if (user?.clubMember && !user.inPrison && !UI.isModalOpen()) showStaff(user);
+    if (renderPrivateClub() && !UI.isModalOpen()) showStaff(state.gameState.user);
 }
