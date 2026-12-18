@@ -7,6 +7,7 @@ import { currentTier } from '../../core/clubBenefits.js';
 export { openPrivateClub, chooseClubOffer, previewClubPaint } from './privateClub.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
+import { getCareerCollection } from '../../core/careerCollection.js';
 import { getAchievementProgress } from '../../core/achievementManager.js';
 import { renderLifeDashboard, renderDeathScreen } from '../player/mainScreen.js';
 import { processNextFuneral, processNextTeacherReplacement } from '../relationships/funeralScreen.js';
@@ -97,7 +98,7 @@ function renderExtraTile({ icon, iconBg, iconColor, title, badgeText, action, bt
                 <i class="fas ${icon}"></i>
             </div>
             <div class="min-w-0 flex-1">
-                <div class="font-bold text-white text-xs truncate">${title}</div>
+                <div class="font-bold text-white text-xs leading-tight">${title}</div>
                 ${badgeText ? `<div class="text-[10px] font-semibold ${btnBg || 'text-slate-400'} truncate mt-0.5">${badgeText}</div>` : ''}
             </div>
         </button>
@@ -149,6 +150,7 @@ export function renderMoreDashboard(returnFrom) {
     const currentDiet = GameLogic.getDietPlan(user.diet || (user.hasBetterDiet ? 'balanced' : 'junk'));
     const ticketsLeft = 10 - (user.lotteryTicketsBoughtThisYear || 0);
     const certCount = SKILL_TRACKS.filter(s => user.skills?.[s.key]?.certified).length;
+    const careers = getCareerCollection();
     const achProgress = getAchievementProgress();
 
     UI.updateBottomNav('more');
@@ -342,6 +344,15 @@ export function renderMoreDashboard(returnFrom) {
                             badgeText: `${achProgress.unlockedCount}/${achProgress.total} (${achProgress.percentage}%)`,
                             action: 'openAchievementsModal',
                             btnBg: 'text-amber-300'
+                        })}
+                        ${renderExtraTile({
+                            icon: 'fa-briefcase',
+                            iconBg: 'bg-emerald-500/15',
+                            iconColor: 'text-emerald-400',
+                            title: 'Career Collection',
+                            badgeText: `${careers.collected.size}/${careers.total} collected`,
+                            action: 'openCareerCollection',
+                            btnBg: 'text-emerald-300'
                         })}
                         ${renderExtraTile({
                             icon: 'fa-store',

@@ -136,6 +136,7 @@ export function initPrisonState(user, verdictResult) {
     user.careerLevel = 0;
     user.yearsInRole = 0;
     user.yearsInCareer = 0;
+    user.careerStreakYears = 0;
     user.consecutivePoorYears = 0;
     user.careerActionTaken = false;
     user.raiseRequestedThisYear = false;
@@ -157,6 +158,7 @@ export function restoreRetainedMafiaCareer(user) {
         return { restored: false, jobTitle: null };
     }
     const retained = user.retainedMafiaCareer;
+    user.careerStreakYears = 0;
     user.careerTrack = retained.careerTrack || 'mafia_syndicate';
     user.careerLevel = Number.isFinite(Number(retained.careerLevel)) ? Number(retained.careerLevel) : 0;
     user.jobTitle = retained.jobTitle || 'Associate';

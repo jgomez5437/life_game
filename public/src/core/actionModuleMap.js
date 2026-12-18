@@ -269,6 +269,7 @@ export const ACTION_TO_MODULE = {
     confirmHorseRaceBet: 'horseRacing',
     openSettingsModal: 'settings',
     openQuickGuide: 'settings',
+    openCareerCollection: 'careerCollection',
     openAchievementsModal: 'achievements',
     filterAchievementsCategory: 'achievements',
     dismissAchievementToast: 'achievements',

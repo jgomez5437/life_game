@@ -12,6 +12,7 @@ import { captureAnnualSnapshot } from '../../core/timeMachine.js';
 import { saveToSlot } from '../../core/saveSlotManager.js';
 import { EulogyGenerator } from '../../core/eulogyGenerator.js';
 import { loadModuleWithRecovery, preloadForContext } from '../../core/moduleLoader.js';
+import { collectEligibleCareer } from '../../core/careerCollection.js';
 import { checkPeriodicAchievements, getUnlockedAchievements } from '../../core/achievementManager.js';
 import { EventManager } from '../../core/eventManager.js';
 import { SoundManager } from '../../core/soundManager.js';
@@ -447,6 +448,7 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
     };
 
     // Calculate initial life status and monthly cashflow snapshot
+    newUserState.careerStreakYears = 0;
     newUserState.lifeStatus = GameLogic.checkLifeStatus(newUserState);
     if (typeof GameLogic.calculateUserMonthlyIncome === 'function') {
         newUserState.monthlyIncome = GameLogic.calculateUserMonthlyIncome(newUserState);
@@ -527,6 +529,9 @@ export function renderLifeDashboard(maybeGameState) {
         renderDeathScreen(user, user.deathCause || "natural causes");
         return;
     }
+
+    // Credit existing saves already past the collection milestone.
+    collectEligibleCareer(user);
 
     // Guard 2: Pending funerals check -> Lock to funeral screen
     if (currentState.pendingFunerals && currentState.pendingFunerals.length > 0) {

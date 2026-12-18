@@ -356,6 +356,7 @@ export const selectFeedbackCategory = lazy('settings', 'selectFeedbackCategory')
 export const submitFeedback = lazy('settings', 'submitFeedback');
 
 // Achievements
+export const openCareerCollection = lazy('careerCollection', 'openCareerCollection');
 export const openAchievementsModal = lazy('achievements', 'openAchievementsModal');
 export const filterAchievementsCategory = lazy('achievements', 'filterAchievementsCategory');
 export const dismissAchievementToast = lazy('achievements', 'dismissAchievementToast');
