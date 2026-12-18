@@ -5,6 +5,7 @@ import { renderPrivateClub as showClubScreen } from './privateClub.js';
 import { checkClubMembership, CLUB_THRESHOLD } from '../../core/clubMembership.js';
 import { currentTier } from '../../core/clubBenefits.js';
 export { openPrivateClub, chooseClubOffer, previewClubPaint } from './privateClub.js';
+import { menuIcon } from '../../ui/menuIcons.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { getCareerCollection } from '../../core/careerCollection.js';
@@ -47,14 +48,12 @@ export * from './moreActivitiesModals.js';
 
 const get = id => document.getElementById(id);
 
-function renderSlimOptionRow({ icon, artwork, iconBg, iconColor, title, subtitle, badgeText, badgeColor, action, buttonText, buttonStyle, isLocked, lockText }) {
+function renderSlimOptionRow({ icon, artwork, title, subtitle, badgeText, badgeColor, action, buttonText, buttonStyle, isLocked, lockText }) {
     if (isLocked) {
         return `
             <div class="bg-slate-800/60 px-3 py-2.5 rounded-xl border border-slate-700/60 flex items-center justify-between gap-2 opacity-80">
                 <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div class="w-8 h-8 rounded-lg ${iconBg} ${iconColor} border ${badgeColor || 'border-slate-700'} flex items-center justify-center text-sm shrink-0">
-                        ${artwork || `<i class="fas ${icon}"></i>`}
-                    </div>
+                    ${artwork || menuIcon(icon, 32)}
                     <div class="min-w-0 flex-1 text-left">
                         <div class="font-bold text-white text-xs truncate flex items-center gap-1.5">
                             ${title}
@@ -73,9 +72,7 @@ function renderSlimOptionRow({ icon, artwork, iconBg, iconColor, title, subtitle
     return `
         <button type="button" data-action="${action}" class="w-full bg-slate-800/90 hover:bg-slate-800 px-3 py-2.5 rounded-xl border border-slate-700/80 hover:border-slate-500 transition flex items-center justify-between gap-2 text-left">
             <div class="flex items-center gap-2.5 min-w-0 flex-1">
-                <div class="w-8 h-8 rounded-lg ${iconBg} ${iconColor} border ${badgeColor || 'border-slate-700'} flex items-center justify-center text-sm shrink-0">
-                    ${artwork || `<i class="fas ${icon}"></i>`}
-                </div>
+                ${artwork || menuIcon(icon, 32)}
                 <div class="min-w-0 flex-1 text-left">
                     <div class="font-bold text-white text-xs truncate flex items-center gap-1.5">
                         ${title}
@@ -91,12 +88,10 @@ function renderSlimOptionRow({ icon, artwork, iconBg, iconColor, title, subtitle
     `;
 }
 
-function renderExtraTile({ icon, iconBg, iconColor, title, badgeText, action, btnBg }) {
+function renderExtraTile({ icon, title, badgeText, action, btnBg }) {
     return `
         <button type="button" data-action="${action}" class="more-option-btn text-white bg-slate-800/90 hover:bg-slate-800 p-3 rounded-xl border border-slate-700/80 hover:border-slate-500 transition flex items-center gap-2.5 text-left">
-            <div class="w-9 h-9 rounded-lg ${iconBg} ${iconColor} border border-slate-700 flex items-center justify-center text-sm shrink-0">
-                <i class="fas ${icon}"></i>
-            </div>
+            ${menuIcon(icon, 36)}
             <div class="min-w-0 flex-1">
                 <div class="font-bold text-white text-xs leading-tight">${title}</div>
                 ${badgeText ? `<div class="text-[10px] font-semibold ${btnBg || 'text-slate-400'} truncate mt-0.5">${badgeText}</div>` : ''}
@@ -175,13 +170,11 @@ export function renderMoreDashboard(returnFrom) {
                 <!-- 1. HEALTH & BODY -->
                 <div class="space-y-1.5 text-left">
                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400 px-1 flex items-center gap-1.5">
-                        <i class="fas fa-heartbeat"></i> Health &amp; Body
+                        ${menuIcon('heart', 20)} Health &amp; Body
                     </div>
                     <div class="grid grid-cols-1 gap-1.5">
                         ${renderSlimOptionRow({
-                            icon: 'fa-apple-alt',
-                            iconBg: 'bg-emerald-950/60',
-                            iconColor: 'text-emerald-400',
+                            icon: 'diet',
                             badgeColor: 'border-emerald-800/60 text-emerald-300 bg-emerald-950/40',
                             title: 'Diet Plan',
                             subtitle: `${currentDiet.name} (${currentDiet.monthlyCost > 0 ? `${Utils.formatMoney(currentDiet.monthlyCost)}/mo` : 'Free'})`,
@@ -193,9 +186,7 @@ export function renderMoreDashboard(returnFrom) {
                         })}
 
                         ${renderSlimOptionRow({
-                            icon: 'fa-dumbbell',
-                            iconBg: 'bg-blue-950/60',
-                            iconColor: 'text-blue-400',
+                            icon: 'gym',
                             badgeText: user.gymMembership ? 'Active' : '',
                             badgeColor: 'border-blue-800/60 text-blue-300 bg-blue-950/40',
                             title: 'Gym Membership',
@@ -215,9 +206,7 @@ export function renderMoreDashboard(returnFrom) {
                                 ? `Active: ${activeDiseases.map(d => Utils.escapeHtml(d.name)).join(', ')}`
                                 : `Visit Doctor (+10 Health)`;
                             return renderSlimOptionRow({
-                                icon: 'fa-stethoscope',
-                                iconBg: 'bg-red-950/60',
-                                iconColor: 'text-red-400',
+                                icon: 'clinic',
                                 badgeText: activeDiseases.length > 0 ? `${activeDiseases.length} Active` : '',
                                 badgeColor: activeDiseases.length > 0 ? 'border-rose-600/60 text-rose-300 bg-rose-950/50' : 'border-red-800/60 text-red-300',
                                 title: activeDiseases.length > 0 ? 'Medical Clinic &amp; Doctor' : 'Medical Checkup',
@@ -233,13 +222,11 @@ export function renderMoreDashboard(returnFrom) {
                 <!-- 2. LIFESTYLE & FUN -->
                 <div class="space-y-1.5 text-left">
                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-400 px-1 flex items-center gap-1.5">
-                        <i class="fas fa-compass"></i> Lifestyle &amp; Fun
+                        ${menuIcon('compass', 20)} Lifestyle &amp; Fun
                     </div>
                     <div class="grid grid-cols-1 gap-1.5">
                         ${renderSlimOptionRow({
-                            icon: 'fa-book-open',
-                            iconBg: 'bg-indigo-950/60',
-                            iconColor: 'text-indigo-400',
+                            icon: 'skills',
                             badgeText: certCount > 0 ? `${certCount} Certified` : '',
                             badgeColor: 'border-indigo-800/60 text-indigo-300 bg-indigo-950/40',
                             title: 'Skill Workshops &amp; Courses',
@@ -252,9 +239,7 @@ export function renderMoreDashboard(returnFrom) {
                         })}
 
                         ${renderSlimOptionRow({
-                            icon: 'fa-plane-departure',
-                            iconBg: 'bg-cyan-950/60',
-                            iconColor: 'text-cyan-400',
+                            icon: 'travel',
                             badgeColor: 'border-cyan-800/60 text-cyan-300 bg-cyan-950/40',
                             title: 'Travel &amp; Vacations',
                             subtitle: 'Local Getaways &amp; Luxury Tours',
@@ -266,9 +251,7 @@ export function renderMoreDashboard(returnFrom) {
                         })}
 
                         ${renderSlimOptionRow({
-                            artwork: `<span class="w-5 h-5">${clubIcon('crown')}</span>`,
-                            iconBg: 'bg-amber-950/60',
-                            iconColor: 'text-amber-400',
+                            artwork: `<span class="w-8 h-8 shrink-0 pointer-events-none">${clubIcon('crown')}</span>`,
                             title: 'Private Club',
                             subtitle: user.clubMember ? `${currentTier(user).name} member`
                                 : `${Utils.formatMoney(worth)} / ${Utils.formatCompactMoney(CLUB_THRESHOLD)} net worth`,
@@ -279,9 +262,7 @@ export function renderMoreDashboard(returnFrom) {
                         })}
 
                         ${renderSlimOptionRow({
-                            icon: 'fa-globe-americas',
-                            iconBg: 'bg-emerald-950/60',
-                            iconColor: 'text-emerald-400',
+                            icon: 'relocate',
                             badgeColor: 'border-emerald-800/60 text-emerald-300 bg-emerald-950/40',
                             title: 'Relocate Country',
                             subtitle: `Current: ${Utils.escapeHtml(user.country || 'United States')} (${Utils.formatMoney(2000)})`,
@@ -293,9 +274,7 @@ export function renderMoreDashboard(returnFrom) {
                         })}
 
                         ${renderSlimOptionRow({
-                            icon: 'fa-dice-five',
-                            iconBg: 'bg-purple-950/60',
-                            iconColor: 'text-purple-300',
+                            icon: 'play',
                             badgeColor: 'border-purple-800/60 text-purple-300 bg-purple-950/40',
                             title: 'Entertainment &amp; Wagering',
                             subtitle: `Casino, Horse Racing &amp; Lottery (${ticketsLeft} tickets left)`,
@@ -311,13 +290,11 @@ export function renderMoreDashboard(returnFrom) {
                 <!-- 3. UNDERWORLD -->
                 <div class="space-y-1.5 text-left">
                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-red-400 px-1 flex items-center gap-1.5">
-                        <i class="fas fa-user-ninja"></i> Underworld
+                        ${menuIcon('mask', 20)} Underworld
                     </div>
                     <div class="grid grid-cols-1 gap-1.5">
                         ${renderSlimOptionRow({
-                            icon: 'fa-mask',
-                            iconBg: 'bg-red-950/60',
-                            iconColor: 'text-red-400',
+                            icon: 'crime',
                             badgeColor: 'border-red-800/60 text-red-300 bg-red-950/40',
                             title: 'Underworld &amp; Crime Hub',
                             subtitle: 'Mischief, Theft &amp; Bank Heists',
@@ -333,49 +310,39 @@ export function renderMoreDashboard(returnFrom) {
                 <!-- 4. STORE & EXTRAS -->
                 <div class="space-y-1.5 text-left pt-2 border-t border-slate-700/60">
                     <div class="text-[11px] font-extrabold uppercase tracking-wider text-amber-400 px-1 flex items-center gap-1.5">
-                        <i class="fas fa-gem"></i> Store &amp; Extras
+                        ${menuIcon('gem', 20)} Store &amp; Extras
                     </div>
                     <div class="grid grid-cols-2 gap-2">
                         ${renderExtraTile({
-                            icon: 'fa-trophy',
-                            iconBg: 'bg-amber-500/15',
-                            iconColor: 'text-amber-400',
+                            icon: 'trophy',
                             title: 'Trophies',
                             badgeText: `${achProgress.unlockedCount}/${achProgress.total} (${achProgress.percentage}%)`,
                             action: 'openAchievementsModal',
                             btnBg: 'text-amber-300'
                         })}
                         ${renderExtraTile({
-                            icon: 'fa-briefcase',
-                            iconBg: 'bg-emerald-500/15',
-                            iconColor: 'text-emerald-400',
+                            icon: 'career',
                             title: 'Career Collection',
                             badgeText: `${careers.collected.size}/${careers.total} collected`,
                             action: 'openCareerCollection',
                             btnBg: 'text-emerald-300'
                         })}
                         ${renderExtraTile({
-                            icon: 'fa-store',
-                            iconBg: 'bg-amber-500/15',
-                            iconColor: 'text-amber-400',
+                            icon: 'store',
                             title: 'Store',
                             badgeText: 'Packs &amp; VIP',
                             action: 'renderStoreScreen',
                             btnBg: 'text-amber-300'
                         })}
                         ${renderExtraTile({
-                            icon: 'fa-bolt',
-                            iconBg: 'bg-amber-950/60',
-                            iconColor: 'text-amber-400',
+                            icon: 'god',
                             title: 'God Mode',
                             badgeText: 'Stats &amp; Avatar',
                             action: 'openGodModeHubModal',
                             btnBg: 'text-amber-300'
                         })}
                         ${renderExtraTile({
-                            icon: 'fa-hourglass-half',
-                            iconBg: 'bg-cyan-950/60',
-                            iconColor: 'text-cyan-400',
+                            icon: 'time',
                             title: 'Time Machine',
                             badgeText: 'Rewind &amp; Undo',
                             action: 'openTimeMachineModal',

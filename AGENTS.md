@@ -31,6 +31,7 @@ npm run build
 
 | Domain / System | Pure Logic (`public/src/core/...`) | UI Screens & Modals (`public/src/...`) | Unit Tests (`tests/...`) |
 | :--- | :--- | :--- | :--- |
+| **More, Work & Assets menu icons** | — | `ui/menuIcons.js`, `features/more/moreScreen.js`, `features/career/occupationScreen.js`, `features/assets/assetsScreen.js` | `ui/menuIcons.test.js` |
 | **Player Stats, City CoL & Suggestions** | `logic/playerStatsLogic.js` (via `gameLogic.js`), `recommendations.js` | `features/player/charCreationScreen.js` (`charAppearanceConfig.js`), `features/player/playerOverviewScreen.js` | `core/smartsAndLooks.test.js`, `core/citySalaryScaling.test.js`, `core/recommendations.test.js` |
 | **Age-Up Turn Loop & Death / Eulogy** | `logic/healthMortalityLogic.js`, `logic/eulogyProfileLogic.js`, `eulogyGenerator.js` | `features/player/mainScreen.js` (`ageUpHandlers.js`, `lifeLogRenderer.js`), `features/player/graveyardScreen.js` | `core/ageUpPersistence.test.js`, `core/deathStatePersistenceAndRefresh.test.js`, `core/eulogyGenerator.test.js`, `features/player/graveyard.test.js` |
 | **Education, Degrees & Student Loans** | `logic/educationLogic.js` (re-exported via `logic/educationSkillsLogic.js`), `constants.js` (`MAJORS`, `GRAD_SCHOOLS`) | `features/education/manageEducationScreen.js`, `features/education/instantDiploma.js`, `features/career/occupationScreen.js` | `features/education/educationMilestones.test.js`, `features/education/instantDiploma.test.js`, `features/player/studentLoans.test.js` |
