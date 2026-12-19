@@ -2730,7 +2730,27 @@ body.light-mode .sm-platform:hover, body.light-mode .sm-back:hover { background:
 .club-panel .staff-name { color: #fff; font-weight: 600; font-size: 14px; }
 .club-offer button + button:enabled { color: #ffc3b8; background: transparent; border-color: #936361; }
 
-/* Illustrated navigation. Keep label baselines level under the larger Age Up arrow. */
+/* Solid navigation icons inherit their palette independently of the button label. */
+[data-nav-icon="assets"] { --icon-color: #ffc553; }
+body.light-mode [data-nav-icon="assets"] { --icon-color: #b86700; }
+[data-nav-icon="work"] { --icon-color: #66b4ff; }
+body.light-mode [data-nav-icon="work"] { --icon-color: #2270cf; }
+[data-nav-icon="age"] { --icon-color: #6effbe; }
+[data-nav-icon="social"] { --icon-color: #ff829c; }
+body.light-mode [data-nav-icon="social"] { --icon-color: #d83f65; }
+[data-nav-icon="more"] { --icon-color: #b298ff; }
+body.light-mode [data-nav-icon="more"] { --icon-color: #8156db; }
+[data-nav-icon="home"] { --icon-color: #58e1b4; }
+body.light-mode [data-nav-icon="home"] { --icon-color: #0a906e; }
+/* Maintain contrast for the mint arrow and the smaller turn label across the gradient. */
+body:not(.light-mode):not(.onyx-gold-mode):not(.obsidian-emerald-mode) #desktop-btn-ageup {
+    background: linear-gradient(135deg, #504dcc, #2456b6) !important;
+}
+body.onyx-gold-mode #desktop-btn-ageup [data-nav-icon],
+body.obsidian-emerald-mode #desktop-btn-ageup [data-nav-icon] {
+    --icon-color: #101522;
+}
+
 #bottom-nav, .mobile-inline-nav {
     --nav-selection: #263554;
     --nav-accent: #8ebaff;
@@ -2752,10 +2772,10 @@ body.obsidian-emerald-mode :is(#bottom-nav, .mobile-inline-nav) {
     --nav-action: #066957;
 }
 :is(#bottom-nav, .mobile-inline-nav) [data-nav-icon] {
-    margin: 3px 0;
+    margin: 2px 0 6px;
 }
 :is(#bottom-nav, .mobile-inline-nav) [data-nav-icon="age"] {
-    margin: 0;
+    margin: 0 0 4px;
 }
 :is(#bottom-nav, .mobile-inline-nav) .btn-nav {
     background: transparent !important;
