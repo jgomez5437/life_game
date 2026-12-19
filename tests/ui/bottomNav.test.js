@@ -1,4 +1,5 @@
 import { jest } from '@jest/globals';
+import { navigationIcon } from '../../public/src/ui/navigationIcons.js';
 import { UI } from '../../public/src/ui/ui.js';
 import { state } from '../../public/src/core/state.js';
 import { renderLifeDashboard, renderDeathScreen } from '../../public/src/features/player/mainScreen.js';
@@ -8,6 +9,23 @@ import { renderRelationships } from '../../public/src/features/relationships/rel
 import { renderMoreDashboard } from '../../public/src/features/more/moreScreen.js';
 import { renderLoginScreen } from '../../public/src/auth/loginScreen.js';
 import { renderPrisonDashboard } from '../../public/src/features/more/prisonScreen.js';
+
+test('solid navigation artwork fits the controls and leaves focus and clicks to the button', () => {
+    const drawings = new Set();
+    for (const key of ['assets', 'work', 'age', 'social', 'more', 'home']) {
+        const svg = new DOMParser().parseFromString(navigationIcon(key), 'image/svg+xml').documentElement;
+        const size = key === 'age' ? '30' : '26';
+        expect(svg.getAttribute('viewBox')).toBe('0 0 24 24');
+        expect(svg.getAttribute('width')).toBe(size);
+        expect(svg.getAttribute('height')).toBe(size);
+        expect(svg.getAttribute('aria-hidden')).toBe('true');
+        expect(svg.getAttribute('focusable')).toBe('false');
+        expect(svg.classList.contains('pointer-events-none')).toBe(true);
+        drawings.add(svg.innerHTML);
+    }
+    expect(drawings.size).toBe(6);
+    expect(navigationIcon('constructor')).toBe('');
+});
 
 describe('Persistent Global Bottom Navigation & Active Tab States', () => {
     beforeEach(() => {
