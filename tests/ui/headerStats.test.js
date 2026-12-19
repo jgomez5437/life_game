@@ -1,5 +1,23 @@
+import { readFileSync } from 'node:fs';
 import { jest } from '@jest/globals';
 import { UI } from '../../public/src/ui/ui.js';
+
+test('both Settings buttons share a decorative gear and announce the Settings dialog', () => {
+    const html = readFileSync(new URL('../../public/index.html', import.meta.url), 'utf8');
+    const page = new DOMParser().parseFromString(html, 'text/html');
+    for (const id of ['header-settings-btn', 'header-desktop-settings-btn']) {
+        const button = page.getElementById(id);
+        expect(button.dataset.action).toBe('openSettingsModal');
+        expect(button.getAttribute('aria-label')).toBe('Settings');
+        expect(button.getAttribute('aria-haspopup')).toBe('dialog');
+        const icon = button.querySelector('svg[aria-hidden="true"][focusable="false"]');
+        expect(icon.querySelector('use').getAttribute('href')).toBe('#settings-gear');
+    }
+    expect(page.querySelectorAll('symbol#settings-gear')).toHaveLength(1);
+    for (const use of page.querySelectorAll('#settings-gear use')) {
+        expect(page.querySelector(use.getAttribute('href'))).not.toBeNull();
+    }
+});
 
 describe('Header Stats & UI Manager', () => {
     beforeEach(() => {
