@@ -73,6 +73,19 @@
 </head>
 <body class="h-[100dvh] flex flex-col overflow-hidden">
 
+    <svg width="0" height="0" class="absolute" aria-hidden="true" focusable="false">
+        <symbol id="settings-gear" viewBox="0 0 24 24" fill="currentColor">
+            <path fill-rule="evenodd" d="M12 3.6a8.4 8.4 0 1 0 0 16.8a8.4 8.4 0 1 0 0-16.8ZM12 8.2a3.8 3.8 0 1 0 0 7.6a3.8 3.8 0 1 0 0-7.6Z"/>
+            <g id="settings-teeth">
+                <rect x="9.8" y="1" width="4.4" height="5" rx="1.2"/>
+                <rect x="9.8" y="18" width="4.4" height="5" rx="1.2"/>
+            </g>
+            <use href="#settings-teeth" transform="rotate(45 12 12)"/>
+            <use href="#settings-teeth" transform="rotate(90 12 12)"/>
+            <use href="#settings-teeth" transform="rotate(135 12 12)"/>
+        </symbol>
+    </svg>
+
     <!-- Header Stats Bar (Persistent) -->
     <header class="bg-slate-800 border-b border-slate-700 px-3 py-2 sm:py-2.5 shadow-lg z-10 flex justify-center items-center shrink-0 min-h-[4rem]">
         <div id="header-inner" class="w-full max-w-lg mx-auto flex flex-col gap-1.5 px-1">
@@ -93,8 +106,10 @@
                         <i class="fas fa-store text-amber-400"></i>
                         <span>Store</span>
                     </button>
-                    <button id="header-desktop-settings-btn" type="button" data-action="openSettingsModal" class="w-8 h-8 rounded-xl bg-slate-700/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600/70 flex items-center justify-center transition-colors shadow-sm cursor-pointer" title="Settings" aria-label="Settings">
-                        <i class="fas fa-cog text-sm"></i>
+                    <button id="header-desktop-settings-btn" type="button" data-action="openSettingsModal" class="w-8 h-8 rounded-xl bg-slate-700/80 hover:bg-slate-700 text-sky-300 hover:text-white border border-slate-600/70 flex items-center justify-center transition-colors shadow-sm cursor-pointer" title="Settings" aria-label="Settings" aria-haspopup="dialog">
+                        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="pointer-events-none shrink-0">
+                            <use href="#settings-gear"/>
+                        </svg>
                     </button>
                 </div>
             </div>
@@ -121,8 +136,10 @@
                         <div id="header-bank" class="font-bold text-green-400 text-sm sm:text-base leading-tight">$0</div>
                         <div id="header-bank-sublabel" class="text-[10px] text-slate-400 uppercase tracking-wider font-semibold">Bank</div>
                     </div>
-                    <button id="header-settings-btn" data-action="openSettingsModal" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-700/80 hover:bg-slate-700 text-slate-300 hover:text-white border border-slate-600/70 flex items-center justify-center transition-colors shadow-sm ml-1" title="Settings" aria-label="Settings">
-                        <i class="fas fa-cog text-sm sm:text-base"></i>
+                    <button id="header-settings-btn" type="button" data-action="openSettingsModal" class="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-slate-700/80 hover:bg-slate-700 text-sky-300 hover:text-white border border-slate-600/70 flex items-center justify-center transition-colors shadow-sm ml-1" title="Settings" aria-label="Settings" aria-haspopup="dialog">
+                        <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true" focusable="false" class="pointer-events-none shrink-0">
+                            <use href="#settings-gear"/>
+                        </svg>
                     </button>
                 </div>
             </div>
