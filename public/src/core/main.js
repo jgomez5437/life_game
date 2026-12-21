@@ -1,6 +1,7 @@
 import { login, configureAuth, getAuthToken } from '../auth/auth.js';
 import { renderLoginScreen } from '../auth/loginScreen.js';
 import { state, setVerifiedPurchases } from './state.js';
+import { hydrateAccountAchievements } from './achievementManager.js';
 import { GameLogic } from './gameLogic.js';
 import { Utils } from '../ui/utils.js';
 import { UI } from '../ui/ui.js';
@@ -138,21 +139,8 @@ export async function initGame() {
                     const verifyData = await verifyRes.json();
                     if (verifyData.verified && verifyData.packId) {
                         verifiedPackId = verifyData.packId;
-                        let localP = [];
-                        try {
-                            const stored = localStorage.getItem('life_game_purchases');
-                            if (stored) localP = JSON.parse(stored);
-                        } catch (e) {}
-                        if (!localP.includes(verifiedPackId)) {
-                            localP.push(verifiedPackId);
-                            try { localStorage.setItem('life_game_purchases', JSON.stringify(localP)); } catch (e) {}
-                        }
-                        const currentVerified = Array.isArray(state.verifiedPurchases) ? [...state.verifiedPurchases] : [];
-                        if (!currentVerified.includes(verifiedPackId)) {
-                            currentVerified.push(verifiedPackId);
-                        }
-                        setVerifiedPurchases(currentVerified);
-                        resolveAdState(currentVerified);
+                        setVerifiedPurchases(new Set([...(state.verifiedPurchases || []), verifiedPackId]));
+                        resolveAdState(state.verifiedPurchases);
                     }
                 }
             } catch (vErr) {
@@ -164,21 +152,10 @@ export async function initGame() {
 
         const finalizePostCheckoutFlow = async () => {
             if (verifiedPackId) {
-                const currentVerified = Array.isArray(state.verifiedPurchases) ? [...state.verifiedPurchases] : [];
-                if (!currentVerified.includes(verifiedPackId)) {
-                    currentVerified.push(verifiedPackId);
-                }
-                setVerifiedPurchases(currentVerified);
-                try {
-                    localStorage.setItem('life_game_purchases', JSON.stringify(currentVerified));
-                } catch (e) {}
-                resolveAdState(currentVerified);
+                setVerifiedPurchases(new Set([...(state.verifiedPurchases || []), verifiedPackId]));
+                resolveAdState(state.verifiedPurchases);
 
                 if (state.gameState?.user) {
-                    if (!Array.isArray(state.gameState.user.purchases)) state.gameState.user.purchases = [];
-                    if (!state.gameState.user.purchases.includes(verifiedPackId)) {
-                        state.gameState.user.purchases.push(verifiedPackId);
-                    }
                     await saveGame(true);
                     if (state.gameState.user.lifeStatus !== "Deceased" && typeof renderLifeDashboard === "function") {
                         await renderLifeDashboard(state.gameState);
@@ -201,6 +178,16 @@ export async function initGame() {
         // Fetch cloud save state with explicit error categorization
         const cloudResult = await fetchCloudSave(user);
         const dbUser = (cloudResult.status === 'success') ? cloudResult.dbUser : null;
+
+        // A reset account can have purchases and achievements but no active life.
+        // Restore them before character creation or guest migration reads them.
+        if (cloudResult.status === 'no_save') {
+            const data = cloudResult.dbUser?.game_data;
+            const purchases = Array.isArray(data?.purchases) ? data.purchases : [];
+            setVerifiedPurchases(new Set([...purchases, ...(verifiedPackId ? [verifiedPackId] : [])]));
+            resolveAdState(state.verifiedPurchases);
+            hydrateAccountAchievements(data);
+        }
 
         // SCENARIO 1: Both Guest Save AND Cloud Save exist -> CONFLICT RESOLUTION MODAL
         if (hasGuestSave && dbUser) {
@@ -247,9 +234,11 @@ export async function initGame() {
                     try {
                         localStorage.removeItem('life_game_save');
                     } catch (e) {}
-                    await saveGame(true);
+                    const saved = await saveGame(true);
                     renderLifeDashboard(state.gameState);
-                    if (hasCheckoutReturn) {
+                    if (!saved) {
+                        UI.showModal("Cloud Save Failed", "Your guest character could not be synced. Try saving again in Settings.");
+                    } else if (hasCheckoutReturn) {
                         await finalizePostCheckoutFlow();
                     } else {
                         UI.showModal("Character Saved!", `Your guest character (${guestName}) has been saved to your account.`);
@@ -297,11 +286,13 @@ export async function initGame() {
                 localStorage.removeItem('life_game_save');
             } catch (e) {}
 
-            await saveGame(true);
+            const saved = await saveGame(true);
 
             if (typeof renderLifeDashboard === "function") {
                 await renderLifeDashboard(state.gameState);
-                if (!hasCheckoutReturn) {
+                if (!saved) {
+                    UI.showModal("Cloud Save Failed", "Your guest character could not be synced. Try saving again in Settings.");
+                } else if (!hasCheckoutReturn) {
                     UI.showModal("Character Saved!", `Welcome ${Utils.escapeHtml(user.nickname || 'Player')}! Your character has been saved to your account.`);
                 }
             }

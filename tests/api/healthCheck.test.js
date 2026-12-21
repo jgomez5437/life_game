@@ -18,7 +18,7 @@ jest.unstable_mockModule('@vercel/postgres', () => ({
 }));
 
 const { default: healthHandler } = await import('../../api/index.js');
-const { clearRateLimits } = await import('../../api/lib/rateLimit.js');
+const { clearRateLimits } = await import('../../api/_lib/rateLimit.js');
 
 function createMockReqRes({ method = 'GET', headers = {}, ip = '127.0.0.1' } = {}) {
     const req = {

@@ -184,7 +184,8 @@ export function migrateState(rawState) {
     const jobTitle = toStr(u.jobTitle || u.job_title, '');
     const jobSalary = toNum(u.jobSalary || u.job_salary, 0, 0);
     const jobPerformance = toNum(u.jobPerformance, 50, 0, 100);
-    const careerActionTaken = toBool(u.careerActionTaken || u.career_action_taken, false);
+    const careerAction = u.careerActionTaken ?? u.career_action_taken;
+    const careerActionTaken = careerAction === 1 || toBool(careerAction, false);
     const raiseRequestedThisYear = u.raiseRequestedThisYear !== undefined ? toBool(u.raiseRequestedThisYear, false) : undefined;
     const careerTrack = u.careerTrack ? toStr(u.careerTrack, null) : null;
     const careerLevel = toNum(u.careerLevel, 0, 0);
@@ -474,7 +475,7 @@ export function migrateState(rawState) {
     const expectingWithId = u.expectingWithId ? toStr(u.expectingWithId, null) : null;
 
     // 9. Purchases & Lineage (authoritatively derived from server when logged in)
-    const purchases = Array.isArray(state.verifiedPurchases)
+    const purchases = Array.isArray(state.verifiedPurchases) || state.verifiedPurchases instanceof Set
         ? [...state.verifiedPurchases]
         : (Array.isArray(u.purchases) ? u.purchases.map(p => toStr(p)).filter(Boolean) : []);
     const pastLives = Array.isArray(u.pastLives) ? u.pastLives.filter(p => p && typeof p === 'object') : [];

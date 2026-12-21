@@ -1,6 +1,6 @@
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit, checkPreAuthRateLimit } from './lib/rateLimit.js';
-import { getActivePurchases } from './lib/purchasesDb.js';
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
+import { getActivePurchases } from './_lib/purchasesDb.js';
 
 export default async function handler(request, response) {
   if (typeof response.setHeader === 'function') {

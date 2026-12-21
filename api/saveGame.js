@@ -1,8 +1,8 @@
 import { sql } from '@vercel/postgres';
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit, checkPreAuthRateLimit } from './lib/rateLimit.js';
-import { getActivePurchases } from './lib/purchasesDb.js';
-import { isValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, sanitizeEntitlements, injectVerifiedPurchases, sanitizeAccountAchievements, mergeServerAchievements, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES } from './lib/validation.js';
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
+import { getActivePurchases } from './_lib/purchasesDb.js';
+import { isValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, sanitizeEntitlements, injectVerifiedPurchases, sanitizeAccountAchievements, mergeServerAchievements, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES } from './_lib/validation.js';
 
 export { isValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, sanitizeEntitlements, injectVerifiedPurchases, sanitizeAccountAchievements, mergeServerAchievements, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES };
 

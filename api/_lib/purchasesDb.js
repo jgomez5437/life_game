@@ -3,18 +3,6 @@ import { sql } from '@vercel/postgres';
 let purchaseSchemaPromise = null;
 
 /**
- * Determines whether database failures must fail closed (return HTTP 500)
- * instead of degrading gracefully for mockless local unit tests.
- */
-export function shouldFailClosedDb() {
-    return Boolean(
-        process.env.POSTGRES_URL ||
-        process.env.DATABASE_URL ||
-        (process.env.NODE_ENV === 'production' && !process.env.JEST_WORKER_ID)
-    );
-}
-
-/**
  * Ensures user_purchases exists with soft-revocation columns and index.
  * Idempotent across fresh and legacy databases.
  */
@@ -81,52 +69,41 @@ export async function getActivePurchases(auth0Id) {
     }
 }
 
-/**
- * Checks whether auth0Id currently holds an active entitlement for packId.
- * Falls back for unmigrated status column (42703).
- */
-export async function hasActivePurchase(auth0Id, packId) {
-    try {
-        const existing = await sql`
-            SELECT id FROM user_purchases
-            WHERE auth0_id = ${auth0Id}
-              AND pack_id = ${packId}
-              AND (status IS NULL OR status = 'active')
-            LIMIT 1;
-        `;
-        return Boolean(existing?.rows?.length > 0);
-    } catch (err) {
-        if (err?.code === '42703') {
-            const legacyExisting = await sql`
-                SELECT id FROM user_purchases
-                WHERE auth0_id = ${auth0Id} AND pack_id = ${packId}
-                LIMIT 1;
-            `;
-            return Boolean(legacyExisting?.rows?.length > 0);
-        }
-        throw err;
-    }
+// Both Stripe return paths may deliver the same session. Never reactivate a
+// revoked row, even if the original checkout event arrives after the refund.
+export async function recordPurchase(session) {
+    await ensurePurchaseSchema();
+    await sql`
+        INSERT INTO user_purchases (auth0_id, pack_id, stripe_session_id, amount_paid, status)
+        VALUES (${session.metadata.user_auth_id}, ${session.metadata.pack_id}, ${session.id}, ${session.amount_total}, 'active')
+        ON CONFLICT (stripe_session_id) DO NOTHING;
+    `;
 }
 
-/**
- * Checks whether a Stripe checkout session has been soft-revoked.
- * Prevents replay of refunded or disputed sessions via verify-checkout-session.
- */
 export async function isSessionRevoked(stripeSessionId) {
-    try {
-        const result = await sql`
-            SELECT status FROM user_purchases
-            WHERE stripe_session_id = ${stripeSessionId}
-            LIMIT 1;
-        `;
-        return result?.rows?.[0]?.status === 'revoked';
-    } catch (err) {
-        if (err?.code === '42P01' || err?.code === '42703') {
-            return false;
-        }
-        if (shouldFailClosedDb()) {
-            throw err;
-        }
-        return false;
-    }
+    const result = await sql`
+        SELECT status FROM user_purchases
+        WHERE stripe_session_id = ${stripeSessionId}
+        LIMIT 1;
+    `;
+    return result.rows[0]?.status === 'revoked';
+}
+
+export async function revokePurchase(session) {
+    const { user_auth_id: owner, pack_id: pack } = session.metadata || {};
+    if (!owner || owner === 'guest' || !pack) return false;
+
+    await ensurePurchaseSchema();
+    await sql`
+        INSERT INTO user_purchases (auth0_id, pack_id, stripe_session_id, amount_paid, status, revoked_at)
+        VALUES (${owner}, ${pack}, ${session.id}, ${session.amount_total}, 'revoked', NOW())
+        ON CONFLICT (stripe_session_id) DO UPDATE
+        SET status = 'revoked', revoked_at = COALESCE(user_purchases.revoked_at, NOW());
+    `;
+    return true;
+}
+
+export function isFullRefund(charge) {
+    return charge.refunded === true ||
+        (charge.amount > 0 && charge.amount_refunded >= charge.amount);
 }

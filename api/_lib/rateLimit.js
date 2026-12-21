@@ -1,4 +1,4 @@
-// api/lib/rateLimit.js
+// api/_lib/rateLimit.js
 // Serverless sliding-window rate limiter for Start a Life API endpoints.
 //
 // LIMITATION: This rate limiter uses in-memory storage (Map). In horizontally

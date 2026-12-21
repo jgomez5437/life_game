@@ -1,4 +1,4 @@
-import { sanitizeEntitlements, injectVerifiedPurchases, VALID_PACK_IDS, getPackById, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES } from '../../api/lib/validation.js';
+import { sanitizeEntitlements, injectVerifiedPurchases, VALID_PACK_IDS, getPackById, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES } from '../../api/_lib/validation.js';
 
 describe('Save Endpoint Entitlement Validation (C-2 Fix)', () => {
 
@@ -388,7 +388,7 @@ describe('Wiped and Reset Game State Payload Validation', () => {
     });
 });
 
-import { sanitizeAccountAchievements, mergeServerAchievements } from '../../api/lib/validation.js';
+import { sanitizeAccountAchievements, mergeServerAchievements } from '../../api/_lib/validation.js';
 
 describe('Account-Wide Achievements Sanitization & Union Merge', () => {
     test('sanitizeAccountAchievements rejects dangerous keys and malformed achievement IDs', () => {

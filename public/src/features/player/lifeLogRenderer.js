@@ -8,6 +8,14 @@ let _activeLogFilter = 'all';
 let _activeLogSearch = '';
 let _visibleYearsLimit = 12;
 
+export function isCompactLogEnabled() {
+    try {
+        return localStorage.getItem('life_game_compact') === 'true';
+    } catch {
+        return false;
+    }
+}
+
 export function resetLifeLogView() {
     _activeLogFilter = 'all';
     _activeLogSearch = '';
@@ -292,7 +300,7 @@ function updateLifeHistoryDomInPlace({ preserveScroll = false } = {}) {
     if (typeof document === 'undefined') return;
     const listEl = document.getElementById('life-history-list');
     if (!listEl || !state.gameState?.user) return;
-    const isCompact = typeof localStorage !== 'undefined' && localStorage.getItem('life_game_compact') === 'true';
+    const isCompact = isCompactLogEnabled();
     listEl.innerHTML = renderLifeLogEntriesHtml(state.gameState.lifeLog || [], state.gameState.user, isCompact);
 
     const scroll = document.getElementById('life-history-scroll');

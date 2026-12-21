@@ -22,6 +22,11 @@ export function sanitizeLifeEventFlags(rawFlags) {
     return Object.keys(sanitized).length > 0 ? sanitized : {};
 }
 
+function normalizeEventNpcId(id) {
+    if (Number.isFinite(id)) return String(id);
+    return typeof id === 'string' ? id.trim() || null : null;
+}
+
 export function sanitizeCompletedEventsHistory(rawHistory) {
     if (!Array.isArray(rawHistory)) return [];
     return rawHistory
@@ -29,7 +34,7 @@ export function sanitizeCompletedEventsHistory(rawHistory) {
         .map(h => ({
             eventId: h.eventId.trim(),
             age: typeof h.age === 'number' && Number.isFinite(h.age) ? Math.max(0, Math.min(150, Math.floor(h.age))) : 0,
-            npcId: typeof h.npcId === 'string' && h.npcId.trim() !== '' ? h.npcId.trim() : null
+            npcId: normalizeEventNpcId(h.npcId)
         }));
 }
 
@@ -39,7 +44,7 @@ export function sanitizePendingEvents(rawPending) {
         .filter(p => p && typeof p === 'object' && p.resolved !== true && typeof p.eventId === 'string' && p.eventId.trim() !== '')
         .map(p => ({
             eventId: p.eventId.trim(),
-            npcId: typeof p.npcId === 'string' && p.npcId.trim() !== '' ? p.npcId.trim() : null
+            npcId: normalizeEventNpcId(p.npcId)
         }));
 }
 
@@ -336,7 +341,15 @@ export function extractExtendedUserFields(u) {
             .filter(Boolean);
     }
     if (u.pendingTrial && typeof u.pendingTrial === 'object' && !Array.isArray(u.pendingTrial)) {
-        out.pendingTrial = _stripDangerousShallow(u.pendingTrial);
+        const trial = _stripDangerousShallow(u.pendingTrial);
+        if (trial?.crime && typeof trial.crime === 'object' && !Array.isArray(trial.crime)) {
+            trial.evidenceRating = _toSafeNum(trial.evidenceRating, 50, 0, 100);
+            trial.extraCharges = Array.isArray(trial.extraCharges)
+                ? trial.extraCharges.filter(charge => typeof charge === 'string') : [];
+            out.pendingTrial = trial;
+        } else {
+            out.pendingTrial = null;
+        }
     } else if (u.pendingTrial === null) {
         out.pendingTrial = null;
     }

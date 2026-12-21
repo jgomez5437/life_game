@@ -16,15 +16,10 @@ import {
 
 state.gameState = null;
 const API_URL = '/api'
-let _saveDebounceTimer = null;
-let _isSaveInFlight = false;
-let _hasPendingSave = false;
-let _pendingSaveResolvers = [];
-
-function _resolvePendingSaves(result) {
-    const resolvers = _pendingSaveResolvers.splice(0);
-    resolvers.forEach(r => r(result));
-}
+let debounceTimer = null;
+let debouncedSave = null;
+let saving = false;
+let queuedSave = null;
 
 //updates game info
 export async function updateGameInfo(dbUser, options = {}) {
@@ -126,72 +121,87 @@ export const loadAndRenderGame = (userData) => {
 
 const isTestEnv = typeof process !== 'undefined' && (process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined);
 
-/**
- * Internal executor that performs the cloud network request with inflight queueing.
- */
-async function _executeCloudSave() {
-    if (!state.userAuthId || !state.gameState || !state.gameState.user) {
-        return false;
+// Serialize writes so an earlier request can never finish over newer progress.
+// A queued batch owns its payload even if character creation clears gameState.
+async function drainSaves() {
+    if (saving) return;
+    saving = true;
+    while (queuedSave) {
+        const batch = queuedSave;
+        queuedSave = null;
+        let success = false;
+        try {
+            const token = await getAuthToken();
+            if (state.userAuthId === batch.owner) {
+                const bytes = typeof TextEncoder !== 'undefined'
+                    ? new TextEncoder().encode(batch.body).length
+                    : new Blob([batch.body]).size;
+                const response = await fetch('/api/saveGame', {
+                    method: 'POST',
+                    keepalive: bytes <= 60000,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Authorization': `Bearer ${token}`
+                    },
+                    body: batch.body
+                });
+                success = response.ok;
+                if (!success) console.error('Cloud save failed:', response.status);
+            }
+        } catch (error) {
+            console.error('Cloud save failed:', error);
+        }
+        batch.resolve(success);
     }
+    saving = false;
+}
 
-    if (_isSaveInFlight) {
-        _hasPendingSave = true;
-        return true;
-    }
+function createSaveBatch(owner, body) {
+    const batch = { owner, body };
+    batch.promise = new Promise(resolve => { batch.resolve = resolve; });
+    return batch;
+}
 
-    _isSaveInFlight = true;
-    _hasPendingSave = false;
+function enqueueCloudSave() {
+    const owner = state.userAuthId;
+    if (!owner || !state.gameState?.user) return Promise.resolve(false);
 
-    const activeSlotId = state.gameState._slotId || 'slot_1';
-    const cloudGameData = buildCloudSavePayload(state.gameState);
-
-    const payload = {
-        auth0_id: state.userAuthId,
-        email: state.userEmail,
-        slotId: activeSlotId,
-        game_data: cloudGameData
-    };
-
-    let authToken = '';
+    let body;
     try {
-        authToken = await getAuthToken();
-    } catch (e) {
-        console.warn('Could not get auth token for cloud save:', e);
-    }
-
-    let success = false;
-    try {
-        const bodyStr = JSON.stringify(payload);
-        const bodyBytes = typeof TextEncoder !== 'undefined'
-            ? new TextEncoder().encode(bodyStr).length
-            : bodyStr.length;
-        const response = await fetch('/api/saveGame', {
-            method: 'POST',
-            keepalive: bodyBytes <= 60000,
-            headers: { 
-                'Content-Type': 'application/json',
-                'Authorization': `Bearer ${authToken}`
-            },
-            body: bodyStr
+        const data = buildCloudSavePayload(state.gameState);
+        body = JSON.stringify({
+            auth0_id: owner,
+            email: state.userEmail,
+            slotId: data.activeSlotId,
+            game_data: data
         });
-
-        if (response.ok) {
-            console.log("Save Complete!");
-            success = true;
-        } else {
-            console.error("❌ Save Failed:", await response.text());
-        }
-    } catch (e) {
-        console.error("Network Error:", e);
-    } finally {
-        _isSaveInFlight = false;
-        if (_hasPendingSave) {
-            _hasPendingSave = false;
-            return await _executeCloudSave();
-        }
+    } catch (error) {
+        console.error('Unable to prepare cloud save:', error);
+        return Promise.resolve(false);
     }
 
-    return success;
+    return queueWrite(owner, body);
+}
+
+function queueWrite(owner, body) {
+    if (queuedSave?.owner === owner) {
+        queuedSave.body = body;
+        return queuedSave.promise;
+    }
+    if (queuedSave) queuedSave.resolve(false);
+    const batch = createSaveBatch(owner, body);
+    queuedSave = batch;
+    drainSaves();
+    return batch.promise;
+}
+
+function sendPendingSave() {
+    clearTimeout(debounceTimer);
+    const pending = debouncedSave;
+    debouncedSave = null;
+    const result = enqueueCloudSave();
+    if (pending) pending.resolve(pending.owner === state.userAuthId ? result : false);
+    return result;
 }
 
 /**
@@ -221,48 +231,33 @@ export async function saveGame(immediate = false) {
         return false;
     }
 
-    if (!immediate) {
-        // Trailing-edge debounce: reset timer and schedule cloud sync in 400ms
-        if (_saveDebounceTimer) {
-            clearTimeout(_saveDebounceTimer);
-        }
-        return new Promise(resolve => {
-            _pendingSaveResolvers.push(resolve);
-            _saveDebounceTimer = setTimeout(async () => {
-                _saveDebounceTimer = null;
-                const result = await _executeCloudSave();
-                _resolvePendingSaves(result);
-            }, 400);
-        });
-    }
+    if (immediate) return sendPendingSave();
 
-    // Immediate execution: cancel pending debounce timer and sync now
-    if (_saveDebounceTimer) {
-        clearTimeout(_saveDebounceTimer);
-        _saveDebounceTimer = null;
+    clearTimeout(debounceTimer);
+    if (debouncedSave?.owner !== state.userAuthId) {
+        debouncedSave?.resolve(false);
+        debouncedSave = createSaveBatch(state.userAuthId);
     }
-    const result = await _executeCloudSave();
-    _resolvePendingSaves(result);
-    return result;
+    debounceTimer = setTimeout(() => {
+        if (debouncedSave.owner === state.userAuthId) {
+            sendPendingSave();
+        } else {
+            debouncedSave.resolve(false);
+            debouncedSave = null;
+        }
+    }, 400);
+    return debouncedSave.promise;
 }
 
-/**
- * Flushes any pending debounced save immediately (e.g. window unload, visibility change).
- */
+/** Flush the latest local changes on visibility change or unload. */
 export async function flushPendingSave() {
-    if (_saveDebounceTimer) {
-        clearTimeout(_saveDebounceTimer);
-        _saveDebounceTimer = null;
-    }
-    if (state.gameState && state.gameState.user) {
+    if (state.gameState?.user) {
         saveToSlot();
-        if (state.userAuthId) {
-            const result = await _executeCloudSave();
-            _resolvePendingSaves(result);
-            return result;
-        }
+        if (state.userAuthId) return sendPendingSave();
     }
-    _resolvePendingSaves(true);
+    clearTimeout(debounceTimer);
+    debouncedSave?.resolve(false);
+    debouncedSave = null;
     return true;
 }
 
@@ -285,27 +280,27 @@ if (typeof window !== 'undefined') {
 export async function syncPurchasesFromCloud(expectedPackId = null, showNotification = false) {
     if (!state.userAuthId || !state.auth0Client) return;
 
+    const owner = state.userAuthId;
     const maxRetries = expectedPackId ? 4 : 1;
     const retryDelay = 2500; // ms between retries
 
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
         try {
             const authToken = await getAuthToken();
+            if (state.userAuthId !== owner) return;
             const response = await fetch('/api/getPurchases', {
                 headers: { 'Authorization': `Bearer ${authToken}` }
             });
 
             if (response.ok) {
                 const data = await response.json();
+                if (state.userAuthId !== owner) return;
                 const serverPurchases = Array.isArray(data.purchases) ? data.purchases : [];
                 const verifiedPurchases = (expectedPackId && !serverPurchases.includes(expectedPackId))
                     ? [...serverPurchases, expectedPackId]
                     : serverPurchases;
                 const before = (state.verifiedPurchases || []).length;
                 setVerifiedPurchases(verifiedPurchases);
-                try {
-                    localStorage.setItem('life_game_purchases', JSON.stringify(verifiedPurchases));
-                } catch (e) {}
                 resolveAdState(verifiedPurchases);
                 const newCount = verifiedPurchases.length - before;
 
@@ -502,7 +497,7 @@ export async function fetchCloudSave(user) {
                     }
                 }
                 // Account exists in DB but game_data has no active character
-                return { status: 'no_save', dbUser: data };
+                return { status: 'no_save', dbUser: { ...data, game_data: parsedGameData } };
             }
 
             // Handle 404 Not Found (New player with no cloud save yet)
@@ -534,7 +529,7 @@ export async function fetchCloudSave(user) {
                             return { status: 'success', dbUser: { ...data, game_data: parsedGameData } };
                         }
                     }
-                    return { status: 'no_save', dbUser: data };
+                    return { status: 'no_save', dbUser: { ...data, game_data: parsedGameData } };
                 }
                 if (retryRes.status === 401 || retryRes.status === 403) {
                     return { status: 'auth_error', statusCode: retryRes.status, error: 'Authentication session expired. Please sign in again.' };
@@ -633,6 +628,12 @@ export async function resetGame() {
         </div>
     `);
 
+    clearTimeout(debounceTimer);
+    debouncedSave?.resolve(false);
+    debouncedSave = null;
+    queuedSave?.resolve(false);
+    queuedSave = null;
+
     // 1. Destroy local state & wipe all local save keys
     state.gameState = null;
     try {
@@ -657,29 +658,13 @@ export async function resetGame() {
     // 3. Handle Authenticated User Reset
     else {
         console.log("Wiping Cloud Save...");
-        try {
-            let authToken = '';
-            try {
-                authToken = await getAuthToken();
-            } catch (e) {}
-
-            await fetch('/api/saveGame', {
-                method: 'POST',
-                headers: { 
-                    'Content-Type': 'application/json',
-                    'Authorization': `Bearer ${authToken}`
-                },
-                body: JSON.stringify({
-                    auth0_id: state.userAuthId,
-                    email: state.userEmail,
-                    game_data: {
-                        accountAchievements: getUnlockedAchievements()
-                    }
-                })
-            });
-        } catch (e) {
-            console.error("Failed to reset cloud save:", e);
-        }
+        // Reset must follow any in-flight autosave, or it can be overwritten.
+        const saved = await queueWrite(state.userAuthId, JSON.stringify({
+            auth0_id: state.userAuthId,
+            email: state.userEmail,
+            game_data: { accountAchievements: getUnlockedAchievements() }
+        }));
+        if (!saved) UI.showModal("Cloud Reset Failed", "Your previous life may still be saved in the cloud.");
     }
 
     // 4. Route authenticated users to Character Creation

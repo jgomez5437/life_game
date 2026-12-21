@@ -1,9 +1,8 @@
-import { sql } from '@vercel/postgres';
 import Stripe from 'stripe';
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit, checkPreAuthRateLimit } from './lib/rateLimit.js';
-import { getPackById, VALID_PACK_IDS } from './lib/validation.js';
-import { ensurePurchaseSchema, isSessionRevoked, shouldFailClosedDb } from './lib/purchasesDb.js';
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
+import { getPackById, VALID_PACK_IDS } from './_lib/validation.js';
+import { recordPurchase, isSessionRevoked, isFullRefund } from './_lib/purchasesDb.js';
 
 export default async function handler(request, response) {
   if (request.method !== 'POST') {
@@ -57,10 +56,7 @@ export default async function handler(request, response) {
       ? session.payment_intent.latest_charge
       : null;
     if (latestCharge && typeof latestCharge === 'object') {
-      const hasRefund = latestCharge.refunded === true ||
-        (typeof latestCharge.amount_refunded === 'number' && latestCharge.amount_refunded > 0);
-      const hasDispute = latestCharge.disputed === true;
-      if (hasRefund || hasDispute) {
+      if (isFullRefund(latestCharge) || latestCharge.disputed === true) {
         return response.status(400).json({
           verified: false,
           error: 'Payment was refunded or disputed and cannot be verified.'
@@ -140,33 +136,21 @@ export default async function handler(request, response) {
       });
     }
 
-    // Session metadata is strictly authoritative; guest sessions cannot be claimed into user accounts
-    const resolvedUserId = sessionOwnerId;
-
-    if (resolvedUserId !== 'guest') {
+    if (sessionOwnerId !== 'guest') {
       try {
-        await ensurePurchaseSchema();
-
+        await recordPurchase(session);
         if (await isSessionRevoked(session.id)) {
           return response.status(400).json({
             verified: false,
             error: 'Entitlement for this checkout session has been revoked.'
           });
         }
-
-        await sql`
-          INSERT INTO user_purchases (auth0_id, pack_id, stripe_session_id, amount_paid, status)
-          VALUES (${resolvedUserId}, ${packId}, ${session.id}, ${amountPaid}, 'active')
-          ON CONFLICT (stripe_session_id) DO NOTHING;
-        `;
       } catch (dbErr) {
-        console.error('Database write error during verify-checkout-session:', dbErr);
-        if (shouldFailClosedDb()) {
-          return response.status(500).json({
-            verified: false,
-            error: 'Failed to persist purchase entitlement.'
-          });
-        }
+        console.error('Database write error during verify-checkout-session:', dbErr.message);
+        return response.status(500).json({
+          verified: false,
+          error: 'Failed to persist purchase entitlement.'
+        });
       }
     }
 

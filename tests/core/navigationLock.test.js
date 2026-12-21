@@ -148,6 +148,7 @@ describe('Global Navigation Locking (Router & Modal Interception)', () => {
         expect(PRISON_ACTION_WHITELIST.has('treatDisease')).toBe(false);
         expect(PRISON_ACTION_WHITELIST.has('generalCheckup')).toBe(false);
         expect(PRISON_ACTION_WHITELIST.has('renderAssets')).toBe(false);
+        expect(checkNavigationLock(state.gameState, 'finishCourtSentencing')).toEqual({ allowed: true });
         expect(PRISON_ACTION_WHITELIST.has('ageUp')).toBe(true);
         expect(PRISON_ACTION_WHITELIST.has('handleYardWorkout')).toBe(true);
 

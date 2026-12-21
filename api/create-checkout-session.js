@@ -1,8 +1,8 @@
 import Stripe from 'stripe';
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit, checkPreAuthRateLimit } from './lib/rateLimit.js';
-import { resolvePack } from './lib/validation.js';
-import { hasActivePurchase } from './lib/purchasesDb.js';
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
+import { resolvePack } from './_lib/validation.js';
+import { getActivePurchases } from './_lib/purchasesDb.js';
 
 const PRODUCTION_ORIGINS = new Set([
   'https://startalife.app',
@@ -99,20 +99,6 @@ export default async function handler(request, response) {
 
   const pack = resolution.pack;
 
-  // Duplicate Purchase Prevention: Reject checkout if player already owns this active pack
-  try {
-    if (await hasActivePurchase(userAuthId, pack.id)) {
-      return response.status(409).json({
-        error: `You already own the ${pack.name} expansion pack.`,
-        alreadyOwned: true,
-        packId: pack.id
-      });
-    }
-  } catch (dbErr) {
-    // Gracefully handle environments without database connections (e.g. test mocks without DB)
-    console.warn('Duplicate purchase check skipped (database unavailable):', dbErr.message);
-  }
-
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
 
   if (!stripeSecretKey) {
@@ -121,6 +107,20 @@ export default async function handler(request, response) {
       url: null,
       message: 'STRIPE_SECRET_KEY environment variable is missing on Vercel backend.'
     });
+  }
+
+  // Duplicate Purchase Prevention: Reject checkout if player already owns this active pack
+  try {
+    if ((await getActivePurchases(userAuthId)).includes(pack.id)) {
+      return response.status(409).json({
+        error: `You already own the ${pack.name} expansion pack.`,
+        alreadyOwned: true,
+        packId: pack.id
+      });
+    }
+  } catch (dbErr) {
+    console.error('Duplicate purchase check failed:', dbErr.message);
+    return response.status(503).json({ error: 'Unable to check existing purchases. Please try again later.' });
   }
 
   try {

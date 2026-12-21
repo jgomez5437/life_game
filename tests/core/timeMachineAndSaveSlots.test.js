@@ -1,7 +1,7 @@
 import { state, hasPurchasedPack } from '../../public/src/core/state.js';
 import { captureAnnualSnapshot, rewindToAge, MAX_SNAPSHOTS } from '../../public/src/core/timeMachine.js';
 import { getSlotsStore, saveToSlot, loadSlot, branchCurrentSave, deleteSlot, persistSlotsStore, startNewLifeInNewSlot, isValidSlotId, isQuotaExceededError, attemptStoreCompaction, deepClone, sanitizeGameState, hydrateSlotsStoreFromCloud, buildCloudSavePayload, migrateState } from '../../public/src/core/saveSlotManager.js';
-import { isValidSlotId as apiIsValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, validateGameStateSchema } from '../../api/lib/validation.js';
+import { isValidSlotId as apiIsValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, validateGameStateSchema } from '../../api/_lib/validation.js';
 import '../../public/src/features/player/mainScreen.js';
 import '../../public/src/features/player/charCreationScreen.js';
 

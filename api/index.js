@@ -1,5 +1,5 @@
 import { sql } from '@vercel/postgres';
-import { checkRateLimit } from './lib/rateLimit.js';
+import { checkRateLimit } from './_lib/rateLimit.js';
 
 export default async function handler(request, response) {
     // Enforce method restriction: health checks must be GET or HEAD

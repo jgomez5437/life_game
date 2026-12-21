@@ -1,13 +1,13 @@
 import { sql } from '@vercel/postgres';
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit, checkPreAuthRateLimit } from './lib/rateLimit.js';
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
 import {
   validateFeedbackPayload,
   escapeEmailHtml,
   isValidEmail,
   checkPayloadSize,
   MAX_FEEDBACK_PAYLOAD_BYTES
-} from './lib/validation.js';
+} from './_lib/validation.js';
 
 let testDbHandler = null;
 let testMailer = null;

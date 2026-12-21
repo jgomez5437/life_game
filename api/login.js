@@ -1,14 +1,14 @@
 import { sql } from '@vercel/postgres';
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit, checkPreAuthRateLimit } from './lib/rateLimit.js';
-import { getActivePurchases } from './lib/purchasesDb.js';
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
+import { getActivePurchases } from './_lib/purchasesDb.js';
 
 import {
     sanitizeEntitlements,
     injectVerifiedPurchases,
     checkPayloadSize,
     validateInitialUserPayload
-} from './lib/validation.js';
+} from './_lib/validation.js';
 
 const MAX_LOGIN_PAYLOAD_BYTES = 64 * 1024;
 

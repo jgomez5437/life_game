@@ -300,8 +300,11 @@ export const Utils = {
         },
 
         clearSave: () => {
-            localStorage.removeItem(Utils.guestStorage.SAVE_KEY);
-            console.log("Save file deleted.");
+            try {
+                localStorage.removeItem(Utils.guestStorage.SAVE_KEY);
+            } catch (error) {
+                console.warn("Guest storage unavailable:", error);
+            }
         }
     }
 };

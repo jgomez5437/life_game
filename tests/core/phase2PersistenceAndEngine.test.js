@@ -255,6 +255,18 @@ describe('Phase 1 Interaction Polish & Phase 2 Persistence/Engine Regressions', 
         expect(migrated.currentEulogy).toBe('A memorable life.');
     });
 
+    test('legacy numeric IDs and career actions survive migration without locking malformed trials', () => {
+        const restored = migrateState({
+            user: { username: 'Player', careerActionTaken: 1, pendingTrial: {}, relationships: [{ id: 42 }] },
+            pendingEvents: [{ eventId: 'child_major_approval', npcId: 42 }],
+            completedEventsHistory: [{ eventId: 'child_major_approval', npcId: 42 }]
+        });
+        expect(restored.user.careerActionTaken).toBe(true);
+        expect(restored.user.pendingTrial).toBeNull();
+        expect(restored.pendingEvents[0].npcId).toBe(restored.user.relationships[0].id);
+        expect(restored.completedEventsHistory[0].npcId).toBe('42');
+    });
+
     test('checkMortality handles NaN age safely and returns lethal for 0 HP', () => {
         expect(() => checkMortality(NaN, 100)).not.toThrow();
         const dead = checkMortality(25, 0, [{ id: 'cancer', name: 'Cancer', fatalWeight: 5 }]);

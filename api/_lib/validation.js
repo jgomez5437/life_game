@@ -1,4 +1,4 @@
-// api/lib/validation.js
+// api/_lib/validation.js
 // Validation helpers for API inputs, save slots, and prototype pollution guards
 
 /**

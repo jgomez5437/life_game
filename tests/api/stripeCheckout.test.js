@@ -3,13 +3,17 @@
  */
 import { jest } from '@jest/globals';
 import Stripe from 'stripe';
-import { PACK_CATALOG, PRICE_TO_PACK, getPackById, getPackByPriceId, resolvePack, VALID_PACK_IDS } from '../../api/lib/validation.js';
-import checkoutHandler, { resolveOrigin } from '../../api/create-checkout-session.js';
-import webhookHandler from '../../api/stripe-webhook.js';
-import { clearRateLimits } from '../../api/lib/rateLimit.js';
-import { setTestAuthVerifier } from '../../api/lib/verifyAuth.js';
+import { PACK_CATALOG, PRICE_TO_PACK, getPackById, getPackByPriceId, resolvePack, VALID_PACK_IDS } from '../../api/_lib/validation.js';
+
+import { clearRateLimits } from '../../api/_lib/rateLimit.js';
+import { setTestAuthVerifier } from '../../api/_lib/verifyAuth.js';
 
 import { Readable } from 'stream';
+
+const sql = jest.fn(async () => ({ rows: [] }));
+jest.unstable_mockModule('@vercel/postgres', () => ({ sql }));
+const { default: checkoutHandler, resolveOrigin } = await import('../../api/create-checkout-session.js');
+const { default: webhookHandler } = await import('../../api/stripe-webhook.js');
 
 function createMockReqRes({ method = 'POST', body = null, rawPayload = null, headers = {}, ip = '127.0.0.1' } = {}) {
     const rawString = rawPayload !== null ? rawPayload : (body !== null ? JSON.stringify(body) : '');
@@ -248,6 +252,17 @@ describe('C-6 Stripe Checkout & Webhook Security Hardening', () => {
             expect(res._getJsonBody().sandbox).toBe(true);
         });
 
+        test('does not start a second checkout when the ownership lookup fails', async () => {
+            process.env.STRIPE_SECRET_KEY = 'sk_test_mock';
+            sql.mockRejectedValueOnce(new Error('Unavailable'));
+            const { req, res } = createMockReqRes({
+                headers: { authorization: 'Bearer mock_valid_token' },
+                body: { packId: 'god_mode' }
+            });
+            await checkoutHandler(req, res);
+            expect(res._getStatusCode()).toBe(503);
+        });
+
         test('creates Stripe checkout session with server-defined price amount and authenticated user metadata', async () => {
             process.env.STRIPE_SECRET_KEY = 'sk_test_123';
             let createdSessionArgs = null;
@@ -466,7 +481,17 @@ describe('C-6 Stripe Checkout & Webhook Security Hardening', () => {
             expect(res._getJsonBody().received).toBe(true);
         });
 
-        test('handles full refund by revoking entitlement', async () => {
+        const stripe = new Stripe('sk_test_mock');
+        const sessions = Object.getPrototypeOf(stripe.checkout.sessions);
+        const charges = Object.getPrototypeOf(stripe.charges);
+        const originalSession = {
+            id: 'cs_test_original', amount_total: 299,
+            metadata: { pack_id: 'god_mode', user_auth_id: 'auth0|123' }
+        };
+        afterEach(() => jest.restoreAllMocks());
+
+        test('revokes only the original checkout session even if a newer purchase has identical metadata', async () => {
+            const list = jest.spyOn(sessions, 'list').mockResolvedValue({ data: [originalSession] });
             const rawPayload = JSON.stringify({
                 id: 'evt_refund_1',
                 object: 'event',
@@ -474,6 +499,7 @@ describe('C-6 Stripe Checkout & Webhook Security Hardening', () => {
                 data: {
                     object: {
                         id: 'ch_test_refunded',
+                        payment_intent: 'pi_original',
                         refunded: true,
                         amount: 299,
                         amount_refunded: 299,
@@ -492,6 +518,10 @@ describe('C-6 Stripe Checkout & Webhook Security Hardening', () => {
             expect(res._getStatusCode()).toBe(200);
             expect(res._getJsonBody().received).toBe(true);
             expect(res._getJsonBody().revoked).toBe(true);
+            expect(list).toHaveBeenCalledWith({ payment_intent: 'pi_original' });
+            const [query, owner, pack, sessionId] = sql.mock.calls.at(-1);
+            expect(query.join('?')).toMatch(/ON CONFLICT \(stripe_session_id\) DO UPDATE/);
+            expect([owner, pack, sessionId]).toEqual(['auth0|123', 'god_mode', 'cs_test_original']);
         });
 
         test('handles partial refund without revoking entitlement', async () => {
@@ -522,7 +552,26 @@ describe('C-6 Stripe Checkout & Webhook Security Hardening', () => {
             expect(res._getJsonBody().partial).toBe(true);
         });
 
+        test('handles delayed payment success and requests a retry on failed dispute lookup', async () => {
+            const list = jest.spyOn(sessions, 'list').mockRejectedValue(new Error('Stripe unavailable'));
+            const deliver = async (type, object) => {
+                const rawPayload = JSON.stringify({ type, data: { object } });
+                const sig = Stripe.webhooks.generateTestHeaderString({ payload: rawPayload, secret: webhookSecret });
+                const { req, res } = createMockReqRes({ rawPayload, headers: { 'stripe-signature': sig } });
+                await webhookHandler(req, res);
+                return res._getStatusCode();
+            };
+            expect(await deliver('checkout.session.async_payment_succeeded', {
+                ...originalSession, payment_status: 'paid', currency: 'usd'
+            })).toBe(200);
+            expect(sql.mock.calls.at(-1)[0].join('?')).toContain('ON CONFLICT (stripe_session_id) DO NOTHING');
+            expect(await deliver('charge.dispute.created', { payment_intent: 'pi_original' })).toBe(500);
+            expect(list).toHaveBeenCalledWith({ payment_intent: 'pi_original' });
+        });
+
         test('handles charge dispute event gracefully', async () => {
+            jest.spyOn(charges, 'retrieve').mockResolvedValue({ payment_intent: 'pi_original' });
+            jest.spyOn(sessions, 'list').mockResolvedValue({ data: [originalSession] });
             const rawPayload = JSON.stringify({
                 id: 'evt_dispute_1',
                 object: 'event',
@@ -544,6 +593,7 @@ describe('C-6 Stripe Checkout & Webhook Security Hardening', () => {
             await webhookHandler(req, res);
             expect(res._getStatusCode()).toBe(200);
             expect(res._getJsonBody().disputeHandled).toBe(true);
+            expect(res._getJsonBody().revoked).toBe(true);
         });
 
         test('rejects webhook session with mismatched currency', async () => {

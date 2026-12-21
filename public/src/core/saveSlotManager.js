@@ -103,8 +103,14 @@ export function hydrateSlotsStoreFromCloud(cloudGameData, forceCloud = false) {
         return getSlotsStore();
     }
 
-    const hasPersistedLocal = typeof localStorage !== 'undefined' && (localStorage.getItem('life_game_slots') || localStorage.getItem('life_game_save'));
-    const localStore = (forceCloud || !hasPersistedLocal) ? { activeSlotId: 'slot_1', slots: {} } : getSlotsStore();
+    let localStore = { activeSlotId: 'slot_1', slots: {} };
+    try {
+        if (!forceCloud && (localStorage.getItem(STORAGE_KEY) || localStorage.getItem('life_game_save'))) {
+            localStore = getSlotsStore();
+        }
+    } catch (error) {
+        console.warn('Local storage unavailable, using cloud save.', error);
+    }
     const cleanData = sanitizeGameState(cloudGameData);
     let store = { activeSlotId: 'slot_1', slots: {} };
     let needsCloudSync = false;
@@ -359,9 +365,9 @@ export function saveToSlot(slotId = null, customName = null) {
     syncStaff(state.gameState.user);
     checkClubMembership(state.gameState);
     const cleanState = sanitizeGameState(state.gameState);
-    state.gameState = cleanState;
-
-    const user = state.gameState.user;
+    // Persist a clean copy without detaching the player or event queues
+    // still being updated by the current action.
+    const user = cleanState.user;
     const defaultName = user?.username || user?.name || `Life (Age ${user?.age || 0})`;
     const existingName = store.slots[targetId]?.name;
     const slotName = customName || existingName || defaultName;

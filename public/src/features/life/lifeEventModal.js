@@ -142,7 +142,7 @@ export const processNextLifeEvent = () => {
 
     // Resolve target NPC if applicable
     let targetNPC = null;
-    if (item.npcId && user.relationships) {
+    if (item.npcId != null && user.relationships) {
         targetNPC = user.relationships.find(r => String(r.id) === String(item.npcId)) || null;
     } else if (evt.getTargetNPC) {
         targetNPC = evt.getTargetNPC(user, state.gameState);
@@ -151,7 +151,7 @@ export const processNextLifeEvent = () => {
     const isTargetDead = Boolean(
         targetNPC && (targetNPC.isDead || targetNPC.isAlive === false || targetNPC.lifeStatus === 'Deceased' || Boolean(targetNPC.deathCause))
     );
-    if (!item.forced && isTargetDead) {
+    if (!item.forced && (isTargetDead || (item.npcId != null && !targetNPC))) {
         queue.shift();
         processNextLifeEvent();
         return;

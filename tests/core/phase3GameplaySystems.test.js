@@ -122,10 +122,11 @@ describe('Phase 2 Interaction Polish & Phase 3 Gameplay Systems', () => {
             state.gameState = { user, lifeLog: [], pendingEvents: [] };
             jest.spyOn(Math, 'random').mockReturnValue(0.99);
             handleArrestChoice('flee');
-            if (user.health <= 0) {
-                expect(user.pendingTrial).toBeNull();
-                expect(user.isAlive).toBe(false);
-            }
+            expect(state.gameState.user.health).toBe(0);
+            expect(state.gameState.user.pendingTrial).toBeNull();
+            expect(state.gameState.user.isAlive).toBe(false);
+            const store = JSON.parse(localStorage.getItem('life_game_slots'));
+            expect(store.slots[store.activeSlotId].data.user.lifeStatus).toBe('Deceased');
         });
     });
 

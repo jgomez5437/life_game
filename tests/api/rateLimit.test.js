@@ -1,4 +1,4 @@
-import { checkRateLimit, clearRateLimits, getClientIp, RATE_LIMIT_CONFIGS } from '../../api/lib/rateLimit.js';
+import { checkRateLimit, clearRateLimits, getClientIp, RATE_LIMIT_CONFIGS } from '../../api/_lib/rateLimit.js';
 
 function createMockReqRes(options = {}) {
     const headers = options.headers || {};
@@ -37,7 +37,7 @@ function createMockReqRes(options = {}) {
     return { req, res };
 }
 
-describe('Rate Limiter Engine (api/lib/rateLimit.js)', () => {
+describe('Rate Limiter Engine (api/_lib/rateLimit.js)', () => {
     beforeEach(() => {
         clearRateLimits();
     });

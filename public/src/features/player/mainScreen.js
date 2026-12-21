@@ -34,6 +34,7 @@ import {
     capturePreAgeSnapshot,
     attachYearSummary,
     renderLifeLogSection,
+    isCompactLogEnabled,
     renderOnboardingTipHtml,
     resetLifeLogView,
     setLifeLogFilter,
@@ -556,7 +557,7 @@ export function renderLifeDashboard(maybeGameState) {
     UI.updateHeader(user);
     const avatarElem = get('avatar-container');
     if ((user.name || user.username) && avatarElem) avatarElem.innerHTML = renderAvatar(user);
-    const isCompact = localStorage.getItem('life_game_compact') === 'true';
+    const isCompact = isCompactLogEnabled();
 
     // Current Life Snapshot Strip Data
     const statusLabel = typeof GameLogic.checkLifeStatus === 'function' ? GameLogic.checkLifeStatus(user) : (user.lifeStatus || 'Citizen');

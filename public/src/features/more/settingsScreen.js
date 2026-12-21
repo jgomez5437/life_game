@@ -297,17 +297,29 @@ export function promptSignOut() {
 }
 
 export async function handleSignOut() {
+    if (state.userAuthId && state.gameState?.user) {
+        let saved = false;
+        try {
+            saved = await saveGame(true);
+        } catch (error) {
+            console.warn("Save before sign out failed:", error);
+        }
+        if (!saved) {
+            UI.showConfirm(
+                "Cloud Save Failed",
+                "Signing out will erase local progress that hasn't synced. Stay signed in to try saving again.",
+                "Sign Out Anyway", finishSignOut, "Stay Signed In"
+            );
+            return;
+        }
+    }
+    await finishSignOut();
+}
+
+async function finishSignOut() {
     if (typeof UI !== 'undefined' && UI.renderLoadingScreen) {
         UI.renderLoadingScreen("Signing Out...", "Saving your progress and disconnecting...");
     }
-    if (typeof saveGame === 'function' && state.userAuthId) {
-        try {
-            await saveGame(true);
-        } catch (e) {
-            console.warn("Save before sign out failed:", e);
-        }
-    }
-
     // Purge local device save data so cloud character does not remain playable in guest mode
     try {
         localStorage.removeItem('life_game_slots');

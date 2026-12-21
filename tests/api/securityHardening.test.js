@@ -11,15 +11,15 @@ import {
     validateInitialUserPayload,
     MAX_FEEDBACK_PAYLOAD_BYTES,
     MAX_VALIDATION_NODES
-} from '../../api/lib/validation.js';
+} from '../../api/_lib/validation.js';
 import {
     checkRateLimit,
     clearRateLimits,
     getClientIp,
     getRateLimitStoreSize,
     MAX_STORE_KEYS
-} from '../../api/lib/rateLimit.js';
-import { setTestAuthVerifier } from '../../api/lib/verifyAuth.js';
+} from '../../api/_lib/rateLimit.js';
+import { setTestAuthVerifier } from '../../api/_lib/verifyAuth.js';
 import feedbackHandler from '../../api/feedback.js';
 import loginHandler from '../../api/login.js';
 import saveGameHandler from '../../api/saveGame.js';

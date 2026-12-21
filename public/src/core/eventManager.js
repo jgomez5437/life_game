@@ -58,8 +58,8 @@ export const EventManager = {
             if (history.some(h => h.eventId === evt.id)) return false;
         }
 
-        if (evt.oncePerNpc && targetNPC?.id) {
-            if (history.some(h => h.eventId === evt.id && h.npcId === targetNPC.id)) return false;
+        if (evt.oncePerNpc && targetNPC?.id != null) {
+            if (history.some(h => h.eventId === evt.id && h.npcId != null && String(h.npcId) === String(targetNPC.id))) return false;
         }
 
         if (typeof evt.cooldownYears === 'number' && evt.cooldownYears > 0) {

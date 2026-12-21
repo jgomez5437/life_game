@@ -63,6 +63,8 @@ export const PENDING_TRIAL_ACTION_WHITELIST = new Set([
 ]);
 
 export const PRISON_ACTION_WHITELIST = new Set([
+    // Sentencing sets inPrison before the verdict modal is dismissed.
+    'finishCourtSentencing',
     // Prison core & tabs
     'renderPrisonDashboard',
     'setPrisonTab',
