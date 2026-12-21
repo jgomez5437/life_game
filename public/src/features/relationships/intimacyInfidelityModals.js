@@ -182,7 +182,7 @@ export const renderSteamyHookupModal = (person, scenarioText = '') => {
     if (!person || isDeadNPC(person)) return;
     const user = state.gameState?.user;
     if (!user) return;
-    const partner = (user.relationships || []).find(r => r.category === 'spouse' || r.category === 'partner');
+    const partner = (user.relationships || []).find(r => r && !isDeadNPC(r) && (r.category === 'spouse' || r.category === 'partner'));
     const isUnfaithful = !!partner && partner.id !== person.id;
 
     currentHookupPersonId = person.id;
@@ -265,7 +265,7 @@ export const confirmHookupChoice = (choice) => {
         return;
     }
 
-    const partner = (user.relationships || []).find(r => r.category === 'spouse' || r.category === 'partner');
+    const partner = (user.relationships || []).find(r => r && !isDeadNPC(r) && (r.category === 'spouse' || r.category === 'partner'));
     const isUnfaithful = !!partner && partner.id !== person.id;
 
     if (isUnfaithful) {
@@ -279,12 +279,13 @@ export const confirmHookupChoice = (choice) => {
     person.status = Math.min(100, (person.status || 0) + statusDelta);
 
     let pregnancyText = '';
-    if (!user.isExpecting) {
+    const canConceive = Boolean(user.gender && person.gender && user.gender !== person.gender);
+    if (!user.isExpecting && canConceive) {
         const femaleAge = user.gender === 'female' ? user.age : person.age;
         const maleAge = user.gender === 'male' ? user.age : person.age;
         const pregnancyChance = isProtection ? 0.025 : 0.45;
 
-        if (femaleAge <= 45 && maleAge <= 65 && Math.random() < pregnancyChance) {
+        if (femaleAge < 45 && maleAge < 65 && Math.random() < pregnancyChance) {
             user.isExpecting = true;
             user.expectingWithId = person.id;
             pregnancyText = `You conceived a baby with ${Utils.escapeHtml(person.name)}!`;

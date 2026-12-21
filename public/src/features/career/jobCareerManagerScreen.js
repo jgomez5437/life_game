@@ -4,7 +4,7 @@ import { MAX_MAFIA_CRIMES_PER_YEAR } from '../../core/logic/crimePrisonLogic.js'
 import { MAX_ATHLETE_SEASON_ACTIONS, MAX_ATHLETE_MATCHES_PER_YEAR } from '../../core/logic/athleteCareerLogic.js';
 import { state } from '../../core/state.js';
 import { renderActivities } from './occupationScreen.js';
-import { addLog } from '../player/mainScreen.js';
+import { addLog, triggerPlayerDeath } from '../player/mainScreen.js';
 import { Utils } from '../../ui/utils.js';
 import { CAREER_TRACKS, SPECIAL_CAREER_TRACKS, PRO_SPORTS_LEAGUES } from '../../core/constants.js';
 import { saveGame } from '../../core/main.js';
@@ -247,7 +247,8 @@ export function renderCareerManager() {
 }
 
 export function workHarderJob() {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user || !user.jobTitle || !GameLogic.isAlive(user) || ['pro_athlete', 'mafia_syndicate', 'politician'].includes(user.careerTrack)) return;
     if (user.careerActionTaken) return;
     
     const userSmarts = user.smarts ?? user.stats?.smarts ?? 50;
@@ -257,24 +258,27 @@ export function workHarderJob() {
         : { workHarderBonus: 0 };
     const skillExtra = skillBonuses.workHarderBonus || 0;
     const boost = baseBoost + skillExtra;
-    user.jobPerformance = Math.min(100, user.jobPerformance + boost);
+    user.jobPerformance = Math.min(100, (user.jobPerformance ?? 50) + boost);
     user.careerActionTaken = true;
     GameLogic.adjustStat(user, 'happiness', -2);
     const skillText = skillExtra > 0 ? ` (+${skillExtra}% Skills)` : '';
     addLog(`Worked hard at your job (+${boost}% performance${skillText}, -2 Happiness). Boss is impressed.`, 'good');
     _pendingCareerBanner = { tone: 'good', text: `Worked hard! Performance +${boost}%${skillText} (Happiness -2).` };
     UI.updateHeader(user);
+    if (typeof saveGame === 'function') saveGame();
     renderCareerManager();
 }
 export function slackOffJob() {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user || !user.jobTitle || !GameLogic.isAlive(user) || ['pro_athlete', 'mafia_syndicate', 'politician'].includes(user.careerTrack)) return;
     if (user.careerActionTaken) return;
-    user.jobPerformance = Math.max(0, user.jobPerformance - 15);
+    user.jobPerformance = Math.max(0, (user.jobPerformance ?? 50) - 15);
     user.careerActionTaken = true;
     GameLogic.adjustStat(user, 'happiness', 5);
     addLog("Slacked off at work (+5 Happiness). Performance suffered (-15%).", 'bad');
     _pendingCareerBanner = { tone: 'bad', text: `Took it easy (+5 Happiness, -15% Performance).` };
     UI.updateHeader(user);
+    if (typeof saveGame === 'function') saveGame();
     renderCareerManager();
 }
 
@@ -319,19 +323,29 @@ export function confirmRetire() {
 }
 
 export function retire() {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user || !user.jobTitle || !GameLogic.isAlive(user)) return;
+    const isPartTime = GameLogic.isPartTimeJob ? GameLogic.isPartTimeJob(user) : !user.careerTrack;
+    if (isPartTime || ['pro_athlete', 'mafia_syndicate', 'politician'].includes(user.careerTrack)) return;
+    const minRetireYears = GameLogic.getMinRetireYears
+        ? GameLogic.getMinRetireYears(user)
+        : (user.careerTrack === 'military' ? 20 : (user.careerTrack === 'law_enforcement' ? 25 : 30));
+    if ((user.yearsInCareer || 0) < minRetireYears) return;
     const oldJob = user.jobTitle;
     const oldTrack = user.careerTrack;
     const oldLevel = user.careerLevel || 0;
     const oldYears = user.yearsInCareer || 0;
-    const pension = Math.floor(user.jobSalary * 0.66);
+    const pension = Math.floor((Number(user.jobSalary) || 0) * 0.66);
     
     user.isRetired = true;
     (user.lifeEventFlags ??= {}).retiredSalary = user.jobSalary || 0;
     user.retirementPension = (user.retirementPension || 0) + pension;
     if (oldJob) {
         user.retiredFromJobTitle = oldJob;
-        user.peakJobTitle = oldJob;
+        if (!user.peakJobTitle || (Number(user.jobSalary) || 0) >= (Number(user.peakJobSalary) || 0)) {
+            user.peakJobTitle = oldJob;
+            user.peakJobSalary = Number(user.jobSalary) || 0;
+        }
         user.lastJobTitle = oldJob;
     }
     if (oldTrack) {
@@ -355,6 +369,8 @@ export function retire() {
     user.hasSeenJobSalary = false;
     user.athleteContract = null;
     user.athleteGamesThisYear = 0;
+    user.athleteSeasonActionsThisYear = 0;
+    user.athleteMatchesThisYear = 0;
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons = 0;
     user.mafiaCrimesThisYear = 0;
@@ -365,6 +381,7 @@ export function retire() {
     UI.hideModal();
     addLog(`Retired from your position as ${oldJob}. You will now receive a pension of ${Utils.formatMoney(pension)}/yr.`, 'major');
     UI.updateHeader(user);
+    if (typeof saveGame === 'function') saveGame();
     renderActivities();
 }
 
@@ -399,7 +416,8 @@ export function confirmQuitCareer() {
 }
 
 export function quitCareer() {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user || !user.jobTitle) return;
     const oldJob = user.jobTitle;
     const oldTrack = user.careerTrack;
     const oldYears = user.yearsInCareer || 0;
@@ -424,6 +442,8 @@ export function quitCareer() {
     user.hasSeenJobSalary = false;
     user.athleteContract = null;
     user.athleteGamesThisYear = 0;
+    user.athleteSeasonActionsThisYear = 0;
+    user.athleteMatchesThisYear = 0;
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons = 0;
     user.mafiaCrimesThisYear = 0;
@@ -598,6 +618,11 @@ export function attemptAthleteAction(type) {
     const result = GameLogic.processAthleteAction(type);
     const tone = result.success ? 'good' : 'bad';
     addLog(result.message, tone);
+    if (!GameLogic.isAlive(user)) {
+        triggerPlayerDeath(user, 'fatal athletic injuries.');
+        if (typeof saveGame === 'function') saveGame();
+        return;
+    }
     _pendingCareerBanner = { tone, text: result.message };
     if (typeof saveGame === 'function') saveGame();
     UI.updateHeader(user);

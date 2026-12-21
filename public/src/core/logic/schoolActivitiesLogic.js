@@ -1,6 +1,6 @@
 import { SCHOOL_ACTIVITIES as catalog, SCHOOL_TEAMS, restoreSchoolActivities } from '../schoolActivitiesData.js';
 import { hasPurchasedPack } from '../state.js';
-import { adjustStat } from './playerStatsLogic.js';
+import { adjustStat, isAlive } from './playerStatsLogic.js';
 import { getSkillXp, getSkillState } from './educationSkillsLogic.js';
 import { evaluateAthleteProspect, generateAthleteContract, getSchoolSportsDraftBonus, signAthleteContract } from './athleteCareerLogic.js';
 
@@ -64,6 +64,7 @@ function train(user, item, extraEffort) {
 }
 
 export function changeActivity(user, action, id) {
+    if (!user || !isAlive(user)) return;
     const stage = activityStage(user);
     if (!stage || !Object.hasOwn(catalog, id)) return;
     const data = ensure(user);
@@ -88,6 +89,7 @@ export function changeActivity(user, action, id) {
     }
     if (action !== 'effort' || data.effortAge === user.age) return;
     const record = data.records[stage + '/' + id];
+    if (!record) return;
     data.effortAge = user.age;
     record.effort++;
     const gain = Math.min(100 - record.performance, roll(10, 18));
@@ -142,6 +144,7 @@ export function completeActivitySeason(user, log) {
     for (const id of Object.values(data.active)) {
         const item = catalog[id];
         const record = data.records[stage + '/' + id];
+        if (!item || !record) continue;
         const oldRole = activityRole(item, record.performance);
         record.years++;
         record.performance = Math.min(100, record.performance + roll(2, 6));
@@ -231,6 +234,7 @@ export function universityContract(user, generate = false) {
 }
 
 export function signUniversityContract(user) {
+    if (!user || !isAlive(user) || user.inPrison) return false;
     const contract = universityContract(user);
     if (!contract || !hasPurchasedPack('athlete_pack') || user.health < 50) return false;
     const data = user.schoolActivities;

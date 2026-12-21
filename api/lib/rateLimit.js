@@ -154,3 +154,20 @@ export function checkRateLimit(request, response, endpointKey = 'default', custo
 
     return true;
 }
+
+export const PRE_AUTH_RATE_LIMIT_CONFIGS = {
+    checkout: { maxRequests: 30, windowMs: 60 * 1000 },
+    feedback: { maxRequests: 20, windowMs: 60 * 1000 },
+    login: { maxRequests: 60, windowMs: 60 * 1000 },
+    default: { maxRequests: 120, windowMs: 60 * 1000 }
+};
+
+/**
+ * Enforces an IP-scoped rate limit BEFORE expensive JWT verification / JWKS lookup.
+ * Uses a dedicated preAuth:<endpointKey> store pool so it never consumes per-user quotas.
+ */
+export function checkPreAuthRateLimit(request, response, endpointKey = 'default', customConfig = null) {
+    const config = customConfig || PRE_AUTH_RATE_LIMIT_CONFIGS[endpointKey] || PRE_AUTH_RATE_LIMIT_CONFIGS.default;
+    return checkRateLimit(request, response, `preAuth:${endpointKey}`, config, null);
+}
+

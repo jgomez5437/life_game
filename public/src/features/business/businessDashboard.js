@@ -6,21 +6,11 @@ import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
 import { saveGame } from '../../core/main.js';
 import { SUPPLIERS } from '../../core/constants.js';
-import { HQ_TIERS, BUSINESS_INDUSTRIES, MARKETING_CHANNELS, BUSINESS_DECISION_EVENTS } from './businessTypes.js';
+import { HQ_TIERS, BUSINESS_INDUSTRIES, MARKETING_CHANNELS, BUSINESS_DECISION_EVENTS, SPECIALIZED_ROLES } from './businessTypes.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { unlockAchievement } from '../../core/achievementManager.js';
 import { SoundManager } from '../../core/soundManager.js';
-import {
-    BUSINESS_UPGRADES,
-    computeQuarterlyForecast,
-    renderTabOverview,
-    renderTabOperations,
-    renderTabMarketing,
-    renderTabHR,
-    renderTabFinance,
-    attachDashboardListeners,
-    updateDashboardCalculations
-} from './businessTabsRenderer.js';
+import { BUSINESS_UPGRADES, computeQuarterlyForecast, renderTabOverview, renderTabOperations, renderTabMarketing, renderTabHR, renderTabFinance, attachDashboardListeners, updateDashboardCalculations } from './businessTabsRenderer.js';
 export { BUSINESS_UPGRADES };
 
 let activeBusinessTab = 'overview';
@@ -348,24 +338,43 @@ function showDecisionEventModal(eventObj, onComplete) {
 }
 
 export function chooseEventChoice(indexStr) {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user?.hasBusiness || !GameLogic.isAlive(user)) {
+        window._activeEventChoices = null;
+        window._activeEventOnComplete = null;
+        UI.hideModal();
+        return;
+    }
+    GameLogic.ensureBusinessState(user);
     const index = parseInt(indexStr, 10);
     const choices = window._activeEventChoices;
     const onComplete = window._activeEventOnComplete;
-    window._activeEventChoices = null;
-    window._activeEventOnComplete = null;
-
     if (choices && choices[index]) {
         const choice = choices[index];
-        if (choice.cost > 0) user.compCash = Math.max(0, user.compCash - choice.cost);
+        const hasCheaperOption = choices.some((c, i) => i !== index && (c.cost || 0) <= (user.compCash || 0));
+        if (choice.cost > 0 && (user.compCash || 0) < choice.cost && hasCheaperOption) {
+            UI.showModal('Insufficient Treasury', `Company cash (${Utils.formatMoney(user.compCash || 0)}) cannot cover ${Utils.formatMoney(choice.cost)}.`);
+            return;
+        }
+        window._activeEventChoices = null;
+        window._activeEventOnComplete = null;
+        if (choice.cost > 0) {
+            const paid = Math.min(user.compCash || 0, choice.cost);
+            const shortfall = choice.cost - paid;
+            user.compCash = Math.max(0, (user.compCash || 0) - paid);
+            if (shortfall > 0) {
+                user.corporateDebt.principal = (user.corporateDebt.principal || 0) + shortfall;
+            }
+        }
         if (choice.repDelta) user.businessReputation = Math.max(0, Math.min(100, user.businessReputation + choice.repDelta));
         if (choice.moraleDelta) user.employeeMorale = Math.max(0, Math.min(100, user.employeeMorale + choice.moraleDelta));
-        if (choice.revenueBonus) user.compCash += choice.revenueBonus;
-
+        if (choice.revenueBonus) user.compCash = Math.min(GameLogic.MAX_COMPANY_CASH || 999999999999999, Math.max(0, user.compCash + choice.revenueBonus));
         addLog(`Company Decision: ${choice.logText}`, choice.repDelta < 0 ? 'bad' : 'good');
         if (typeof saveGame === 'function') saveGame();
+    } else {
+        window._activeEventChoices = null;
+        window._activeEventOnComplete = null;
     }
-
     UI.hideModal();
     if (onComplete) onComplete();
 }
@@ -428,22 +437,21 @@ export function openHQUpgradeModal() {
 
 export function upgradeHQTier(hqId) {
     const user = state.gameState?.user;
-    if (!user?.hasBusiness) return;
+    if (!user?.hasBusiness || !GameLogic.isAlive(user)) return;
+    GameLogic.ensureBusinessState(user);
     const hq = HQ_TIERS.find(h => h.id === hqId);
     if (!hq || hq.id === user.hqTier) return;
     if (user.employees > hq.maxEmployees) {
         UI.showModal('HQ Capacity Exceeded', `${hq.name} has space for ${hq.maxEmployees} employees. Your team has ${user.employees}.`);
         return;
     }
-
     if (user.compCash < hq.cost) {
         UI.showModal('Insufficient Funds', `You need ${Utils.formatMoney(hq.cost)} in company treasury to relocate HQ.`);
         return;
     }
-
     user.compCash -= hq.cost;
     user.hqTier = hqId;
-    user.employeeMorale = Math.min(100, user.employeeMorale + hq.moraleBonus);
+    user.employeeMorale = Math.min(100, (user.employeeMorale ?? 80) + hq.moraleBonus);
     addLog(`Relocated ${user.companyName} headquarters to ${hq.name}!`, 'major');
     if (typeof saveGame === 'function') saveGame();
     UI.closeAllModals();
@@ -451,20 +459,17 @@ export function upgradeHQTier(hqId) {
 }
 
 export function upgradeMarketingChannel(channelId) {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user?.hasBusiness || !GameLogic.isAlive(user)) return;
     GameLogic.ensureBusinessState(user);
-
     const ch = MARKETING_CHANNELS.find(c => c.id === channelId);
     if (!ch) return;
-
     const currentLvl = user.marketingLevels[channelId] || 0;
     const cost = ch.costPerLevel * (currentLvl + 1);
-
     if (user.compCash < cost) {
         UI.showModal('Insufficient Treasury', `Need ${Utils.formatMoney(cost)} in company cash.`);
         return;
     }
-
     user.compCash -= cost;
     user.marketingLevels[channelId] = currentLvl + 1;
     user.businessReputation = Math.min(100, user.businessReputation + 5);
@@ -474,13 +479,18 @@ export function upgradeMarketingChannel(channelId) {
 }
 
 export function adjustRoleCount(roleId, deltaStr) {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user?.hasBusiness || !GameLogic.isAlive(user)) return;
     GameLogic.ensureBusinessState(user);
-
+    if (!SPECIALIZED_ROLES.some(r => r.id === roleId)) return;
     const delta = parseInt(deltaStr, 10);
+    if (!Number.isFinite(delta) || delta === 0) return;
     const current = user.teamRoles[roleId] || 0;
     if (current + delta < 0) return;
-
+    if (delta > 0) {
+        const assignedTotal = Object.values(user.teamRoles).reduce((s, v) => s + (Number(v) || 0), 0);
+        if (assignedTotal + delta > (user.employees || 0)) return;
+    }
     user.teamRoles[roleId] = current + delta;
     if (typeof saveGame === 'function') saveGame();
     renderBusinessDashboard();
@@ -563,9 +573,9 @@ export function launchIPO() {
                     UI.updateHeader(user);
                     addLog(res.msg, 'major');
                     if (typeof saveGame === 'function') saveGame();
-                    UI.showModal('🎉 Historic IPO Listing!', res.msg);
+                    UI.showModal('🎉 Historic IPO Listing!', Utils.escapeHtml(res.msg));
                 } else {
-                    UI.showModal('IPO Failed', res.msg);
+                    UI.showModal('IPO Failed', Utils.escapeHtml(res.msg));
                 }
                 renderBusinessDashboard();
             } finally {
@@ -576,22 +586,20 @@ export function launchIPO() {
 }
 
 export function hireEmployee() {
-    const user = state.gameState.user;
-    const indKey = user.industry || 'tech_saas';
-    const ind = BUSINESS_INDUSTRIES[indKey] || BUSINESS_INDUSTRIES.tech_saas;
+    const user = state.gameState?.user;
+    if (!user?.hasBusiness || !GameLogic.isAlive(user)) return;
+    GameLogic.ensureBusinessState(user);
+    const ind = BUSINESS_INDUSTRIES[user.industry || 'tech_saas'] || BUSINESS_INDUSTRIES.tech_saas;
     const hq = HQ_TIERS.find(h => h.id === user.hqTier) || HQ_TIERS[0];
-
     if (user.employees >= hq.maxEmployees) {
         UI.showModal('HQ Capacity Reached', `Current HQ (${hq.name}) supports up to ${hq.maxEmployees} employees. Upgrade your HQ facilities to recruit more staff.`);
         return;
     }
-
     const cost = ind.baseSalary * 2;
     if (user.compCash < cost) {
         UI.showModal('Cannot Hire', `You need ${Utils.formatMoney(cost)} in company cash to recruit staff.`);
         return;
     }
-
     user.compCash -= cost;
     user.employees++;
     addLog(`Recruited new staff at ${user.companyName}. Total headcount: ${user.employees}.`, 'good');
@@ -600,71 +608,54 @@ export function hireEmployee() {
 }
 
 export function layoffEmployee() {
-    const user = state.gameState.user;
-    const indKey = user.industry || 'tech_saas';
-    const ind = BUSINESS_INDUSTRIES[indKey] || BUSINESS_INDUSTRIES.tech_saas;
-
+    const user = state.gameState?.user;
+    if (!user?.hasBusiness || !GameLogic.isAlive(user)) return;
+    GameLogic.ensureBusinessState(user);
+    const ind = BUSINESS_INDUSTRIES[user.industry || 'tech_saas'] || BUSINESS_INDUSTRIES.tech_saas;
     if (user.employees <= 1) {
         UI.showModal('Cannot Layoff', 'You must maintain at least 1 core employee.');
         return;
     }
-
     const hasHrPerks = Array.isArray(user.businessUpgrades) && user.businessUpgrades.includes('hr_perks');
     const severance = Math.floor(ind.baseSalary * (hasHrPerks ? 0.75 : 1.5));
     user.compCash = Math.max(0, user.compCash - severance);
     user.employees--;
-    user.employeeMorale = Math.max(0, user.employeeMorale - 10);
+    user.employeeMorale = Math.max(0, (user.employeeMorale ?? 80) - 10);
     addLog(`Laid off staff member. Severance paid: ${Utils.formatMoney(severance)}.`, 'bad');
     if (typeof saveGame === 'function') saveGame();
     renderBusinessDashboard();
 }
 
 export function sellBusiness() {
-    const user = state.gameState.user;
-    if (!user || !user.hasBusiness || isProcessingBusinessAction) return;
-
+    const user = state.gameState?.user;
+    if (!user || !user.hasBusiness || !GameLogic.isAlive(user) || isProcessingBusinessAction) return;
+    GameLogic.ensureBusinessState(user);
     const MAX_PLAYER_MONEY = GameLogic.MAX_PLAYER_MONEY || 999999999999999;
+    const equity = Number.isFinite(user.equityOwned) ? Math.max(0, Math.min(1, user.equityOwned)) : 1;
     const valuation = GameLogic.calculateCompanyValuation(user);
-    const playerPayout = Math.min(MAX_PLAYER_MONEY, Math.floor(valuation * user.equityOwned));
-
+    const playerPayout = Math.min(MAX_PLAYER_MONEY, Math.max(0, Math.floor(valuation * equity)));
     UI.showConfirm(
         'Sell Company (Corporate Exit)',
-        `Sell <strong>${Utils.escapeHtml(user.companyName)}</strong> for <span class="text-green-400 font-bold">${Utils.formatMoney(playerPayout)}</span>?<br><span class="text-xs text-slate-400">Calculated based on valuation ${Utils.formatMoney(valuation)} × your ${Math.round(user.equityOwned * 100)}% equity ownership.</span>`,
+        `Sell <strong>${Utils.escapeHtml(user.companyName)}</strong> for <span class="text-green-400 font-bold">${Utils.formatMoney(playerPayout)}</span>?<br><span class="text-xs text-slate-400">Calculated based on valuation ${Utils.formatMoney(valuation)} × your ${Math.round(equity * 100)}% equity ownership.</span>`,
         'Confirm Exit Sale',
         () => {
-            if (isProcessingBusinessAction || !user || !user.hasBusiness) return;
+            if (isProcessingBusinessAction || !user || !user.hasBusiness || !GameLogic.isAlive(user)) return;
             isProcessingBusinessAction = true;
             try {
-                if (valuation >= 1000000000 || user.isPublic) {
-                    unlockAchievement('unicorn_tycoon', user);
-                }
+                if (valuation >= 1000000000 || user.isPublic) unlockAchievement('unicorn_tycoon', user);
                 user.money = Math.min(MAX_PLAYER_MONEY, (user.money || 0) + playerPayout);
                 GameLogic.adjustStat(user, 'happiness', 30);
                 UI.updateHeader(user);
                 addLog(`Completed acquisition sale of ${user.companyName} for ${Utils.formatMoney(playerPayout)}! (+30 Happiness)`, 'major');
-
-                user.hasBusiness        = false;
-                user.isPublic           = false;
-                user.companyName        = null;
-                user.compCash           = 0;
-                user.companyYear        = 1;
-                user.companyQuarter     = 1;
-                user.employees          = 0;
-                user.businessReputation = 0;
-                user.inventory          = 0;
-                user.productionTarget   = 0;
-                user.sellingPrice       = 0;
-                user.salaryOffer        = 0;
-                user.ceoSalary          = 0;
-                user.supplierId         = null;
-                user.industry           = null;
-                user.hqTier             = 'garage';
-                user.marketingLevels    = { social_ads: 0, seo_content: 0, influencers: 0, b2b_sales: 0 };
-                user.teamRoles          = { engineering: 0, sales: 0, operations: 0, marketing: 0 };
-                user.equityOwned        = 1.0;
-                user.investorShares     = [];
-                user.businessHistory    = [];
-                user.businessUpgrades   = [];
+                user.hasBusiness = false; user.isPublic = false; user.companyName = null; user.compCash = 0;
+                user.companyYear = 1; user.companyQuarter = 1; user.employees = 0; user.businessReputation = 0;
+                user.inventory = 0; user.productionTarget = 0; user.sellingPrice = 0; user.salaryOffer = 0;
+                user.ceoSalary = 0; user.supplierId = null; user.industry = null; user.hqTier = 'garage';
+                user.marketingLevels = { social_ads: 0, seo_content: 0, influencers: 0, b2b_sales: 0 };
+                user.teamRoles = { engineering: 0, sales: 0, operations: 0, marketing: 0 };
+                user.equityOwned = 1.0; user.investorShares = []; user.businessHistory = []; user.businessUpgrades = [];
+                user.corporateDebt = { principal: 0, interestRate: 0.08, monthlyPayment: 0 };
+                user.customerSatisfaction = 75; user.employeeMorale = 80; user.activeResearch = null;
                 GameLogic.resetBusinessQuarterTracking(user);
                 if (typeof saveGame === 'function') saveGame();
                 renderActivities();
@@ -729,8 +720,10 @@ export function autoProcessBusinessQuarter(user) {
 }
 
 function settleBusinessQuarterFinances(user, f, totalExpenses, payableCeoWages) {
-    user.compCash = Math.min(GameLogic.MAX_COMPANY_CASH || 999999999999999, Math.max(0, user.compCash - totalExpenses));
-    user.money    = Math.min(GameLogic.MAX_PLAYER_MONEY || 999999999999999, (user.money || 0) + payableCeoWages);
+    const maxCash = GameLogic.MAX_COMPANY_CASH || 999999999999999;
+    user.compCash = Math.min(maxCash, Math.max(0, (user.compCash || 0) - totalExpenses));
+    user.money = Math.min(GameLogic.MAX_PLAYER_MONEY || 999999999999999, (user.money || 0) + payableCeoWages);
+    user._ceoWagesPaidThisYear = (user._ceoWagesPaidThisYear || 0) + Math.max(0, Math.round(payableCeoWages));
 
     const upgrades = Array.isArray(user.businessUpgrades) ? user.businessUpgrades : [];
     const priceFactor = Math.pow(f.priceRatio, 1.4);
@@ -745,25 +738,39 @@ function settleBusinessQuarterFinances(user, f, totalExpenses, payableCeoWages) 
 
     const policyDemandFactor = Math.max(0.5, 1 + (Number(user?.politicalCareer?.activePolicies?.businessBoom) || 0));
     const actualDemand = Math.floor(f.ind.baseDemand * repFactor * priceFactor * volatility * mktBoost * policyDemandFactor);
-    const available = user.inventory + f.effectiveProd;
+    const available = (user.inventory || 0) + f.effectiveProd;
     const sold = Math.min(available, actualDemand);
-    user.inventory = Math.min(available - sold, f.maxInventory);
+    user.inventory = Math.min(Math.max(0, available - sold), f.maxInventory);
 
-    const revenue = sold * user.sellingPrice;
-    user.compCash = Math.min(GameLogic.MAX_COMPANY_CASH || 999999999999999, user.compCash + revenue);
+    const sellPrice = Math.max(0, Number(f.clampedPrice ?? user.sellingPrice) || 0);
+    const revenue = sold * sellPrice;
+    user.compCash = Math.min(maxCash, Math.max(0, user.compCash + revenue));
     return { revenue, profit: revenue - totalExpenses };
 }
 
 function executeSingleAutoQuarter(user) {
     const f = computeQuarterlyForecast(user);
-    const operatingExpenses = f.prodCost + f.empWages + f.overhead.totalQuarterly;
+    const cashAvailable = Math.max(0, user.compCash || 0);
+    const fixedExpenses = f.empWages + f.overhead.totalQuarterly;
+    let effectiveProd = f.effectiveProd;
+    let prodCost = f.prodCost;
+    if (cashAvailable < fixedExpenses + prodCost) {
+        const cashAfterFixed = Math.max(0, cashAvailable - fixedExpenses);
+        const unitCost = f.unitProdCost || 0;
+        effectiveProd = (cashAfterFixed > 0 && unitCost > 0)
+            ? Math.min(f.effectiveProd, Math.floor(cashAfterFixed / unitCost))
+            : 0;
+        prodCost = effectiveProd * unitCost;
+    }
+    const adjustedForecast = effectiveProd === f.effectiveProd ? f : { ...f, effectiveProd, prodCost };
+    const operatingExpenses = prodCost + fixedExpenses;
 
     // Ensure CEO salary cannot exceed available company funds
-    const cashBeforeCEO = Math.max(0, (user.compCash || 0) - operatingExpenses);
+    const cashBeforeCEO = Math.max(0, cashAvailable - operatingExpenses);
     const payableCeoWages = Math.min(f.ceoWages, cashBeforeCEO);
     const totalExpenses = operatingExpenses + payableCeoWages;
 
-    const { revenue, profit } = settleBusinessQuarterFinances(user, f, totalExpenses, payableCeoWages);
+    const { revenue, profit } = settleBusinessQuarterFinances(user, adjustedForecast, totalExpenses, payableCeoWages);
 
     GameLogic.normalizeBusinessQuarterState(user);
     const executedYear = user.companyYear;

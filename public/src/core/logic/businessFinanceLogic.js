@@ -255,9 +255,13 @@ export function calculateCompanyValuation(user) {
 
     const rep = isFinite(Number(user.businessReputation)) ? Number(user.businessReputation) : 50;
     const reputationBonus = 1 + (rep - 50) / 200;
-    const minValuation = (ind.startupCost || 50000) * 1.5;
+    const debtPrincipal = Math.max(0, Number(user.corporateDebt?.principal) || 0);
+    const hasOperatingYear = (user.businessHistory?.length || 0) >= 4;
+    const minValuation = hasOperatingYear
+        ? Math.max(0, (ind.startupCost || 50000) * 1.5 - debtPrincipal)
+        : Math.max(0, baseAssetValue - debtPrincipal);
 
-    const rawValuation = Math.floor((baseAssetValue + revenueValuation) * reputationBonus);
+    const rawValuation = Math.floor((baseAssetValue + revenueValuation) * reputationBonus) - debtPrincipal;
     const safeValuation = isFinite(rawValuation) ? rawValuation : minValuation;
 
     const finalValuation = Math.min(
@@ -269,7 +273,7 @@ export function calculateCompanyValuation(user) {
 }
 
 export function calculateBusinessOverhead(user) {
-    if (!user || !user.hasBusiness) return { fixedRent: 0, empAdminOverhead: 0, debtInterest: 0, totalQuarterly: 0 };
+    if (!user || !user.hasBusiness) return { quarterlyRent: 0, empAdminOverhead: 0, debtInterest: 0, totalQuarterly: 0 };
     ensureBusinessState(user);
 
     const hq = HQ_TIERS.find(h => h.id === user.hqTier) || HQ_TIERS[0];
@@ -303,7 +307,9 @@ export function calculateVCInvestorOffers(user) {
         .map(vc => {
             const investmentAmount = Math.min(vc.maxInvestment, Math.floor(valuation * vc.equityTarget));
             const postMoneyValuation = Math.min(MAX_COMPANY_VALUATION, valuation + investmentAmount);
-            const actualEquityOffered = Math.round((investmentAmount / postMoneyValuation) * 100) / 100;
+            const rawEquity = postMoneyValuation > 0 ? (investmentAmount / postMoneyValuation) : 0;
+            if (rawEquity < 0.005) return null;
+            const actualEquityOffered = Math.max(0.01, Math.round(rawEquity * 100) / 100);
 
             return {
                 ...vc,
@@ -311,7 +317,8 @@ export function calculateVCInvestorOffers(user) {
                 equityRequired: actualEquityOffered,
                 postMoneyValuation
             };
-        });
+        })
+        .filter(Boolean);
 }
 
 export function acceptVCOffer(user, investorId) {
@@ -419,7 +426,7 @@ export function calculateAnnualRaise(user, opts = {}) {
     };
 
     if (!user || !user.jobTitle) return none;
-    if (user.careerTrack === 'mafia_syndicate' || user.careerTrack === 'pro_athlete') return none;
+    if (user.careerTrack === 'mafia_syndicate' || user.careerTrack === 'pro_athlete' || user.careerTrack === 'politician') return none;
     const oldSalary = Number(user.jobSalary) || 0;
     if (oldSalary <= 0 || opts.wasPromoted) return none;
 
@@ -486,7 +493,7 @@ export function calculateAnnualRaise(user, opts = {}) {
 }
 
 export function getRaiseRequestTerms(user) {
-    if (!user || !user.jobTitle || user.careerTrack === 'mafia_syndicate' || user.careerTrack === 'pro_athlete') {
+    if (!user || !user.jobTitle || user.careerTrack === 'mafia_syndicate' || user.careerTrack === 'pro_athlete' || user.careerTrack === 'politician') {
         return { eligible: false, isPartTime: false, chance: 0, raiseRate: 0, raisePct: 0, raiseAmount: 0 };
     }
     const salary = Number(user.jobSalary) || 0;
@@ -545,7 +552,7 @@ export function processRaiseRequest(user, roll = Math.random()) {
     if (!isAlive(user)) {
         return { success: false, approved: false, message: 'Cannot request a raise while deceased.' };
     }
-    if (user.careerTrack === 'mafia_syndicate' || user.careerTrack === 'pro_athlete') {
+    if (user.careerTrack === 'mafia_syndicate' || user.careerTrack === 'pro_athlete' || user.careerTrack === 'politician') {
         return { success: false, approved: false, message: 'Raises are not available for this special career.' };
     }
     if (user.raiseRequestedThisYear) {
@@ -561,7 +568,7 @@ export function processRaiseRequest(user, roll = Math.random()) {
     const approved = roll < terms.chance;
 
     if (approved) {
-        const oldSalary = user.jobSalary;
+        const oldSalary = Number(user.jobSalary) || 0;
         user.jobSalary = oldSalary + terms.raiseAmount;
         if (!user.peakJobTitle || user.jobSalary >= (user.peakJobSalary || 0)) {
             user.peakJobTitle = user.jobTitle;

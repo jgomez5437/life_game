@@ -12,7 +12,8 @@ export const MORTALITY_RATES = [
     { maxAge: Infinity, rate: 1.0, causes: ["extreme old age."] }
 ];
 export function checkMortality(age, health = 100, diseases = []) {
-    const bracket = MORTALITY_RATES.find(b => age <= b.maxAge);
+    const safeAge = (typeof age === 'number' && Number.isFinite(age)) ? Math.max(0, age) : 0;
+    const bracket = MORTALITY_RATES.find(b => safeAge <= b.maxAge) || MORTALITY_RATES[MORTALITY_RATES.length - 1];
     let chance = bracket.rate;
 
     // Health Modifier: Scales risk up to 300% if health is critically low (< 30)
@@ -36,6 +37,13 @@ export function checkMortality(age, health = 100, diseases = []) {
                 severeDisease = d;
             }
         }
+    }
+
+    if (typeof health === 'number' && Number.isFinite(health) && health <= 0) {
+        return {
+            isDead: true,
+            cause: severeDisease?.name ? `complications from ${severeDisease.name}.` : 'health failure.'
+        };
     }
 
     if (Math.random() < chance) {

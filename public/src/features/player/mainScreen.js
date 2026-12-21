@@ -79,15 +79,19 @@ function setAgeUpButtonsDisabled(disabled) {
     });
 }
 
+function getLethalHealthCause(user) {
+    const activeDiseases = Array.isArray(user?.diseases) ? user.diseases : [];
+    const severe = activeDiseases.find(d => d?.name);
+    return severe ? `complications from ${severe.name}.` : 'health failure.';
+}
+
 export async function ageUp() {
     if (_isAgingUp) return;
     const currentState = state.gameState;
     const user = currentState?.user;
     if (!user) return;
-
     _isAgingUp = true;
     setAgeUpButtonsDisabled(true);
-
     try {
         if (user.inPrison) {
             const prisonHealth = user.health ?? user.stats?.health ?? 100;
@@ -96,10 +100,8 @@ export async function ageUp() {
                 handleDeath(user, prisonDeathCheck.cause);
                 return;
             }
-
             const preSnap = capturePreAgeSnapshot(user);
             user.lastAnnualTaxPaid = 0;
-
             user.age++;
             const { incomeTax } = GameLogic.calculateAnnualTaxBreakdown(user);
             if (incomeTax > 0) {
@@ -107,14 +109,27 @@ export async function ageUp() {
                 user.lastAnnualTaxPaid = incomeTax;
                 addLog(`Paid ${Utils.formatMoney(incomeTax)} in tax on social media income earned before prison.`, 'neutral');
             }
+            delete user._ceoWagesPaidThisYear;
+            delete user._taxableSalaryEarnedThisYear;
             closeSocialYear(user);
             SoundManager.play('ageUp');
+            const decay = typeof GameLogic.calculateHealthDecay === 'function' ? GameLogic.calculateHealthDecay(user.age) : 0;
+            if (decay > 0) GameLogic.adjustStat(user, 'health', -decay);
+            if (typeof GameLogic.processAnnualDiseases === 'function') {
+                const diseaseRes = GameLogic.processAnnualDiseases(user);
+                if (Array.isArray(diseaseRes?.events)) diseaseRes.events.forEach(ev => { if (ev?.msg) addLog(ev.msg, ev.type || 'bad'); });
+            }
+            handleAppearanceAging(user);
             const prisonRes = GameLogic.processPrisonAgeUp(user);
             if (prisonRes.events && prisonRes.events.length > 0) {
                 prisonRes.events.forEach(eMsg => addLog(eMsg, 'neutral'));
             }
+            if ((user.health ?? user.stats?.health ?? 100) <= 0) {
+                handleDeath(user, getLethalHealthCause(user));
+                return;
+            }
             handlePregnancy(user);
-            if (user.age >= 18 && typeof GameLogic.processInvestmentsAgeUp === 'function') {
+            if (user.age >= 14 && typeof GameLogic.processInvestmentsAgeUp === 'function') {
                 GameLogic.processInvestmentsAgeUp(user, { prisonYear: true });
             }
             if (typeof GameLogic.processMortgagePayments === 'function') {
@@ -130,40 +145,39 @@ export async function ageUp() {
             } else {
                 addLog(prisonRes.message, 'neutral');
                 attachYearSummary(currentState, user.age, preSnap, user);
-                loadModuleWithRecovery('prison', m => {
-                    if (prisonRes.newCellmate) {
-                        m.renderNewCellmateModal(prisonRes.newCellmate);
-                    } else {
-                        m.renderPrisonDashboard();
-                    }
+                await loadModuleWithRecovery('prison', m => {
+                    if (prisonRes.newCellmate) m.renderNewCellmateModal(prisonRes.newCellmate);
+                    else m.renderPrisonDashboard();
                 });
             }
             checkPeriodicAchievements(user);
+            captureAnnualSnapshot(currentState);
             saveToSlot();
             if (typeof saveGame === "function") saveGame(true);
             return;
         }
-        
-        // 1. Mortality Check
-        const currentHealth = user.health ?? user.stats?.health ?? 100; 
+        const currentHealth = user.health ?? user.stats?.health ?? 100;
         const deathCheck = GameLogic.checkMortality(user.age, currentHealth, user.diseases);
-        
         if (deathCheck.isDead) {
             handleDeath(user, deathCheck.cause);
-            return; 
+            return;
         }
-
-        // 2. The Core Update
         const preSnap = capturePreAgeSnapshot(user);
         user.lastAnnualTaxPaid = 0;
         user.age++;
         SoundManager.play('ageUp');
-
-        // 3. Run The Sub-Systems
         handleHealth(user);
+        if ((user.health ?? user.stats?.health ?? 100) <= 0) {
+            handleDeath(user, getLethalHealthCause(user));
+            return;
+        }
         handleSmarts(user);
         handleLooks(user);
         await handleFinances(user);
+        if ((user.health ?? user.stats?.health ?? 100) <= 0) {
+            handleDeath(user, getLethalHealthCause(user));
+            return;
+        }
         handleEducation(user);
         handleMarket(user);
         handleLifeEvents(user);
@@ -172,8 +186,6 @@ export async function ageUp() {
         handlePregnancy(user);
         handleAppearanceAging(user);
         EventManager.evaluateAgeUpEvents(user, currentState);
-
-        // Fallback for any deferred 18yo child not queued for child_major_approval (e.g., twins in same year)
         const pendingMajorNpcIds = new Set(
             (currentState.pendingEvents || [])
                 .filter(p => p.eventId === 'child_major_approval' && p.npcId)
@@ -185,49 +197,45 @@ export async function ageUp() {
                 if (msg) addLog(msg, 'good');
             }
         });
-
         const infidelityDiscovery = GameLogic.checkAgeUpInfidelityDiscovery(user);
-        if (infidelityDiscovery) {
-            loadModuleWithRecovery('relationships', m => {
-                if (m && typeof m.renderAgeUpCheatingDiscoveredModal === 'function') {
-                    m.renderAgeUpCheatingDiscoveredModal(infidelityDiscovery);
-                }
-            });
-        }
-
         checkClubMembership(currentState, { birthday: true });
-
-        // 4. Empty Year Validation (The Fix)
         const currentAgeLog = currentState.lifeLog.find(l => l.age === user.age);
         if (!currentAgeLog || currentAgeLog.events.length === 0) {
             addLog("You didn't do much all year.", 'neutral');
         }
         attachYearSummary(currentState, user.age, preSnap, user);
-
-        // 5. Cleanup & Render
         checkSchoolActionTaken(user);
-        checkActionTaken(user);          
-        
-        // 6. Check Periodic Achievements
+        checkActionTaken(user);
         checkPeriodicAchievements(user);
-
-        // Process tenant default popups first, then funerals, then render dashboard
-        loadModuleWithRecovery('assets', m => {
-            if (m && typeof m.processNextTenantDefaultEvent === 'function') {
-                m.processNextTenantDefaultEvent();
-            }
-        });
-        
+        const hasBlockingQueue = Boolean(
+            currentState.pendingTenantEvents?.length || currentState.pendingFunerals?.length ||
+            currentState.pendingTeacherReplacements?.length || currentState.pendingEvents?.length
+        );
+        if (infidelityDiscovery && !hasBlockingQueue) {
+            renderLifeDashboard(currentState);
+            await loadModuleWithRecovery('relationships', m => {
+                if (m && typeof m.renderAgeUpCheatingDiscoveredModal === 'function') {
+                    m.renderAgeUpCheatingDiscoveredModal(infidelityDiscovery);
+                }
+            });
+        } else {
+            await loadModuleWithRecovery('assets', m => {
+                if (m && typeof m.processNextTenantDefaultEvent === 'function') {
+                    m.processNextTenantDefaultEvent();
+                }
+            });
+        }
         captureAnnualSnapshot(currentState);
         saveToSlot();
-
-        if (typeof saveGame === "function") {
-            saveGame(true);
-        }
+        if (typeof saveGame === "function") saveGame(true);
     } finally {
         _isAgingUp = false;
         setAgeUpButtonsDisabled(false);
     }
+}
+
+export function triggerPlayerDeath(user, cause) {
+    handleDeath(user, cause);
 }
 
 function handleDeath(user, cause) {
@@ -238,13 +246,8 @@ function handleDeath(user, cause) {
     user.deathCause = cause;
     user.deathAge = user.age;
     addLog(`You died at age ${user.age} from ${cause}`, 'bad');
-    
-    // Auto-save the death state before transitioning
     saveToSlot();
-    if (typeof saveGame === "function") {
-        saveGame(true);
-    }
-    
+    if (typeof saveGame === "function") saveGame(true);
     renderDeathScreen(user, cause);
 }
 //renders death screen
@@ -333,9 +336,11 @@ export function showFullEulogy() {
 }
 //allows user to continue as their child, implements
 export const continueAsChild = (childIndex, inheritedMoney) => {
-    const parentState = state.gameState.user;
-    const children = parentState.relationships.filter(r => r.type === 'Son' || r.type === 'Daughter');
+    const parentState = state.gameState?.user;
+    if (!parentState || !Array.isArray(parentState.relationships)) return;
+    const children = parentState.relationships.filter(r => (r.type === 'Son' || r.type === 'Daughter') && !r.isDead && !r.deathCause);
     const selectedChild = children[childIndex];
+    if (!selectedChild) return;
 
     const safeInheritedMoney = Math.max(0, Number(inheritedMoney) || 0);
     const inheritedRelationships = GameLogic.inheritFamilyRelationships(parentState.relationships, selectedChild.id);
@@ -466,110 +471,79 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
     state.gameState.completedEventsHistory = [];
     state.gameState.pendingFunerals = [];
     state.gameState.pendingTeacherReplacements = [];
+    state.gameState.pendingTenantEvents = [];
+    state.gameState.currentEulogy = null;
     state.gameState.achievements = state.userAuthId ? getUnlockedAchievements() : {};
-    
-    // 3. Purge and restart Life Log at child's chronological age
     const inheritanceLogMsg = safeInheritedMoney > 0
         ? `Inherited ${Utils.formatMoney(safeInheritedMoney)} from the estate.`
         : `Started your new life with a clean financial slate ($0 debt).`;
     const inheritanceLogColor = safeInheritedMoney > 0 ? "text-green-400" : "text-slate-300";
-
     const initialLogEvents = [
         { msg: `You took over the life of ${newUserState.username} following your parent's death.`, color: "text-blue-400 font-bold" },
         { msg: inheritanceLogMsg, color: inheritanceLogColor }
     ];
     if (newUserState.jobTitle) {
-        const eduNote = newUserState.universityGraduated && newUserState.major
-            ? ` (Degree in ${newUserState.major})`
-            : '';
+        const eduNote = newUserState.universityGraduated && newUserState.major ? ` (Degree in ${newUserState.major})` : '';
         initialLogEvents.push({
             msg: `Currently working as a ${newUserState.jobTitle} earning ${Utils.formatMoney(newUserState.jobSalary)}/yr${eduNote}.`,
             color: "text-slate-300"
         });
     } else if (newUserState.universityEnrolled) {
-        initialLogEvents.push({
-            msg: `Currently enrolled in University studying ${newUserState.major || 'General Studies'}.`,
-            color: "text-slate-300"
-        });
+        initialLogEvents.push({ msg: `Currently enrolled in University studying ${newUserState.major || 'General Studies'}.`, color: "text-slate-300" });
     } else if (newUserState.isRetired) {
-        initialLogEvents.push({
-            msg: `Currently retired with a ${Utils.formatMoney(newUserState.retirementPension)}/yr pension.`,
-            color: "text-slate-300"
-        });
+        initialLogEvents.push({ msg: `Currently retired with a ${Utils.formatMoney(newUserState.retirementPension)}/yr pension.`, color: "text-slate-300" });
     }
-
-    state.gameState.lifeLog = [{
-        age: newUserState.age,
-        events: initialLogEvents
-    }];
-
+    state.gameState.lifeLog = [{ age: newUserState.age, events: initialLogEvents }];
     checkPeriodicAchievements(newUserState);
     resetLifeLogView();
-
-    // Capture child's initial annual snapshot
     captureAnnualSnapshot(state.gameState);
     saveToSlot();
-
-    // 4. Force cloud sync of the new character state, then mount UI
     if (typeof saveGame === "function") saveGame(true);
     renderLifeDashboard(state.gameState);
 };
 
-
 export function renderLifeDashboard(maybeGameState) {
-    // --- Data Preparation ---
     const currentState = maybeGameState || state.gameState;
     if (!state || !currentState || !currentState.user) {
         console.warn("renderLifeDashboard called before game state existed.");
         return;
     }
     const user = currentState.user;
-
-    // Guard 1: Deceased check -> Lock to death screen
     if (user && user.lifeStatus === "Deceased") {
         renderDeathScreen(user, user.deathCause || "natural causes");
         return;
     }
-
-    // Credit existing saves already past the collection milestone.
     if (collectEligibleCareer(user)) saveGame(true);
-
-    // Guard 2: Pending funerals check -> Lock to funeral screen
+    if (currentState.pendingTenantEvents && currentState.pendingTenantEvents.length > 0) {
+        loadModuleWithRecovery('assets', m => { if (m && typeof m.processNextTenantDefaultEvent === 'function') m.processNextTenantDefaultEvent(); });
+        return;
+    }
     if (currentState.pendingFunerals && currentState.pendingFunerals.length > 0) {
-        loadModuleWithRecovery('funeral', m => {
-            if (m && typeof m.processNextFuneral === 'function') {
-                m.processNextFuneral();
-            }
-        });
+        loadModuleWithRecovery('funeral', m => { if (m && typeof m.processNextFuneral === 'function') m.processNextFuneral(); });
         return;
     }
-
-    // Guard 3: Pending teacher replacements check -> Lock to teacher replacement screen
     if (currentState.pendingTeacherReplacements && currentState.pendingTeacherReplacements.length > 0) {
-        loadModuleWithRecovery('funeral', m => {
-            if (m && typeof m.processNextTeacherReplacement === 'function') {
-                m.processNextTeacherReplacement();
-            }
-        });
+        loadModuleWithRecovery('funeral', m => { if (m && typeof m.processNextTeacherReplacement === 'function') m.processNextTeacherReplacement(); });
         return;
     }
-
-    // Guard 4: Pending random life events check -> Lock to life event modal
     if (currentState.pendingEvents && currentState.pendingEvents.length > 0) {
-        loadModuleWithRecovery('lifeEvents', m => {
-            if (m && typeof m.processNextLifeEvent === 'function') {
-                m.processNextLifeEvent();
+        loadModuleWithRecovery('lifeEvents', m => { if (m && typeof m.processNextLifeEvent === 'function') m.processNextLifeEvent(); });
+        return;
+    }
+    if (user && user.pendingTrial) {
+        const pending = user.pendingTrial;
+        loadModuleWithRecovery('crime', m => {
+            if (!m) return;
+            if ((pending?.stage === 'arraignment' || pending?.stage === 'court') && typeof m.showCourtArraignmentModal === 'function') {
+                m.showCourtArraignmentModal();
+            } else if (typeof m.showArrestModal === 'function') {
+                m.showArrestModal(pending?.crime);
             }
         });
         return;
     }
-
     if (user && user.inPrison) {
-        loadModuleWithRecovery('prison', m => {
-            if (m && typeof m.renderPrisonDashboard === 'function') {
-                m.renderPrisonDashboard();
-            }
-        });
+        loadModuleWithRecovery('prison', m => { if (m && typeof m.renderPrisonDashboard === 'function') m.renderPrisonDashboard(); });
         return;
     }
     //Update the Header Bar using the UI Manager

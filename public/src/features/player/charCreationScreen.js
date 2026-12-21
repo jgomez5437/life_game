@@ -506,7 +506,7 @@ export const renderCharCreation = () => {
                                     <span>Health</span>
                                     <span id="god-create-health-val" class="text-emerald-400 font-mono">100%</span>
                                 </div>
-                                <input type="range" id="god-create-health" min="0" max="100" value="100" data-live-target="god-create-health-val" data-live-suffix="%" class="w-full accent-emerald-500">
+                                <input type="range" id="god-create-health" min="1" max="100" value="100" data-live-target="god-create-health-val" data-live-suffix="%" class="w-full accent-emerald-500">
                             </div>
                             <div>
                                 <div class="flex justify-between text-xs text-slate-300 font-bold mb-1">
@@ -639,11 +639,15 @@ export async function submitCharacter() {
         // === 2. DETERMINE INITIAL STATS (SUPPORTING GOD MODE IF UNLOCKED) ===
         let initialStats;
         if (hasPurchasedPack('god_mode') && get('god-create-health')) {
+            const parseSlider = (id, fallback, min = 0) => {
+                const parsed = parseInt(get(id)?.value, 10);
+                return Math.max(min, Math.min(100, Number.isFinite(parsed) ? parsed : fallback));
+            };
             initialStats = {
-                health: Math.max(0, Math.min(100, parseInt(get('god-create-health').value, 10) || 100)),
-                happiness: Math.max(0, Math.min(100, parseInt(get('god-create-happiness').value, 10) || 100)),
-                smarts: Math.max(0, Math.min(100, parseInt(get('god-create-smarts').value, 10) || 50)),
-                looks: Math.max(0, Math.min(100, parseInt(get('god-create-looks').value, 10) || 50))
+                health: parseSlider('god-create-health', 100, 1),
+                happiness: parseSlider('god-create-happiness', 100, 0),
+                smarts: parseSlider('god-create-smarts', 50, 0),
+                looks: parseSlider('god-create-looks', 50, 0)
             };
         } else {
             initialStats = GameLogic.generateRandomStats ? GameLogic.generateRandomStats() : {

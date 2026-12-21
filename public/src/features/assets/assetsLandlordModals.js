@@ -37,8 +37,8 @@ export const openTenantScreening = (propertyId) => {
                 </div>
                 <p class="text-xs text-slate-300 leading-snug">${Utils.escapeHtml(app.desc)}</p>
                 <div class="flex items-center justify-between pt-2 border-t border-slate-700">
-                    <span class="text-[11px] ${app.quality === 'excellent' ? 'text-green-400' : app.quality === 'good' ? 'text-blue-400' : 'text-amber-400'} font-bold uppercase">Credit: ${app.quality}</span>
-                    <button type="button" data-action="acceptTenantLease" data-args="${property.id}, '${app.id}'" class="bg-green-600 hover:bg-green-500 text-white px-3 py-1.5 rounded-lg font-bold text-xs transition">
+                    <span class="text-[11px] ${app.quality === 'excellent' ? 'text-green-400' : app.quality === 'good' ? 'text-blue-400' : 'text-amber-400'} font-bold uppercase">Credit: ${Utils.escapeHtml(app.quality)}</span>
+                    <button type="button" data-action="acceptTenantLease" data-args="${Utils.escapeHtml(String(property.id))}, '${Utils.escapeHtml(String(app.id))}'" class="bg-green-600 hover:bg-green-500 text-white px-3 py-1.5 rounded-lg font-bold text-xs transition">
                         Sign Lease
                     </button>
                 </div>
@@ -73,7 +73,7 @@ export const acceptTenantLease = (propertyId, applicantId) => {
         renderPropertyManager(propertyId);
         UI.showModal("Lease Signed!", `You rented ${Utils.escapeHtml(result.propertyName)} to ${Utils.escapeHtml(result.tenant.name)} for ${Utils.formatMoney(result.tenant.monthlyRent)}/month!`);
     } else {
-        UI.showModal("Lease Error", result.reason);
+        UI.showModal("Lease Error", Utils.escapeHtml(result.reason));
     }
 };
 
@@ -88,7 +88,7 @@ export const evictTenantAction = (propertyId) => {
         renderPropertyManager(propertyId);
         UI.showModal("Tenant Evicted", `You evicted ${Utils.escapeHtml(result.tenantName)} from ${Utils.escapeHtml(result.propertyName)}.`);
     } else {
-        UI.showModal("Eviction Failed", result.reason);
+        UI.showModal("Eviction Failed", Utils.escapeHtml(result.reason));
     }
 };
 
@@ -148,6 +148,9 @@ export const processNextTenantDefaultEvent = () => {
         ? `<div class="text-right mb-1"><span class="inline-block text-[10px] font-bold uppercase tracking-wider px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-slate-300">Event 1 of ${remainingNonReport}</span></div>`
         : '';
 
+    const safeEventPropId = Utils.escapeHtml(String(event.propertyId));
+    const safeEventTenantId = Utils.escapeHtml(String(event.tenantId || ''));
+
     if (event.eventType === 'lease_expiration') {
         const modalHtml = `
             <div class="space-y-3.5">
@@ -166,17 +169,17 @@ export const processNextTenantDefaultEvent = () => {
                 </div>
 
                 <div class="space-y-2">
-                    <button type="button" data-action="renewLeaseSameRate" data-args="${event.propertyId}, '${event.tenantId}', ${event.requestedYears}, ${event.currentRent}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <button type="button" data-action="renewLeaseSameRate" data-args="${safeEventPropId}, '${safeEventTenantId}', ${event.requestedYears}, ${event.currentRent}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                         <span><i class="fas fa-file-contract mr-1.5"></i>Same Rate (${Utils.formatMoney(event.currentRent)}/mo)</span>
                         <span class="text-[11px] text-blue-200">${event.requestedYears}-Yr</span>
                     </button>
 
-                    <button type="button" data-action="renewLeaseWithIncrease" data-args="${event.propertyId}, '${event.tenantId}', ${event.requestedYears}, ${event.increasedRent}" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <button type="button" data-action="renewLeaseWithIncrease" data-args="${safeEventPropId}, '${safeEventTenantId}', ${event.requestedYears}, ${event.increasedRent}" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                         <span><i class="fas fa-chart-line mr-1.5"></i>+5% Increase (${Utils.formatMoney(event.increasedRent)}/mo)</span>
                         <span class="text-[11px] text-green-200">Offer</span>
                     </button>
 
-                    <button type="button" data-action="declineLeaseRenewal" data-args="${event.propertyId}" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <button type="button" data-action="declineLeaseRenewal" data-args="${safeEventPropId}" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                         <span><i class="fas fa-times-circle text-red-400 mr-1.5"></i>Don't Renew</span>
                         <span class="text-[11px] text-slate-400">Vacate</span>
                     </button>
@@ -208,17 +211,17 @@ export const processNextTenantDefaultEvent = () => {
                 </div>
 
                 <div class="space-y-2">
-                    <button type="button" data-action="demandTenantRepairPayment" data-args="${event.propertyId}, '${event.tenantId}', ${event.repairCost}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <button type="button" data-action="demandTenantRepairPayment" data-args="${safeEventPropId}, '${safeEventTenantId}', ${event.repairCost}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                         <span><i class="fas fa-wrench mr-1.5"></i>Ask to Pay Repairs</span>
                         <span class="text-[11px] text-blue-200">Attempt Recovery</span>
                     </button>
 
-                    <button type="button" data-action="forgiveTenantDamage" data-args="${event.propertyId}, '${event.tenantId}'" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <button type="button" data-action="forgiveTenantDamage" data-args="${safeEventPropId}, '${safeEventTenantId}'" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                         <span><i class="fas fa-heart text-amber-400 mr-1.5"></i>Forgive & Absorb Damage</span>
                         <span class="text-[11px] text-slate-400">-10% Cond</span>
                     </button>
 
-                    <button type="button" data-action="evictTenantFromEvent" data-args="${event.propertyId}" class="w-full bg-red-900/50 hover:bg-red-800/70 border border-red-700 text-red-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <button type="button" data-action="evictTenantFromEvent" data-args="${safeEventPropId}" class="w-full bg-red-900/50 hover:bg-red-800/70 border border-red-700 text-red-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                         <span><i class="fas fa-user-slash mr-1.5"></i>Evict Tenant</span>
                         <span class="text-[11px] text-red-300">Vacate</span>
                     </button>
@@ -249,17 +252,17 @@ export const processNextTenantDefaultEvent = () => {
             </div>
 
             <div class="space-y-2">
-                <button type="button" data-action="demandTenantRentPayment" data-args="${event.propertyId}, '${event.tenantId}', ${event.missedAmount}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                <button type="button" data-action="demandTenantRentPayment" data-args="${safeEventPropId}, '${safeEventTenantId}', ${event.missedAmount}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                     <span><i class="fas fa-hand-holding-usd mr-1.5"></i>Ask to Pay Overdue Rent</span>
                     <span class="text-[11px] text-blue-200">Attempt Recovery</span>
                 </button>
 
-                <button type="button" data-action="forgiveTenantRent" data-args="${event.propertyId}, '${event.tenantId}'" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                <button type="button" data-action="forgiveTenantRent" data-args="${safeEventPropId}, '${safeEventTenantId}'" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                     <span><i class="fas fa-heart text-amber-400 mr-1.5"></i>Forgive Debt</span>
                     <span class="text-[11px] text-slate-400">Waive ${Utils.formatMoney(event.missedAmount)}</span>
                 </button>
 
-                <button type="button" data-action="evictTenantFromEvent" data-args="${event.propertyId}" class="w-full bg-red-900/50 hover:bg-red-800/70 border border-red-700 text-red-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                <button type="button" data-action="evictTenantFromEvent" data-args="${safeEventPropId}" class="w-full bg-red-900/50 hover:bg-red-800/70 border border-red-700 text-red-200 font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                     <span><i class="fas fa-user-slash mr-1.5"></i>Evict Tenant</span>
                     <span class="text-[11px] text-red-300">Vacate</span>
                 </button>
@@ -284,11 +287,13 @@ export const demandTenantRepairPayment = (propertyId, tenantId, repairCost) => {
     if (roll < 0.70) {
         addLog(`Asked tenant ${event ? event.tenantName : 'tenant'} to pay for repairs on ${event ? event.propertyName : 'property'}. They agreed and paid ${Utils.formatMoney(repairCost)}!`, 'good');
         UI.updateHeader(user);
+        if (typeof saveGame === 'function') saveGame();
         UI.showModal("Repairs Covered!", `Tenant ${event ? Utils.escapeHtml(event.tenantName) : ''} agreed to pay the ${Utils.formatMoney(repairCost)} for property repairs.`, () => processNextTenantDefaultEvent());
     } else {
         const prop = (user.assets || []).find(a => a.id === propertyId);
-        if (prop) prop.condition = Math.max(0, (prop.condition || 100) - 10);
+        if (prop) prop.condition = Math.max(0, (prop.condition ?? 100) - 10);
         addLog(`Asked tenant ${event ? event.tenantName : 'tenant'} to pay for repairs, but they refused. Property condition decreased by 10%.`, 'bad');
+        if (typeof saveGame === 'function') saveGame();
         UI.showModal("Payment Refused", `Tenant ${event ? Utils.escapeHtml(event.tenantName) : ''} refused to pay for repairs. Property condition decreased by 10%.`, () => processNextTenantDefaultEvent());
     }
 };
@@ -299,9 +304,10 @@ export const forgiveTenantDamage = (propertyId, tenantId) => {
     const event = queue.shift();
 
     const prop = (user.assets || []).find(a => a.id === propertyId);
-    if (prop) prop.condition = Math.max(0, (prop.condition || 100) - 10);
+    if (prop) prop.condition = Math.max(0, (prop.condition ?? 100) - 10);
 
     addLog(`Forgave tenant ${event ? event.tenantName : ''} for property damage on ${event ? event.propertyName : 'property'} (-10% condition).`, 'neutral');
+    if (typeof saveGame === 'function') saveGame();
     UI.hideModal();
     processNextTenantDefaultEvent();
 };
@@ -317,9 +323,11 @@ export const demandTenantRentPayment = (propertyId, tenantId, missedAmount) => {
         user.money += missedAmount;
         addLog(`Demanded overdue rent from ${event ? event.tenantName : 'tenant'}. They paid back ${Utils.formatMoney(missedAmount)}!`, 'good');
         UI.updateHeader(user);
+        if (typeof saveGame === 'function') saveGame();
         UI.showModal("Rent Recovered!", `Tenant ${event ? Utils.escapeHtml(event.tenantName) : ''} apologized and paid the full ${Utils.formatMoney(missedAmount)} in overdue rent.`, () => processNextTenantDefaultEvent());
     } else {
         addLog(`Demanded overdue rent from ${event ? event.tenantName : 'tenant'}, but they were unable to pay ${Utils.formatMoney(missedAmount)}.`, 'bad');
+        if (typeof saveGame === 'function') saveGame();
         UI.showModal("Payment Refused", `Tenant ${event ? Utils.escapeHtml(event.tenantName) : ''} claimed they cannot afford to pay the overdue rent.`, () => processNextTenantDefaultEvent());
     }
 };
@@ -329,6 +337,7 @@ export const forgiveTenantRent = (propertyId, tenantId) => {
     const event = queue.shift();
 
     addLog(`Forgave overdue rent for tenant ${event ? event.tenantName : ''}.`, 'neutral');
+    if (typeof saveGame === 'function') saveGame();
     UI.hideModal();
     processNextTenantDefaultEvent();
 };
@@ -340,7 +349,7 @@ export const evictTenantFromEvent = (propertyId) => {
 
     if (event && event.eventType === 'damage') {
         const prop = (user.assets || []).find(a => a.id === propertyId);
-        if (prop) prop.condition = Math.max(0, (prop.condition || 100) - 10);
+        if (prop) prop.condition = Math.max(0, (prop.condition ?? 100) - 10);
     }
 
     const result = GameLogic.evictTenant(user, propertyId);
@@ -348,9 +357,11 @@ export const evictTenantFromEvent = (propertyId) => {
         state.gameState.pendingTenantEvents = state.gameState.pendingTenantEvents.filter(e => e.propertyId !== propertyId);
     }
     UI.closeAllModals();
+    if (typeof saveGame === 'function') saveGame();
     if (result.success) {
         addLog(`Evicted tenant ${result.tenantName} from ${result.propertyName}. Property is now vacant.`, 'bad');
         UI.updateHeader(user);
+        if (typeof saveGame === 'function') saveGame();
         UI.showModal("Tenant Evicted", `You evicted ${Utils.escapeHtml(result.tenantName)} from ${Utils.escapeHtml(result.propertyName)}. The property is now vacant.`, () => processNextTenantDefaultEvent());
     } else {
         processNextTenantDefaultEvent();
@@ -369,6 +380,7 @@ export const renewLeaseSameRate = (propertyId, tenantId, requestedYears, current
     }
 
     addLog(`Renewed ${event ? event.tenantName : 'tenant'}'s lease on ${event ? event.propertyName : 'property'} for ${requestedYears} year(s) at ${Utils.formatMoney(currentRent)}/mo.`, 'good');
+    if (typeof saveGame === 'function') saveGame();
     UI.hideModal();
     processNextTenantDefaultEvent();
 };
@@ -390,6 +402,7 @@ export const renewLeaseWithIncrease = (propertyId, tenantId, requestedYears, inc
         }
         addLog(`Tenant ${event ? event.tenantName : 'tenant'} accepted the 5% rent increase (${Utils.formatMoney(increasedRent)}/mo) for a ${requestedYears}-year lease on ${event ? event.propertyName : 'property'}!`, 'good');
         UI.updateHeader(user);
+        if (typeof saveGame === 'function') saveGame();
         UI.showModal("Increase Accepted!", `Tenant ${event ? Utils.escapeHtml(event.tenantName) : ''} accepted the 5% rent increase to ${Utils.formatMoney(increasedRent)}/month.`, () => processNextTenantDefaultEvent());
     } else {
         GameLogic.evictTenant(user, propertyId);
@@ -398,6 +411,7 @@ export const renewLeaseWithIncrease = (propertyId, tenantId, requestedYears, inc
         }
         addLog(`Tenant ${event ? event.tenantName : 'tenant'} rejected the 5% rent increase and moved out of ${event ? event.propertyName : 'property'}.`, 'neutral');
         UI.updateHeader(user);
+        if (typeof saveGame === 'function') saveGame();
         UI.showModal("Increase Rejected", `Tenant ${event ? Utils.escapeHtml(event.tenantName) : ''} rejected the 5% rent increase and moved out. The property is now vacant.`, () => processNextTenantDefaultEvent());
     }
 };
@@ -413,6 +427,7 @@ export const declineLeaseRenewal = (propertyId) => {
     }
     addLog(`Declined lease renewal for tenant ${event ? event.tenantName : 'tenant'} on ${event ? event.propertyName : 'property'}. Property is now vacant.`, 'neutral');
     UI.updateHeader(user);
+    if (typeof saveGame === 'function') saveGame();
     UI.hideModal();
     processNextTenantDefaultEvent();
 };

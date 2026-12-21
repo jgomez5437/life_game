@@ -19,6 +19,12 @@ const API_URL = '/api'
 let _saveDebounceTimer = null;
 let _isSaveInFlight = false;
 let _hasPendingSave = false;
+let _pendingSaveResolvers = [];
+
+function _resolvePendingSaves(result) {
+    const resolvers = _pendingSaveResolvers.splice(0);
+    resolvers.forEach(r => r(result));
+}
 
 //updates game info
 export async function updateGameInfo(dbUser, options = {}) {
@@ -155,14 +161,18 @@ async function _executeCloudSave() {
 
     let success = false;
     try {
+        const bodyStr = JSON.stringify(payload);
+        const bodyBytes = typeof TextEncoder !== 'undefined'
+            ? new TextEncoder().encode(bodyStr).length
+            : bodyStr.length;
         const response = await fetch('/api/saveGame', {
             method: 'POST',
-            keepalive: true,
+            keepalive: bodyBytes <= 60000,
             headers: { 
                 'Content-Type': 'application/json',
                 'Authorization': `Bearer ${authToken}`
             },
-            body: JSON.stringify(payload)
+            body: bodyStr
         });
 
         if (response.ok) {
@@ -217,10 +227,11 @@ export async function saveGame(immediate = false) {
             clearTimeout(_saveDebounceTimer);
         }
         return new Promise(resolve => {
+            _pendingSaveResolvers.push(resolve);
             _saveDebounceTimer = setTimeout(async () => {
                 _saveDebounceTimer = null;
                 const result = await _executeCloudSave();
-                resolve(result);
+                _resolvePendingSaves(result);
             }, 400);
         });
     }
@@ -230,7 +241,9 @@ export async function saveGame(immediate = false) {
         clearTimeout(_saveDebounceTimer);
         _saveDebounceTimer = null;
     }
-    return await _executeCloudSave();
+    const result = await _executeCloudSave();
+    _resolvePendingSaves(result);
+    return result;
 }
 
 /**
@@ -244,9 +257,12 @@ export async function flushPendingSave() {
     if (state.gameState && state.gameState.user) {
         saveToSlot();
         if (state.userAuthId) {
-            return await _executeCloudSave();
+            const result = await _executeCloudSave();
+            _resolvePendingSaves(result);
+            return result;
         }
     }
+    _resolvePendingSaves(true);
     return true;
 }
 
@@ -383,6 +399,10 @@ export async function showPurchaseSuccessModal(packId) {
         `;
     }
 
+    const safeTitle = Utils.escapeHtml(title);
+    const safeDesc = Utils.escapeHtml(desc);
+    const safeIcon = /^[a-z0-9\- ]+$/i.test(icon) ? icon : 'fa-gem text-amber-400';
+
     const modalContent = `
         <div class="space-y-4 text-center py-2">
             <!-- Celebratory Top Badge -->
@@ -395,19 +415,19 @@ export async function showPurchaseSuccessModal(packId) {
                     <i class="fas fa-shield-alt"></i> Payment Confirmed
                 </div>
                 <h3 class="text-2xl font-black text-white tracking-wide">
-                    ${title} Unlocked!
+                    ${safeTitle} Unlocked!
                 </h3>
                 <p class="text-xs text-slate-300 mt-2 max-w-sm mx-auto leading-relaxed">
-                    ${desc}
+                    ${safeDesc}
                 </p>
             </div>
 
             <div class="bg-slate-900/90 border border-emerald-500/30 p-3.5 rounded-xl text-left flex items-center gap-3">
                 <div class="w-10 h-10 rounded-xl bg-slate-800 border border-slate-700 flex items-center justify-center text-lg shrink-0">
-                    <i class="fas ${icon}"></i>
+                    <i class="fas ${safeIcon}"></i>
                 </div>
                 <div class="min-w-0 flex-1">
-                    <div class="text-xs font-bold text-white truncate">${title}</div>
+                    <div class="text-xs font-bold text-white truncate">${safeTitle}</div>
                     <div class="text-[11px] text-emerald-400 font-semibold flex items-center gap-1">
                         <i class="fas fa-lock-open text-[9px]"></i> Permanently Active
                     </div>
@@ -485,39 +505,8 @@ export async function fetchCloudSave(user) {
                 return { status: 'no_save', dbUser: data };
             }
 
-            // Handle 404 Not Found (New player) -> Check /api/login in sync mode
+            // Handle 404 Not Found (New player with no cloud save yet)
             if (response.status === 404) {
-                try {
-                    const fallbackResp = await fetch('/api/login', {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Authorization': `Bearer ${authToken}`
-                        },
-                        body: JSON.stringify({
-                            email: user.email,
-                            username: user.nickname || 'Player',
-                            gender: 'male',
-                            city: 'New York'
-                        })
-                    });
-                    if (fallbackResp.ok) {
-                        const fallbackData = await fallbackResp.json();
-                        let parsedFallback = fallbackData?.game_data;
-                        if (typeof parsedFallback === 'string') {
-                            try { parsedFallback = JSON.parse(parsedFallback); } catch (e) {}
-                        }
-                        if (parsedFallback && typeof parsedFallback === 'object' && Object.keys(parsedFallback).length > 0) {
-                            const hasChar = parsedFallback.user || parsedFallback.stats || parsedFallback.name || parsedFallback.username ||
-                                (parsedFallback.slots && typeof parsedFallback.slots === 'object' && Object.values(parsedFallback.slots).some(s => s && (s.data?.user || s.data?.name || s.data?.stats)));
-                            if (hasChar) {
-                                return { status: 'success', dbUser: { ...fallbackData, game_data: parsedFallback } };
-                            }
-                        }
-                    }
-                } catch (e) {
-                    console.warn("Login fallback initialization skipped:", e);
-                }
                 return { status: 'no_save' };
             }
 

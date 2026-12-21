@@ -67,14 +67,14 @@ export const renderPropertyManager = (id) => {
                 </p>
 
                 <div class="grid grid-cols-2 gap-2">
-                    <button type="button" data-action="doPropertyMaintenance" data-args="${property.id}"
+                    <button type="button" data-action="doPropertyMaintenance" data-args="${Utils.escapeHtml(String(property.id))}"
                         ${canMaintain ? '' : 'disabled'}
                         class="${canMaintain ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-2.5 px-3 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition">
                         <span><i class="fas fa-wrench mr-1"></i>Maintain</span>
                         <span class="text-[10px] opacity-90">${Utils.formatMoney(maintenanceCost)}</span>
                     </button>
 
-                    <button type="button" data-action="openPropertyRenovationModal" data-args="${property.id}"
+                    <button type="button" data-action="openPropertyRenovationModal" data-args="${Utils.escapeHtml(String(property.id))}"
                         class="bg-amber-600 hover:bg-amber-500 text-white py-2.5 px-3 rounded-xl font-bold text-xs flex flex-col items-center justify-center gap-0.5 transition">
                         <span><i class="fas fa-hammer mr-1"></i>Renovations</span>
                         <span class="text-[10px] opacity-90">${isRenovatedThisYear ? 'Done This Year' : (isPristine ? '100% Pristine' : 'Boost Cap & Value')}</span>
@@ -117,7 +117,7 @@ export const renderPropertyManager = (id) => {
                         <div class="flex-1 min-w-0 space-y-0.5">
                             <div class="flex justify-between items-center gap-2">
                                 <h4 class="font-bold text-white text-sm truncate">${Utils.escapeHtml(property.tenant.name)}</h4>
-                                <span class="font-bold ${property.tenant.quality === 'excellent' ? 'text-green-400' : property.tenant.quality === 'good' ? 'text-blue-400' : 'text-amber-400'} uppercase text-[10px] bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 shrink-0">${property.tenant.quality}</span>
+                                <span class="font-bold ${property.tenant.quality === 'excellent' ? 'text-green-400' : property.tenant.quality === 'good' ? 'text-blue-400' : 'text-amber-400'} uppercase text-[10px] bg-slate-800 px-1.5 py-0.5 rounded border border-slate-700 shrink-0">${Utils.escapeHtml(property.tenant.quality)}</span>
                             </div>
                             <div class="text-xs text-blue-400 font-semibold">${Utils.escapeHtml(property.tenant.type)}</div>
                             <div class="flex justify-between items-center text-[11px] pt-1 border-t border-slate-800">
@@ -126,12 +126,12 @@ export const renderPropertyManager = (id) => {
                             </div>
                         </div>
                     </div>
-                    <button type="button" data-action="confirmEvictTenant" data-args="${property.id}" class="w-full mt-2.5 bg-red-900/40 hover:bg-red-900/70 border border-red-800 text-red-200 font-bold py-2 rounded-xl text-xs transition">
+                    <button type="button" data-action="confirmEvictTenant" data-args="${Utils.escapeHtml(String(property.id))}" class="w-full mt-2.5 bg-red-900/40 hover:bg-red-900/70 border border-red-800 text-red-200 font-bold py-2 rounded-xl text-xs transition">
                         Evict Tenant
                     </button>
                 ` : `
                     <p class="text-xs text-slate-400 mb-3">Screen tenant applicants to earn passive monthly rental income.</p>
-                    <button type="button" data-action="openTenantScreening" data-args="${property.id}" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition">
+                    <button type="button" data-action="openTenantScreening" data-args="${Utils.escapeHtml(String(property.id))}" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 px-4 rounded-xl text-xs flex items-center justify-center gap-2 transition">
                         <i class="fas fa-bullhorn"></i> Screen & Lease Property
                     </button>
                 `}
@@ -149,7 +149,7 @@ export const renderPropertyManager = (id) => {
                         <span class="text-slate-400">Monthly Payment</span>
                         <span class="text-red-400 font-bold">${Utils.formatMoney(monthlyPayment)}/mo</span>
                     </div>
-                    <button type="button" data-action="payOffMortgage" data-args="${property.id}"
+                    <button type="button" data-action="payOffMortgage" data-args="${Utils.escapeHtml(String(property.id))}"
                         ${canPayOff ? '' : 'disabled'}
                         class="w-full mt-2 ${canPayOff ? 'bg-green-600 hover:bg-green-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-2.5 px-3 rounded-xl font-bold text-xs flex items-center justify-between transition">
                         <span><i class="fas fa-check-circle mr-1.5"></i>Pay Off Mortgage Early</span>
@@ -163,7 +163,7 @@ export const renderPropertyManager = (id) => {
                 `}
             </div>
 
-            <button type="button" data-action="openSellPropertyModal" data-args="${property.id}" class="bg-red-900/40 p-3.5 rounded-xl border border-red-800/50 flex items-center justify-between hover:bg-red-900/60 transition group">
+            <button type="button" data-action="openSellPropertyModal" data-args="${Utils.escapeHtml(String(property.id))}" class="bg-red-900/40 p-3.5 rounded-xl border border-red-800/50 flex items-center justify-between hover:bg-red-900/60 transition group">
                 <div class="flex items-center gap-3">
                     <div class="w-9 h-9 rounded-full bg-red-900/30 flex items-center justify-center text-red-400">
                         <i class="fas fa-dollar-sign"></i>
@@ -215,7 +215,7 @@ export const openPropertyRenovationModal = (id) => {
                         <span class="text-purple-400 font-bold">+${opt.maxCondGain}% Cap</span> ·
                         <span class="text-green-400 font-bold">Up to +${opt.valueBoostRatio * 100}% Val</span>
                     </div>
-                    <button type="button" data-action="doPropertyRenovation" data-args="${property.id}, '${opt.id}'"
+                    <button type="button" data-action="doPropertyRenovation" data-args="${Utils.escapeHtml(String(property.id))}, '${Utils.escapeHtml(String(opt.id))}'"
                         ${canRenovate ? '' : 'disabled'}
                         class="${canRenovate ? 'bg-amber-600 hover:bg-amber-500 text-white' : 'bg-slate-800 text-slate-500 cursor-not-allowed'} px-2.5 py-1.5 rounded-lg font-bold text-xs transition shrink-0">
                         ${btnText}
@@ -464,7 +464,7 @@ export const openSellPropertyModal = (id) => {
     const saleTiers = GameLogic.calculatePropertySaleTiers(property);
 
     const tiersHtml = saleTiers.map(tier => `
-        <button data-action="submitPropertyListing" data-args="${property.id}, '${tier.id}'" ${alreadyListed ? 'disabled' : ''}
+        <button data-action="submitPropertyListing" data-args="${Utils.escapeHtml(String(property.id))}, '${Utils.escapeHtml(String(tier.id))}'" ${alreadyListed ? 'disabled' : ''}
             class="w-full ${alreadyListed ? 'bg-slate-800/50 border-slate-700/60 opacity-50 cursor-not-allowed' : 'bg-slate-800 hover:bg-slate-700 border-slate-700 group'} border p-3.5 rounded-xl flex items-center justify-between text-left transition">
             <div>
                 <h4 class="font-bold text-white text-sm ${alreadyListed ? '' : 'group-hover:text-green-300'} transition">${tier.name}</h4>
@@ -553,10 +553,10 @@ export const submitPropertyListing = (propertyId, tierId) => {
                 </div>
 
                 <div class="grid grid-cols-2 gap-3">
-                    <button type="button" data-action="acceptBuyerOffer" data-args="${property.id}" class="bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-xl text-xs transition">
+                    <button type="button" data-action="acceptBuyerOffer" data-args="${Utils.escapeHtml(String(property.id))}" class="bg-green-600 hover:bg-green-500 text-white font-bold py-3 rounded-xl text-xs transition">
                         Accept Offer
                     </button>
-                    <button type="button" data-action="rejectBuyerOffer" data-args="${property.id}" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-3 rounded-xl text-xs transition">
+                    <button type="button" data-action="rejectBuyerOffer" data-args="${Utils.escapeHtml(String(property.id))}" class="bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-3 rounded-xl text-xs transition">
                         Reject Offer
                     </button>
                 </div>

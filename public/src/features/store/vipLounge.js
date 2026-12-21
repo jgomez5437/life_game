@@ -22,7 +22,8 @@ export function renderVipLoungeModal() {
         return;
     }
 
-    const currentTheme = localStorage.getItem('life_game_theme') || 'dark';
+    let currentTheme = 'dark';
+    try { currentTheme = localStorage.getItem('life_game_theme') || 'dark'; } catch {}
 
     const comingSoonPacks = STORE_PACKS.filter(p => p.status === 'coming_soon');
 
@@ -148,7 +149,7 @@ export function selectTheme(themeName) {
         return;
     }
 
-    localStorage.setItem('life_game_theme', themeName);
+    try { localStorage.setItem('life_game_theme', themeName); } catch {}
     applyTheme(themeName);
 
     if (document.getElementById('settings-modal-root')) {

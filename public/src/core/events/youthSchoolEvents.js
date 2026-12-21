@@ -82,7 +82,7 @@ export const YOUTH_SCHOOL_EVENTS = {
         oncePerLife: true,
         condition: (user) => user.age >= 6 && user.age <= 17,
         getTargetNPC: (user) => {
-            const classmates = (user.relationships || []).filter(r => r.type === 'Classmate' || r.category === 'classmate');
+            const classmates = (user.relationships || []).filter(r => (r.type === 'Classmate' || r.category === 'classmate') && isLivingNPC(r));
             if (classmates.length > 0) {
                 return classmates[Math.floor(Math.random() * classmates.length)];
             }
@@ -302,7 +302,7 @@ export const YOUTH_SCHOOL_EVENTS = {
             badge: "Teen Milestone",
             badgeColor: "bg-indigo-600",
             avatar: targetNPC,
-            narrative: `Your ${targetNPC ? targetNPC.type.toLowerCase() : 'parent'}, ${targetNPC ? targetNPC.name : ''}, took you to an empty mall parking lot to give you your very first driving lesson behind the wheel!`,
+            narrative: `Your ${targetNPC ? (targetNPC.type || 'parent').toLowerCase() : 'parent'}, ${targetNPC ? targetNPC.name : ''}, took you to an empty mall parking lot to give you your very first driving lesson behind the wheel!`,
             options: [
                 {
                     id: "drive_carefully",
@@ -373,7 +373,7 @@ export const YOUTH_SCHOOL_EVENTS = {
         oncePerLife: true,
         condition: (user) => user.age >= 14 && user.age <= 17,
         getTargetNPC: (user) => {
-            const friends = (user.relationships || []).filter(r => r.type === 'Friend' || r.type === 'Classmate' || r.category === 'friend');
+            const friends = (user.relationships || []).filter(r => (r.type === 'Friend' || r.type === 'Classmate' || r.category === 'friend') && isLivingNPC(r));
             return friends.length > 0 ? friends[Math.floor(Math.random() * friends.length)] : null;
         },
         render: (user, targetNPC) => ({
@@ -381,7 +381,7 @@ export const YOUTH_SCHOOL_EVENTS = {
             badge: "Social Scene",
             badgeColor: "bg-purple-600",
             avatar: targetNPC,
-            narrative: `Your ${targetNPC ? targetNPC.type.toLowerCase() : 'friend'}, ${targetNPC ? targetNPC.name : 'a classmate'}, messages you at 11:30 PM: "Everyone is sneaking out to the lake bonfire tonight. Are you coming?!"`,
+            narrative: `Your ${targetNPC ? (targetNPC.type || 'friend').toLowerCase() : 'friend'}, ${targetNPC ? targetNPC.name : 'a classmate'}, messages you at 11:30 PM: "Everyone is sneaking out to the lake bonfire tonight. Are you coming?!"`,
             options: [
                 {
                     id: "sneak_out",
@@ -437,7 +437,7 @@ export const YOUTH_SCHOOL_EVENTS = {
         oncePerLife: true,
         condition: (user) => user.age >= 16 && user.age <= 17,
         getTargetNPC: (user) => {
-            const cohort = (user.relationships || []).filter(r => r.type === 'Classmate' || r.type === 'Friend');
+            const cohort = (user.relationships || []).filter(r => (r.type === 'Classmate' || r.type === 'Friend') && isLivingNPC(r));
             return cohort.length > 0 ? cohort[Math.floor(Math.random() * cohort.length)] : null;
         },
         render: (user, targetNPC) => ({

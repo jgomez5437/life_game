@@ -1,6 +1,6 @@
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
-import { addLog } from '../player/mainScreen.js';
+import { addLog, triggerPlayerDeath } from '../player/mainScreen.js';
 import { saveGame } from '../../core/main.js';
 import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
@@ -9,7 +9,7 @@ import { renderPrisonDashboard } from './prisonScreen.js';
 
 export function openContrabandPhoneModal() {
     const user = state.gameState.user;
-    const relationships = user.relationships || [];
+    const relationships = (user.relationships || []).filter(r => r && !r.isDead && r.lifeStatus !== 'Deceased' && !(typeof r.deathCause === 'string' && r.deathCause.trim() !== ''));
 
     const contactsHtml = relationships.length > 0 ? `
         <div class="space-y-2">
@@ -21,7 +21,7 @@ export function openContrabandPhoneModal() {
                             <span class="font-bold text-white">${Utils.escapeHtml(r.name)}</span>
                             <span class="text-[10px] text-slate-400"> (${Utils.escapeHtml(r.type || r.category)})</span>
                         </div>
-                        <button data-action="submitContrabandPhoneAction" data-args="contact, ${r.id}" class="bg-purple-700 hover:bg-purple-600 text-white font-bold text-[11px] px-2.5 py-1 rounded-lg transition">
+                        <button data-action="submitContrabandPhoneAction" data-args="contact, ${Utils.escapeHtml(String(r.id))}" class="bg-purple-700 hover:bg-purple-600 text-white font-bold text-[11px] px-2.5 py-1 rounded-lg transition">
                             Secret Call / Text
                         </button>
                     </div>
@@ -35,7 +35,7 @@ export function openContrabandPhoneModal() {
             <div class="bg-purple-950/60 border border-purple-800/80 p-3 rounded-xl space-y-1">
                 <div class="font-bold text-white text-base flex items-center justify-between">
                     <span class="flex items-center gap-2"><i class="fas fa-mobile-screen text-amber-400"></i> Smuggled Contraband Phone</span>
-                    <span class="text-xs uppercase font-extrabold text-amber-400">15% RISK</span>
+                    <span class="text-xs uppercase font-extrabold text-amber-400">25% RISK</span>
                 </div>
                 <p class="text-xs text-slate-300">Secretly call family/spouse or contact your appellate legal team directly from your cell mattress.</p>
             </div>
@@ -60,7 +60,7 @@ export function openContrabandPhoneModal() {
             </div>
 
             <div class="text-[11px] text-amber-400/90 italic flex items-center gap-1.5 bg-amber-950/40 p-2 rounded-lg border border-amber-900/50">
-                <i class="fas fa-triangle-exclamation"></i> Guard shakedowns or phone calls carry a 15% risk of discovery (+1 yr sentence penalty & solitary).
+                <i class="fas fa-triangle-exclamation"></i> Guard shakedowns or phone calls carry a 25% risk of discovery (+1 yr sentence penalty & solitary).
             </div>
 
             <button data-action="hideModal" class="w-full bg-slate-700 hover:bg-slate-600 text-slate-200 font-bold py-2.5 rounded-xl text-xs transition border border-slate-600 flex items-center justify-center gap-2">
@@ -84,13 +84,13 @@ export function submitContrabandPhoneAction(action, targetId) {
 
     if (result.caught) {
         addLog(result.msg, 'bad');
-        UI.showModal("Guard Raid!", result.msg);
+        UI.showModal("Guard Raid!", Utils.escapeHtml(result.msg));
     } else if (result.success) {
         addLog(result.msg, 'good');
-        UI.showModal("Phone Call Complete", result.msg);
+        UI.showModal("Phone Call Complete", Utils.escapeHtml(result.msg));
     } else {
         addLog(result.msg, 'bad');
-        UI.showModal("Phone Error", result.msg);
+        UI.showModal("Phone Error", Utils.escapeHtml(result.msg));
     }
 
     if (typeof saveGame === 'function') saveGame();
@@ -165,7 +165,7 @@ export function openDealerSellModal() {
                     <div class="bg-slate-800 p-2.5 rounded-xl border border-slate-700 flex items-center justify-between">
                         <div>
                             <div class="font-bold text-white text-xs flex items-center gap-1.5">
-                                <i class="fas fa-box text-amber-400 text-xs"></i> ${itemName}
+                                <i class="fas fa-box text-amber-400 text-xs"></i> ${Utils.escapeHtml(itemName)}
                             </div>
                             <div class="text-[10px] text-slate-400">Sell Value: <strong class="text-green-400">$${price} Canteen Cash</strong></div>
                         </div>
@@ -206,15 +206,17 @@ export function openDealerSellModal() {
 export function handleSellContrabandAction(itemIndex) {
     const user = state.gameState.user;
     const result = GameLogic.sellContrabandItem(user, parseInt(itemIndex));
+    UI.hideModal();
 
     if (result.success) {
         addLog(result.msg, 'good');
-        UI.showModal("Item Sold", result.msg);
+        UI.showModal("Item Sold", Utils.escapeHtml(result.msg));
     } else {
         addLog(result.msg, 'bad');
-        UI.showModal("Sale Error", result.msg);
+        UI.showModal("Sale Error", Utils.escapeHtml(result.msg));
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -228,14 +230,15 @@ export function handleSolitaryActivity(actType) {
             <div class="text-center space-y-3">
                 <div class="text-4xl">🔒</div>
                 <h4 class="font-bold text-amber-400 text-sm">Isolation Exercise</h4>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
     } else {
         addLog(result.msg, 'bad');
-        UI.showModal("Solitary Activity Error", result.msg);
+        UI.showModal("Solitary Activity Error", Utils.escapeHtml(result.msg));
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -363,10 +366,10 @@ export function openInmateDetailModal(inmateId) {
             <div class="bg-slate-900/60 p-3 rounded-xl border border-slate-800 space-y-1.5">
                 <div class="flex items-center justify-between text-xs">
                     <span class="font-bold text-slate-400">Relationship Status</span>
-                    <span class="font-black text-emerald-400">${inmate.status || 50}%</span>
+                    <span class="font-black text-emerald-400">${inmate.status ?? 50}%</span>
                 </div>
                 <div class="w-full bg-slate-950 h-2 rounded-full overflow-hidden border border-slate-800">
-                    <div class="bg-emerald-500 h-full transition-all duration-300" style="width: ${inmate.status || 50}%"></div>
+                    <div class="bg-emerald-500 h-full transition-all duration-300" style="width: ${inmate.status ?? 50}%"></div>
                 </div>
             </div>
 
@@ -445,6 +448,12 @@ export function executeInmateAttack(targetType, targetId, weaponType) {
     UI.hideModal();
 
     const result = GameLogic.attackPrisonInmate(user, targetType, targetId, weaponType);
+    if (!GameLogic.isAlive(user)) {
+        addLog(result.msg, 'bad');
+        triggerPlayerDeath(user, 'injuries sustained in a prison fight.');
+        if (typeof saveGame === 'function') saveGame();
+        return;
+    }
 
     if (result.killed) {
         addLog(result.msg, 'bad');
@@ -452,7 +461,7 @@ export function executeInmateAttack(targetType, targetId, weaponType) {
             <div class="text-center space-y-3">
                 <div class="text-5xl">🩸</div>
                 <h3 class="text-lg font-black text-red-500 uppercase tracking-wide">FATAL INMATE HOMICIDE</h3>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
     } else if (result.solitary) {
@@ -461,7 +470,7 @@ export function executeInmateAttack(targetType, targetId, weaponType) {
             <div class="text-center space-y-3">
                 <div class="text-4xl">🚨</div>
                 <h3 class="text-base font-bold text-red-500 uppercase tracking-wide">Sent to Solitary Confinement</h3>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
     } else if (result.success) {
@@ -470,7 +479,7 @@ export function executeInmateAttack(targetType, targetId, weaponType) {
             <div class="text-center space-y-3">
                 <div class="text-4xl">🥊</div>
                 <h3 class="text-base font-bold text-emerald-400">Inmate Overpowered</h3>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
     } else {
@@ -479,11 +488,12 @@ export function executeInmateAttack(targetType, targetId, weaponType) {
             <div class="text-center space-y-3">
                 <div class="text-4xl">🤕</div>
                 <h3 class="text-base font-bold text-red-400">Overpowered in Brawl</h3>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 

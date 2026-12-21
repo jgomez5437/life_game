@@ -9,7 +9,8 @@ import {
     hasDangerousKeys,
     checkPayloadSize,
     validateInitialUserPayload,
-    MAX_FEEDBACK_PAYLOAD_BYTES
+    MAX_FEEDBACK_PAYLOAD_BYTES,
+    MAX_VALIDATION_NODES
 } from '../../api/lib/validation.js';
 import {
     checkRateLimit,
@@ -22,6 +23,7 @@ import { setTestAuthVerifier } from '../../api/lib/verifyAuth.js';
 import feedbackHandler from '../../api/feedback.js';
 import loginHandler from '../../api/login.js';
 import saveGameHandler from '../../api/saveGame.js';
+import loadHandler from '../../api/load.js';
 import getPurchasesHandler from '../../api/getPurchases.js';
 import webhookHandler from '../../api/stripe-webhook.js';
 import { resolveOrigin } from '../../api/create-checkout-session.js';
@@ -95,8 +97,11 @@ describe('Security Hardening & Production Readiness', () => {
             expect(hasDangerousKeys(deep)).toBe(true);
         });
 
-        test('hasDangerousKeys rejects payloads with excessive object node counts (> 10000)', () => {
-            const hugeArray = Array.from({ length: 10500 }, () => ({ a: 1 }));
+        test('hasDangerousKeys allows 12000 nodes and rejects payloads exceeding MAX_VALIDATION_NODES', () => {
+            const validLargeArray = Array.from({ length: 12000 }, () => ({ a: 1 }));
+            expect(hasDangerousKeys({ items: validLargeArray })).toBe(false);
+
+            const hugeArray = Array.from({ length: MAX_VALIDATION_NODES + 500 }, () => ({ a: 1 }));
             expect(hasDangerousKeys({ items: hugeArray })).toBe(true);
         });
 
@@ -162,9 +167,58 @@ describe('Security Hardening & Production Readiness', () => {
             delete process.env.VERCEL_BRANCH_URL;
 
             expect(resolveOrigin({ headers: { origin: 'https://evil-phish.vercel.app' } })).toBe('https://startalife.app');
+            expect(resolveOrigin({ headers: { origin: 'https://startalife-evil.vercel.app' } })).toBe('https://startalife.app');
+            expect(resolveOrigin({ headers: { origin: 'https://life-game-phish.vercel.app' } })).toBe('https://startalife.app');
             expect(resolveOrigin({ headers: { origin: 'http://localhost:5173' } })).toBe('https://startalife.app');
             expect(resolveOrigin({ headers: { origin: 'https://startalife.app' } })).toBe('https://startalife.app');
+
+            process.env.VERCEL_BRANCH_URL = 'life-game-git-main-jgomez5437.vercel.app';
             expect(resolveOrigin({ headers: { origin: 'https://life-game-git-main-jgomez5437.vercel.app' } })).toBe('https://life-game-git-main-jgomez5437.vercel.app');
+        });
+
+        test('enforces pre-auth IP rate limiting before calling verifyAuth', async () => {
+            let verifyCalls = 0;
+            setTestAuthVerifier(async () => {
+                verifyCalls++;
+                throw new Error('Invalid token');
+            });
+
+            // PRE_AUTH_RATE_LIMIT_CONFIGS.login is 60 req/min per IP
+            for (let i = 0; i < 60; i++) {
+                const { req, res } = createMockReqRes({
+                    method: 'POST',
+                    body: {},
+                    headers: { 'x-real-ip': '203.0.113.55', authorization: 'Bearer bad' }
+                });
+                await loginHandler(req, res);
+                expect(res._getStatusCode()).toBe(401);
+            }
+            expect(verifyCalls).toBe(60);
+
+            const { req, res } = createMockReqRes({
+                method: 'POST',
+                body: {},
+                headers: { 'x-real-ip': '203.0.113.55', authorization: 'Bearer bad' }
+            });
+            await loginHandler(req, res);
+            expect(res._getStatusCode()).toBe(429);
+            expect(verifyCalls).toBe(60);
+        });
+
+        test('sets Cache-Control: no-store on private API endpoints (load, getPurchases, login)', async () => {
+            setTestAuthVerifier(async () => { throw new Error('Unauthorized'); });
+
+            const loadPair = createMockReqRes({ method: 'GET' });
+            await loadHandler(loadPair.req, loadPair.res);
+            expect(loadPair.res.getHeader('cache-control')).toBe('no-store');
+
+            const purchasesPair = createMockReqRes({ method: 'GET' });
+            await getPurchasesHandler(purchasesPair.req, purchasesPair.res);
+            expect(purchasesPair.res.getHeader('cache-control')).toBe('no-store');
+
+            const loginPair = createMockReqRes({ method: 'POST', body: {} });
+            await loginHandler(loginPair.req, loginPair.res);
+            expect(loginPair.res.getHeader('cache-control')).toBe('no-store');
         });
     });
 

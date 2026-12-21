@@ -1,6 +1,7 @@
 import { sql } from '@vercel/postgres';
 import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit } from './lib/rateLimit.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './lib/rateLimit.js';
+import { getActivePurchases } from './lib/purchasesDb.js';
 import { isValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, sanitizeEntitlements, injectVerifiedPurchases, sanitizeAccountAchievements, mergeServerAchievements, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES } from './lib/validation.js';
 
 export { isValidSlotId, hasDangerousKeys, isValidSnapshotsArray, isValidSlotsObject, sanitizeEntitlements, injectVerifiedPurchases, sanitizeAccountAchievements, mergeServerAchievements, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES };
@@ -9,6 +10,10 @@ export default async function handler(request, response) {
   // 1. Only allow POST requests
   if (request.method !== 'POST') {
     return response.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  if (!checkPreAuthRateLimit(request, response, 'saveGame')) {
+    return;
   }
 
   let authUserId;
@@ -54,7 +59,7 @@ export default async function handler(request, response) {
       return response.status(400).json({ error: 'Invalid activeSlotId' });
     }
 
-    if (game_data.slots !== undefined && !isValidSlotsObject(game_data.slots, 10)) {
+    if (game_data.slots !== undefined && !isValidSlotsObject(game_data.slots, 10, { skipDangerousKeysCheck: true })) {
       return response.status(400).json({ error: 'Invalid or oversized slots object' });
     }
 
@@ -63,27 +68,11 @@ export default async function handler(request, response) {
     }
 
     // 4. Entitlement enforcement: strip client-sent purchases and replace
-    //    with DB-authoritative entitlements from user_purchases table.
+    //    with DB-authoritative active entitlements from user_purchases table.
     //    This prevents players from self-granting paid features via DevTools.
     sanitizeEntitlements(game_data);
 
-    let verifiedPurchases = [];
-    try {
-      const purchaseResult = await sql`
-        SELECT DISTINCT pack_id
-        FROM user_purchases
-        WHERE auth0_id = ${authUserId};
-      `;
-      verifiedPurchases = purchaseResult.rows.map(row => row.pack_id);
-    } catch (purchaseErr) {
-      // Only treat missing user_purchases table (42P01) as empty entitlements.
-      // Transient DB errors must fail the save rather than wiping player purchases.
-      if (purchaseErr?.code === '42P01') {
-        console.warn('user_purchases table does not exist yet; defaulting to empty purchases.');
-      } else {
-        throw purchaseErr;
-      }
-    }
+    const verifiedPurchases = await getActivePurchases(authUserId);
 
     injectVerifiedPurchases(game_data, verifiedPurchases);
 

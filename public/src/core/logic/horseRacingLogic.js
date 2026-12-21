@@ -354,7 +354,7 @@ export function runHorseRace(
     }
 
     const selectedHorse = horses.find(h => h && h.lane === Number(selectedLane));
-    if (!selectedHorse) {
+    if (!selectedHorse || !Number.isFinite(Number(selectedHorse.odds)) || Number(selectedHorse.odds) <= 0) {
         return { success: false, msg: 'Please select a valid horse to bet on.' };
     }
 
@@ -376,7 +376,7 @@ export function runHorseRace(
     const hasPrecomputed = Boolean(
         precomputedSimulation
         && Array.isArray(precomputedSimulation.finishingOrder)
-        && precomputedSimulation.finishingOrder.length > 0
+        && precomputedSimulation.finishingOrder.some(h => h && h.lane === selectedHorse.lane)
         && precomputedSimulation.winner
     );
 
@@ -395,6 +395,9 @@ export function runHorseRace(
     }
 
     const selectedFinishRank = simulation.finishingOrder.findIndex(h => h.lane === selectedHorse.lane) + 1;
+    if (selectedFinishRank <= 0) {
+        return { success: false, msg: 'Could not determine horse finish position.' };
+    }
     const isWin = winner.lane === selectedHorse.lane;
     const isLongshotWin = isWin && selectedHorse.odds >= HORSE_RACE_LONGSHOT_MIN_ODDS;
 

@@ -17,6 +17,14 @@ export const BUSINESS_UPGRADES = [
 
 // ─── SHARED FORECAST CALCULATOR ──────────────────────────────────────────────
 
+export function getSellingPriceBounds(user, ind) {
+    const upgrades = Array.isArray(user?.businessUpgrades) ? user.businessUpgrades : [];
+    const base = ind?.unitPrice || 10;
+    const minPrice = Math.max(1, Math.floor(base * 0.25));
+    const maxPrice = Math.max(minPrice, Math.floor(base * (upgrades.includes('rd_lab') ? 4.0 : 2.5)));
+    return { minPrice, maxPrice };
+}
+
 export function computeQuarterlyForecast(user) {
     const indKey = user.industry || 'tech_saas';
     const ind = BUSINESS_INDUSTRIES[indKey] || BUSINESS_INDUSTRIES.tech_saas;
@@ -26,15 +34,27 @@ export function computeQuarterlyForecast(user) {
     const upgrades = Array.isArray(user.businessUpgrades) ? user.businessUpgrades : [];
 
     const maxProduction = Math.floor((user.employees || 1) * ind.capacityPerEmployee * hq.capacityBonus);
-    const effectiveProd = Math.min(user.productionTarget || 0, maxProduction);
+    const clampVal = (v, min, max, fallback) => {
+        const n = Number(v);
+        return Number.isFinite(n) ? Math.max(min, Math.min(max, n)) : fallback;
+    };
+    const { minPrice, maxPrice } = getSellingPriceBounds(user, ind);
+    const minSalary = Math.floor((ind.baseSalary || 40000) * 0.5);
+    const maxSalary = Math.floor((ind.baseSalary || 40000) * 2.5);
+    const clampedProd = clampVal(user.productionTarget, 0, maxProduction, 0);
+    const clampedPrice = clampVal(user.sellingPrice, minPrice, maxPrice, ind.unitPrice || 10);
+    const clampedSalary = clampVal(user.salaryOffer, minSalary, maxSalary, ind.baseSalary || 40000);
+    const clampedCeo = clampVal(user.ceoSalary, 0, 100000, 0);
+    const effectiveProd = clampedProd;
     const unitCostMod = upgrades.includes('qa_automation') ? 0.80 : 1.0;
 
-    const prodCost = effectiveProd * (ind.unitCost * supplier.costMod * unitCostMod);
-    const empWages = (user.employees || 1) * (user.salaryOffer || 0) * 3;
-    const ceoWages = (user.ceoSalary || 0) * 3;
+    const unitProdCost = ind.unitCost * supplier.costMod * unitCostMod;
+    const prodCost = effectiveProd * unitProdCost;
+    const empWages = (user.employees || 1) * clampedSalary * 3;
+    const ceoWages = clampedCeo * 3;
     const totalExpenses = prodCost + empWages + ceoWages + overhead.totalQuarterly;
 
-    const priceRatio = (user.sellingPrice || 0) > 0 ? ind.unitPrice / user.sellingPrice : 1;
+    const priceRatio = clampedPrice > 0 ? ind.unitPrice / clampedPrice : 1;
     const priceFactor = Math.pow(priceRatio, 1.4);
     const repFactor = 0.5 + ((user.businessReputation || 50) / 100);
 
@@ -52,7 +72,7 @@ export function computeQuarterlyForecast(user) {
     const policyDemandFactor = Math.max(0.5, 1 + (Number(user?.politicalCareer?.activePolicies?.businessBoom) || 0));
     const estDemand = Math.floor(ind.baseDemand * repFactor * priceFactor * mktBoost * policyDemandFactor);
     const estSold = Math.min((user.inventory || 0) + effectiveProd, estDemand);
-    const estRev = estSold * (user.sellingPrice || 0);
+    const estRev = estSold * clampedPrice;
     const estProfit = estRev - totalExpenses;
     const maxInventory = ind.baseDemand * (upgrades.includes('warehouse') ? 4 : 2);
 
@@ -63,6 +83,8 @@ export function computeQuarterlyForecast(user) {
         overhead,
         maxProduction,
         effectiveProd,
+        unitProdCost,
+        clampedPrice,
         prodCost,
         empWages,
         ceoWages,
@@ -378,8 +400,7 @@ export function renderTabOperations(user, ind, hq, overhead) {
 // ─── TAB 3: SALES & MARKETING ────────────────────────────────────────────────
 
 export function renderTabMarketing(user, ind) {
-    const minPrice = Math.floor(ind.unitPrice * 0.4);
-    const maxPrice = Math.floor(ind.unitPrice * (user.businessUpgrades.includes('rd_lab') ? 4.5 : 3.0));
+    const { minPrice, maxPrice } = getSellingPriceBounds(user, ind);
     const forecast = computeQuarterlyForecast(user);
     const prUpgrade = BUSINESS_UPGRADES.find(u => u.id === 'marketing_boost');
 
@@ -691,10 +712,20 @@ export function updateDashboardCalculations() {
     if (!user || !user.hasBusiness) return;
 
     const get = id => document.getElementById(id);
-    if (get('num-prod'))   user.productionTarget = parseInt(get('num-prod').value, 10) || 0;
-    if (get('num-price'))  user.sellingPrice     = parseInt(get('num-price').value, 10) || 0;
-    if (get('num-salary')) user.salaryOffer      = parseInt(get('num-salary').value, 10) || 0;
-    if (get('num-ceo'))    user.ceoSalary        = parseInt(get('num-ceo').value, 10) || 0;
+    const ind = BUSINESS_INDUSTRIES[user.industry || 'tech_saas'] || BUSINESS_INDUSTRIES.tech_saas;
+    const hq = HQ_TIERS.find(h => h.id === user.hqTier) || HQ_TIERS[0];
+    const maxProduction = Math.floor((user.employees || 1) * ind.capacityPerEmployee * hq.capacityBonus);
+    const { minPrice, maxPrice } = getSellingPriceBounds(user, ind);
+    const minSalary = Math.floor((ind.baseSalary || 40000) * 0.5);
+    const maxSalary = Math.floor((ind.baseSalary || 40000) * 2.5);
+    const clampInput = (el, min, max, fallback) => {
+        const parsed = parseInt(el.value, 10);
+        return Math.max(min, Math.min(max, Number.isFinite(parsed) ? parsed : fallback));
+    };
+    if (get('num-prod'))   user.productionTarget = clampInput(get('num-prod'), 0, maxProduction, 0);
+    if (get('num-price'))  user.sellingPrice     = clampInput(get('num-price'), minPrice, maxPrice, ind.unitPrice || 10);
+    if (get('num-salary')) user.salaryOffer      = clampInput(get('num-salary'), minSalary, maxSalary, ind.baseSalary || 40000);
+    if (get('num-ceo'))    user.ceoSalary        = clampInput(get('num-ceo'), 0, 100000, 0);
 
     const f = computeQuarterlyForecast(user);
     const lowCash = f.totalExpenses > (user.compCash || 0);

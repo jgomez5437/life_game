@@ -414,4 +414,88 @@ describe('Stripe verify-checkout-session Security & Anti-Hijacking', () => {
         expect(res._getJsonBody().verified).toBe(false);
         expect(res._getJsonBody().error).toContain('Invalid payment amounts');
     });
+
+    test('REFUND REPLAY GUARD: rejects paid session whose latest_charge was refunded', async () => {
+        mockRetrieve = async () => ({
+            id: 'cs_test_refunded_charge',
+            payment_status: 'paid',
+            amount_total: 299,
+            currency: 'usd',
+            metadata: { pack_id: 'god_mode', user_auth_id: 'auth0|alice' },
+            payment_intent: {
+                id: 'pi_test_refunded',
+                latest_charge: {
+                    id: 'ch_test_refunded',
+                    refunded: true,
+                    amount_refunded: 299,
+                    disputed: false
+                }
+            }
+        });
+
+        const { req, res } = createMockReqRes({
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer token_alice' },
+            body: { sessionId: 'cs_test_refunded_charge' }
+        });
+        await verifyHandler(req, res);
+        expect(res._getStatusCode()).toBe(400);
+        expect(res._getJsonBody().verified).toBe(false);
+        expect(res._getJsonBody().error).toContain('refunded or disputed');
+    });
+
+    test('DISPUTE REPLAY GUARD: rejects paid session whose latest_charge is disputed', async () => {
+        mockRetrieve = async () => ({
+            id: 'cs_test_disputed_charge',
+            payment_status: 'paid',
+            amount_total: 299,
+            currency: 'usd',
+            metadata: { pack_id: 'god_mode', user_auth_id: 'auth0|alice' },
+            payment_intent: {
+                id: 'pi_test_disputed',
+                latest_charge: {
+                    id: 'ch_test_disputed',
+                    refunded: false,
+                    amount_refunded: 0,
+                    disputed: true
+                }
+            }
+        });
+
+        const { req, res } = createMockReqRes({
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer token_alice' },
+            body: { sessionId: 'cs_test_disputed_charge' }
+        });
+        await verifyHandler(req, res);
+        expect(res._getStatusCode()).toBe(400);
+        expect(res._getJsonBody().verified).toBe(false);
+        expect(res._getJsonBody().error).toContain('refunded or disputed');
+    });
+
+    test('FAIL-CLOSED DB WRITE: returns 500 if POSTGRES_URL is configured and DB write fails', async () => {
+        const origPg = process.env.POSTGRES_URL;
+        process.env.POSTGRES_URL = 'postgres://invalid:invalid@127.0.0.1:1/nonexistent';
+        try {
+            mockRetrieve = async () => ({
+                id: 'cs_test_db_write_fail',
+                payment_status: 'paid',
+                amount_total: 299,
+                currency: 'usd',
+                metadata: { pack_id: 'god_mode', user_auth_id: 'auth0|alice' }
+            });
+
+            const { req, res } = createMockReqRes({
+                method: 'POST',
+                headers: { 'Authorization': 'Bearer token_alice' },
+                body: { sessionId: 'cs_test_db_write_fail' }
+            });
+            await verifyHandler(req, res);
+            expect(res._getStatusCode()).toBe(500);
+            expect(res._getJsonBody().verified).toBe(false);
+        } finally {
+            if (origPg === undefined) delete process.env.POSTGRES_URL;
+            else process.env.POSTGRES_URL = origPg;
+        }
+    });
 });

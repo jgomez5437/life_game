@@ -328,18 +328,20 @@ export const openTradeInModal = (carId, paint) => {
     const vehicleRowsHtml = userVehicles.map(v => {
         const trade = GameLogic.calculateTradeInValue(v);
 
-        const cashDue = Math.max(0, car.price - trade.netEquity);
+        const shortfall = trade.shortfall || 0;
+        const cashDue = Math.max(0, car.price - trade.netEquity) + shortfall;
         const canAffordCash = user.money >= cashDue;
 
-        const remainingDown = Math.max(0, baseLoanInfo.downPayment - trade.netEquity);
+        const remainingDown = Math.max(0, baseLoanInfo.downPayment - trade.netEquity) + shortfall;
         const canAffordDown = user.money >= remainingDown;
 
         const excessEquity = Math.max(0, trade.netEquity - baseLoanInfo.downPayment);
         const adjustedPrincipal = Math.max(0, baseLoanInfo.principal - excessEquity);
         const adjustedLoan = adjustedPrincipal > 0
-            ? GameLogic.calculateAutoLoan(adjustedPrincipal + remainingDown, remainingDown > 0 ? (remainingDown / (adjustedPrincipal + remainingDown)) : 0, 4)
+            ? GameLogic.calculateAutoLoan(adjustedPrincipal + Math.max(0, baseLoanInfo.downPayment - trade.netEquity), Math.max(0, baseLoanInfo.downPayment - trade.netEquity) > 0 ? (Math.max(0, baseLoanInfo.downPayment - trade.netEquity) / (adjustedPrincipal + Math.max(0, baseLoanInfo.downPayment - trade.netEquity))) : 0, 4)
             : { monthlyPayment: 0 };
         const monthlyEst = adjustedPrincipal > 0 ? adjustedLoan.monthlyPayment : 0;
+        const canFinance = adjustedPrincipal > 0 && canAffordDown && GameLogic.canAffordAutoLoan(user, monthlyEst, { excludeAssetId: v.id });
 
         return `
             <div class="bg-slate-800 p-3 rounded-xl border border-slate-700 flex flex-col gap-2">
@@ -356,6 +358,7 @@ export const openTradeInModal = (carId, paint) => {
                     <div class="text-right shrink-0">
                         <div class="text-xs text-green-400 font-bold">+${Utils.formatMoney(trade.netEquity)} Credit</div>
                         ${trade.loanPayoff > 0 ? `<div class="text-[10px] text-red-400">-${Utils.formatMoney(trade.loanPayoff)} payoff</div>` : ''}
+                        ${shortfall > 0 ? `<div class="text-[10px] text-amber-400 font-semibold">+${Utils.formatMoney(shortfall)} shortfall due</div>` : ''}
                     </div>
                 </div>
 
@@ -366,9 +369,9 @@ export const openTradeInModal = (carId, paint) => {
                         Cash (${Utils.formatMoney(cashDue)})
                     </button>
                     <button type="button" data-action="executeTradeInPurchase" data-args="${car.id}, ${v.id}, 'loan', '${color}'"
-                        ${canAffordDown ? '' : 'disabled'}
-                        class="${canAffordDown ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-1.5 px-2 rounded-lg font-bold text-[11px] transition">
-                        Finance (${Utils.formatMoney(remainingDown)} · ${Utils.formatMoney(monthlyEst)}/mo)
+                        ${canFinance ? '' : 'disabled'}
+                        class="${canFinance ? 'bg-blue-600 hover:bg-blue-500 text-white' : 'bg-slate-700 text-slate-500 cursor-not-allowed'} py-1.5 px-2 rounded-lg font-bold text-[11px] transition">
+                        ${adjustedPrincipal <= 0 ? 'No Loan Needed' : `Finance (${Utils.formatMoney(remainingDown)} · ${Utils.formatMoney(monthlyEst)}/mo)`}
                     </button>
                 </div>
             </div>
@@ -421,13 +424,14 @@ export const executeTradeInPurchase = (carId, tradeInAssetId, method, paint) => 
 
     const tradeAsset = user.assets[tradeIndex];
     const trade = GameLogic.calculateTradeInValue(tradeAsset);
+    const shortfall = trade.shortfall || 0;
     const wasPrimary = !!tradeAsset.isPrimary;
     const hasOtherPrimary = user.assets.some(a => a.category === 'vehicle' && a.id !== tradeAsset.id && a.isPrimary);
 
     if (method === 'cash') {
-        const cashDue = Math.max(0, car.price - trade.netEquity);
+        const cashDue = Math.max(0, car.price - trade.netEquity) + shortfall;
         if (user.money < cashDue) {
-            UI.showModal("Insufficient Funds", `You need at least ${Utils.formatMoney(cashDue)} cash after trade-in.`);
+            UI.showModal("Insufficient Funds", `You need at least ${Utils.formatMoney(cashDue)} cash after trade-in${shortfall > 0 ? ` (includes ${Utils.formatMoney(shortfall)} loan shortfall)` : ''}.`);
             return;
         }
 
@@ -447,17 +451,18 @@ export const executeTradeInPurchase = (carId, tradeInAssetId, method, paint) => 
         UI.showModal("Trade-In Successful!", `You traded in your ${Utils.escapeHtml(vehicleLabel(tradeAsset))} for ${Utils.formatMoney(trade.netEquity)} credit and paid ${Utils.formatMoney(cashDue)} cash for your new ${Utils.escapeHtml(vehicleLabel(newAsset))}!`);
     } else {
         const baseLoanInfo = GameLogic.calculateAutoLoan(car.price, 0.15, 4);
-        const remainingDown = Math.max(0, baseLoanInfo.downPayment - trade.netEquity);
+        const baseDown = Math.max(0, baseLoanInfo.downPayment - trade.netEquity);
+        const remainingDown = baseDown + shortfall;
 
         if (user.money < remainingDown) {
-            UI.showModal("Insufficient Funds", `You need at least ${Utils.formatMoney(remainingDown)} cash for the down payment.`);
+            UI.showModal("Insufficient Funds", `You need at least ${Utils.formatMoney(remainingDown)} cash for the down payment${shortfall > 0 ? ` (includes ${Utils.formatMoney(shortfall)} loan shortfall)` : ''}.`);
             return;
         }
 
         const excessEquity = Math.max(0, trade.netEquity - baseLoanInfo.downPayment);
         const adjustedPrincipal = Math.max(0, baseLoanInfo.principal - excessEquity);
         const adjustedLoan = adjustedPrincipal > 0
-            ? GameLogic.calculateAutoLoan(adjustedPrincipal + remainingDown, remainingDown > 0 ? (remainingDown / (adjustedPrincipal + remainingDown)) : 0, 4)
+            ? GameLogic.calculateAutoLoan(adjustedPrincipal + baseDown, baseDown > 0 ? (baseDown / (adjustedPrincipal + baseDown)) : 0, 4)
             : { monthlyPayment: 0, annualRate: baseLoanInfo.annualRate };
 
         if (adjustedPrincipal > 0 && GameLogic.canAffordAutoLoan) {
@@ -469,7 +474,6 @@ export const executeTradeInPurchase = (carId, tradeInAssetId, method, paint) => 
         }
 
         user.money -= remainingDown;
-
 
         const newAsset = createVehicle(user, car, paint, wasPrimary || !hasOtherPrimary, adjustedPrincipal > 0 ? {
             principal: adjustedPrincipal,

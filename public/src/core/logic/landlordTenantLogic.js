@@ -6,14 +6,14 @@ import { getRandomFirstName, getRandomLastName } from './npcGeneratorLogic.js';
 
 export function calculateTotalRentalIncome(assets, user = null) {
     if (!Array.isArray(assets)) return 0;
+    const managerHired = isPropertyManagerHired(user);
     const gross = assets.reduce((sum, asset) => {
-        if (asset.category === 'property' && asset.isRented && asset.tenant && asset.tenant.monthlyRent) {
-            return sum + asset.tenant.monthlyRent;
-        }
-        return sum;
+        if (!asset || asset.category !== 'property' || !asset.isRented || !asset.tenant || !asset.tenant.monthlyRent) return sum;
+        if (!managerHired && asset.tenant.renewalPending) return sum;
+        return sum + asset.tenant.monthlyRent;
     }, 0);
     // A hired property manager keeps a fee on all rent collected
-    if (isPropertyManagerHired(user)) {
+    if (managerHired) {
         return gross - Math.round(gross * PROPERTY_MANAGER_FEE_RATE);
     }
     return gross;
@@ -388,6 +388,7 @@ export function hirePropertyManager(user, candidate = null) {
 }
 
 export function firePropertyManager(user) {
+    if (!isAlive(user)) return { success: false, reason: "Cannot manage properties while dead or at 0 HP." };
     if (!isPropertyManagerHired(user)) return { success: false, reason: "You don't have a property manager." };
     const name = user.propertyManager.name;
     user.propertyManager = null;
@@ -555,6 +556,9 @@ export function getPendingManagerRepairs(user) {
 }
 
 export function resolveManagerRepair(user, repairId, approve) {
+    if (!isAlive(user)) {
+        return { success: false, reason: "Cannot manage properties while dead or at 0 HP." };
+    }
     if (!isPropertyManagerHired(user) || !user.propertyManager.lastReport) {
         return { success: false, reason: "No property manager report found." };
     }

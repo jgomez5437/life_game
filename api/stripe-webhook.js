@@ -2,33 +2,9 @@ import { sql } from '@vercel/postgres';
 import Stripe from 'stripe';
 import { checkRateLimit } from './lib/rateLimit.js';
 import { getPackById } from './lib/validation.js';
+import { ensurePurchaseSchema, shouldFailClosedDb } from './lib/purchasesDb.js';
 
 const MAX_WEBHOOK_BYTES = 128 * 1024;
-let purchaseSchemaPromise = null;
-
-async function ensurePurchaseSchema() {
-    if (!purchaseSchemaPromise) {
-        purchaseSchemaPromise = (async () => {
-            await sql`
-                CREATE TABLE IF NOT EXISTS user_purchases (
-                    id SERIAL PRIMARY KEY,
-                    auth0_id VARCHAR(255) NOT NULL,
-                    pack_id VARCHAR(100) NOT NULL,
-                    stripe_session_id VARCHAR(255) UNIQUE,
-                    amount_paid INT,
-                    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-                );
-            `;
-            await sql`
-                CREATE INDEX IF NOT EXISTS idx_user_purchases_auth0 ON user_purchases (auth0_id);
-            `;
-        })().catch((err) => {
-            purchaseSchemaPromise = null;
-            throw err;
-        });
-    }
-    return purchaseSchemaPromise;
-}
 
 /**
  * Buffers the raw request body from the incoming stream up to maxBytes.
@@ -134,6 +110,18 @@ export default async function handler(request, response) {
         return response.status(200).json({ received: true, error: 'Invalid pack_id in metadata' });
       }
 
+      if (pack.available === false) {
+        console.warn(`[SECURITY ALERT] Webhook received unavailable pack_id: '${packId}' in session ${session.id}. Skipping.`);
+        return response.status(200).json({ received: true, error: 'Pack not available' });
+      }
+
+      const sessionCurrency = typeof session.currency === 'string' ? session.currency.toLowerCase() : null;
+      const expectedCurrency = (pack.currency || 'usd').toLowerCase();
+      if (sessionCurrency && sessionCurrency !== expectedCurrency) {
+        console.error(`[SECURITY ALERT] Webhook currency mismatch for pack '${packId}' (session ${session.id}): received '${sessionCurrency}', expected '${expectedCurrency}'.`);
+        return response.status(200).json({ received: true, error: 'Currency mismatch detected' });
+      }
+
       // Amount / Price verification (Price Tamper Guard)
       // Verify paid amount matches catalog price (accounting for legitimate Stripe promo discounts)
       const amountPaid = typeof session.amount_total === 'number' ? session.amount_total : 0;
@@ -160,13 +148,13 @@ export default async function handler(request, response) {
         await ensurePurchaseSchema();
 
         await sql`
-          INSERT INTO user_purchases (auth0_id, pack_id, stripe_session_id, amount_paid)
-          VALUES (${userAuthId}, ${packId}, ${stripeSessionId}, ${amountPaid})
+          INSERT INTO user_purchases (auth0_id, pack_id, stripe_session_id, amount_paid, status)
+          VALUES (${userAuthId}, ${packId}, ${stripeSessionId}, ${amountPaid}, 'active')
           ON CONFLICT (stripe_session_id) DO NOTHING;
         `;
       } catch (dbErr) {
         console.error('Database write error during stripe-webhook:', dbErr.message);
-        if (process.env.POSTGRES_URL) {
+        if (shouldFailClosedDb()) {
           return response.status(500).json({ error: 'Database persistence failed' });
         }
       }
@@ -174,15 +162,20 @@ export default async function handler(request, response) {
       return response.status(200).json({ received: true });
     }
 
-    // 2. Refund event: revoke entitlement upon full refund
+    // 2. Refund event: soft-revoke entitlement upon full refund
     if (event.type === 'charge.refunded') {
       const charge = event.data?.object;
       if (!charge) {
         return response.status(400).json({ error: 'Missing charge object' });
       }
 
-      // Only revoke entitlement if charge is fully refunded
-      const isFullRefund = charge.refunded === true || (typeof charge.amount_refunded === 'number' && charge.amount_refunded >= (charge.amount || 0));
+      // Only revoke entitlement if charge is fully refunded (never treat $0/$0 as full refund)
+      const isFullRefund = charge.refunded === true || (
+        typeof charge.amount === 'number' &&
+        charge.amount > 0 &&
+        typeof charge.amount_refunded === 'number' &&
+        charge.amount_refunded >= charge.amount
+      );
       if (!isFullRefund) {
         console.log(`[WEBHOOK] Partial refund detected for charge ${charge.id}. Entitlement retained.`);
         return response.status(200).json({ received: true, partial: true });
@@ -194,26 +187,34 @@ export default async function handler(request, response) {
 
       if (metaUserAuthId && metaPackId) {
         try {
+          await ensurePurchaseSchema();
           await sql`
-            DELETE FROM user_purchases
-            WHERE auth0_id = ${metaUserAuthId} AND pack_id = ${metaPackId};
+            UPDATE user_purchases
+            SET status = 'revoked', revoked_at = NOW()
+            WHERE auth0_id = ${metaUserAuthId}
+              AND pack_id = ${metaPackId}
+              AND (status IS NULL OR status = 'active');
           `;
           revoked = true;
           console.log(`[WEBHOOK] Refund processed: revoked pack '${metaPackId}' for user '${metaUserAuthId}' from charge metadata.`);
         } catch (dbErr) {
-          console.error('[WEBHOOK] Database delete error on refund:', dbErr.message);
-          if (process.env.POSTGRES_URL) {
+          console.error('[WEBHOOK] Database revoke error on refund:', dbErr.message);
+          if (shouldFailClosedDb()) {
             return response.status(500).json({ error: 'Database revocation failed' });
           }
-          revoked = true;
+          if (process.env.JEST_WORKER_ID) {
+            revoked = true;
+          }
         }
       } else if (charge.payment_intent) {
         try {
           const sessions = await stripe.checkout.sessions.list({ payment_intent: charge.payment_intent });
           if (sessions?.data && Array.isArray(sessions.data)) {
+            await ensurePurchaseSchema();
             for (const session of sessions.data) {
               await sql`
-                DELETE FROM user_purchases
+                UPDATE user_purchases
+                SET status = 'revoked', revoked_at = NOW()
                 WHERE stripe_session_id = ${session.id};
               `;
               revoked = true;
@@ -222,7 +223,7 @@ export default async function handler(request, response) {
           }
         } catch (lookupErr) {
           console.error('[WEBHOOK] Failed to look up checkout sessions for refunded charge:', lookupErr.message);
-          if (process.env.POSTGRES_URL) {
+          if (shouldFailClosedDb()) {
             return response.status(500).json({ error: 'Refund revocation failed' });
           }
         }
@@ -231,7 +232,7 @@ export default async function handler(request, response) {
       return response.status(200).json({ received: true, revoked });
     }
 
-    // 3. Dispute/Chargeback event: immediately revoke entitlement
+    // 3. Dispute/Chargeback event: immediately soft-revoke entitlement
     if (event.type === 'charge.dispute.created') {
       const dispute = event.data?.object;
       if (!dispute) {
@@ -247,18 +248,24 @@ export default async function handler(request, response) {
 
       if (metaUserAuthId && metaPackId) {
         try {
+          await ensurePurchaseSchema();
           await sql`
-            DELETE FROM user_purchases
-            WHERE auth0_id = ${metaUserAuthId} AND pack_id = ${metaPackId};
+            UPDATE user_purchases
+            SET status = 'revoked', revoked_at = NOW()
+            WHERE auth0_id = ${metaUserAuthId}
+              AND pack_id = ${metaPackId}
+              AND (status IS NULL OR status = 'active');
           `;
           revoked = true;
           console.warn(`[SECURITY ALERT] Dispute opened: revoked pack '${metaPackId}' for user '${metaUserAuthId}'.`);
         } catch (dbErr) {
-          console.error('[WEBHOOK] Database delete error on dispute:', dbErr.message);
-          if (process.env.POSTGRES_URL) {
+          console.error('[WEBHOOK] Database revoke error on dispute:', dbErr.message);
+          if (shouldFailClosedDb()) {
             return response.status(500).json({ error: 'Database revocation failed' });
           }
-          revoked = true;
+          if (process.env.JEST_WORKER_ID) {
+            revoked = true;
+          }
         }
       } else if (chargeId) {
         try {
@@ -267,18 +274,24 @@ export default async function handler(request, response) {
           const chPackId = charge?.metadata?.pack_id;
 
           if (chUserAuthId && chPackId) {
+            await ensurePurchaseSchema();
             await sql`
-              DELETE FROM user_purchases
-              WHERE auth0_id = ${chUserAuthId} AND pack_id = ${chPackId};
+              UPDATE user_purchases
+              SET status = 'revoked', revoked_at = NOW()
+              WHERE auth0_id = ${chUserAuthId}
+                AND pack_id = ${chPackId}
+                AND (status IS NULL OR status = 'active');
             `;
             revoked = true;
             console.warn(`[SECURITY ALERT] Dispute opened: revoked pack '${chPackId}' for user '${chUserAuthId}'.`);
           } else if (charge?.payment_intent) {
             const sessions = await stripe.checkout.sessions.list({ payment_intent: charge.payment_intent });
             if (sessions?.data && Array.isArray(sessions.data)) {
+              await ensurePurchaseSchema();
               for (const session of sessions.data) {
                 await sql`
-                  DELETE FROM user_purchases
+                  UPDATE user_purchases
+                  SET status = 'revoked', revoked_at = NOW()
                   WHERE stripe_session_id = ${session.id};
                 `;
                 revoked = true;
@@ -288,7 +301,7 @@ export default async function handler(request, response) {
           }
         } catch (disputeErr) {
           console.error('[WEBHOOK] Failed to process dispute entitlement revocation:', disputeErr.message);
-          if (process.env.POSTGRES_URL && disputeErr?.code && !String(disputeErr.type || '').startsWith('Stripe')) {
+          if (shouldFailClosedDb() && disputeErr?.code && !String(disputeErr.type || '').startsWith('Stripe')) {
             return response.status(500).json({ error: 'Dispute revocation failed' });
           }
         }

@@ -133,6 +133,7 @@ export function attemptCrime(crimeId, user, targetPersonId = null) {
         user.pendingTrial = {
             crime,
             targetName,
+            stage: 'arrest',
             evidenceRating: Math.floor(Math.random() * 40) + 50,
             extraCharges: []
         };
@@ -162,6 +163,7 @@ export function handleArrestAction(user, actionType, bribeAmount = 0) {
     const pending = user.pendingTrial;
 
     if (actionType === 'comply') {
+        pending.stage = 'court';
         return { success: true, outcome: 'court', message: "You surrendered peacefully to law enforcement." };
     }
 
@@ -184,7 +186,7 @@ export function handleArrestAction(user, actionType, bribeAmount = 0) {
             adjustStat(user, 'happiness', 15);
             return { success: true, outcome: 'escaped', message: `The officer took your ${Utils.formatMoney(bribeAmount)} bribe and let you walk away!` };
         } else {
-            pending.extraCharges.push("Bribery of a Law Enforcement Officer");
+            (pending.extraCharges ??= []).push("Bribery of a Law Enforcement Officer");
             adjustStat(user, 'happiness', -15);
             return { success: true, outcome: 'bribe_failed', message: `The officer rejected your bribe and added felony bribery charges!` };
         }
@@ -199,7 +201,7 @@ export function handleArrestAction(user, actionType, bribeAmount = 0) {
             adjustStat(user, 'happiness', 15);
             return { success: true, outcome: 'escaped', message: "You sprinted down an alley, lost the sirens, and escaped police custody!" };
         } else {
-            pending.extraCharges.push("Resisting Arrest & Evading Officers");
+            (pending.extraCharges ??= []).push("Resisting Arrest & Evading Officers");
             const healthPenalty = martialArtsXp >= 50 ? -5 : -10;
             adjustStat(user, 'health', healthPenalty);
             adjustStat(user, 'happiness', -15);
@@ -417,7 +419,7 @@ export function attemptPrisonEscape(user, method) {
 
     let escapeChance = 0.20;
     if (method === 'tunnel') escapeChance += (clampStat(user.smarts, 50) / 100) * 0.35;
-    if (method === 'bribe_guard') escapeChance += ((stats.guardRelation || 50) / 100) * 0.45;
+    if (method === 'bribe_guard') escapeChance += ((stats.guardRelation ?? 50) / 100) * 0.45;
     if (method === 'laundry_cart') escapeChance += (clampStat(user.looks, 50) / 100) * 0.30;
     if (method === 'fence_cut') escapeChance += (clampStat(user.health, 50) / 100) * 0.25;
 
@@ -440,7 +442,7 @@ export function attemptPrisonEscape(user, method) {
         user.prisonSecurity = 'Maximum';
         stats.solitaryTurns = 2;
         stats.guardRelation = 0;
-        stats.respect = Math.max(0, (stats.respect || 25) - 20);
+        stats.respect = Math.max(0, (stats.respect ?? 25) - 20);
 
         return {
             success: true,
@@ -465,7 +467,7 @@ export function sendPrisonLetter(user, relId) {
         stats.canteenCash -= 5;
     }
 
-    rel.status = Math.min(100, (rel.status || 50) + 15);
+    rel.status = Math.min(100, (rel.status ?? 50) + 15);
     adjustStat(user, 'happiness', 4);
 
     return {
@@ -485,14 +487,14 @@ export function requestConjugalVisit(user, relId) {
         return { success: false, msg: "Conjugal visits are restricted to married spouses or long-term partners." };
     }
 
-    if ((stats.guardRelation || 50) < 40) {
+    if ((stats.guardRelation ?? 50) < 40) {
         return { success: false, msg: "Guard relation is too low (<40%). Correctional officers denied your conjugal visit request." };
     }
     if ((stats.solitaryTurns || 0) > 0) {
         return { success: false, msg: "Conjugal visits are prohibited while in solitary confinement." };
     }
 
-    rel.status = Math.min(100, (rel.status || 50) + 25);
+    rel.status = Math.min(100, (rel.status ?? 50) + 25);
     adjustStat(user, 'happiness', 15);
 
     let pregnancyOccurred = false;
@@ -568,6 +570,7 @@ export function processMafiaCrime(type) {
         user.pendingTrial = {
             crime: { name: crimeName, category: type === 'whack' ? 'violent' : 'heist', risk: type === 'whack' ? 'critical' : 'high' },
             targetName: 'the Syndicate',
+            stage: 'arrest',
             evidenceRating: Math.floor(Math.random() * 40) + 50,
             extraCharges: []
         };

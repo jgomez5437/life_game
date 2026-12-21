@@ -54,7 +54,7 @@ function getPropertyListHtml(assets) {
         const condColor = cond < 40 ? 'text-red-400' : cond < 75 ? 'text-amber-400' : 'text-emerald-400';
 
         return `
-            <button type="button" data-action="renderPropertyManager" data-args="&apos;${p.id}&apos;" class="w-full text-left cursor-pointer hover:bg-slate-700 transition bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2 mb-2.5 group">
+            <button type="button" data-action="renderPropertyManager" data-args="&apos;${Utils.escapeHtml(String(p.id))}&apos;" class="w-full text-left cursor-pointer hover:bg-slate-700 transition bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2 mb-2.5 group">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
                     <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 group-hover:border-slate-500 shrink-0">
                         ${propertyIcon(p.type, p.clubId)}
@@ -95,7 +95,7 @@ function getVehicleListHtml(assets) {
             : '';
 
         return `
-            <button type="button" data-action="renderVehicleManager" data-args="&apos;${v.id}&apos;" class="w-full text-left cursor-pointer hover:bg-slate-700 transition bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2 mb-2.5 group">
+            <button type="button" data-action="renderVehicleManager" data-args="&apos;${Utils.escapeHtml(String(v.id))}&apos;" class="w-full text-left cursor-pointer hover:bg-slate-700 transition bg-slate-800 p-3.5 rounded-xl border border-slate-700 flex items-center justify-between gap-2 mb-2.5 group">
                 <div class="flex items-center gap-3 min-w-0 flex-1">
                     <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-600 group-hover:border-slate-500 shrink-0">
                         ${ownedVehicleIcon(v)}
@@ -103,7 +103,7 @@ function getVehicleListHtml(assets) {
                     <div class="min-w-0 flex-1">
                         <h4 class="font-bold text-white text-sm group-hover:text-blue-300 transition truncate">${Utils.escapeHtml(v.name)}</h4>
                         <div class="text-xs text-slate-400 flex items-center gap-1.5 mt-1 flex-wrap">
-                            <span>${paintLabel(v)}</span>
+                            <span>${Utils.escapeHtml(paintLabel(v))}</span>
                             <span>Cond: <strong class="${condColor}">${v.condition}%</strong></span>
                             ${primaryBadge}
                             ${insuredBadge}

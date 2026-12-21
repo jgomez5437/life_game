@@ -302,7 +302,7 @@ export async function handleSignOut() {
     }
     if (typeof saveGame === 'function' && state.userAuthId) {
         try {
-            await saveGame();
+            await saveGame(true);
         } catch (e) {
             console.warn("Save before sign out failed:", e);
         }
@@ -718,6 +718,9 @@ export async function handleImportSaveFile(fileOrJson) {
     }
     UI.closeAllModals();
     resetLifeLogView();
+    if (state.userAuthId && typeof saveGame === 'function') {
+        saveGame(true);
+    }
     if (typeof renderLifeDashboard === 'function') {
         renderLifeDashboard();
     }

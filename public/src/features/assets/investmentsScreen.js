@@ -231,17 +231,21 @@ function renderPortfolioSection(user, ownedCompaniesCount, totalStockValue, tota
                 const avgCost = ownedShares > 0 ? Math.round(holding.totalCost / ownedShares) : 0;
                 const returnAmt = ownedValue - holding.totalCost;
                 const returnUp = returnAmt >= 0;
+                const safeSymbol = Utils.escapeHtml(stock.symbol);
+                const safeName = Utils.escapeHtml(stock.name);
+                const safeIcon = Utils.escapeHtml(stock.icon);
+                const safeColor = Utils.escapeHtml(stock.color);
 
                 return `
-                    <button type="button" data-action="openStockDetailsModal" data-args="'${stock.symbol}'" class="w-full text-left bg-slate-800 hover:bg-slate-750 p-3 rounded-xl border border-slate-700 flex items-center justify-between gap-2 transition">
+                    <button type="button" data-action="openStockDetailsModal" data-args="'${safeSymbol}'" class="w-full text-left bg-slate-800 hover:bg-slate-750 p-3 rounded-xl border border-slate-700 flex items-center justify-between gap-2 transition">
                         <div class="flex items-center gap-2.5 min-w-0 flex-1">
                             <div class="w-9 h-9 rounded-xl bg-slate-900 flex items-center justify-center text-sm border border-slate-700 shrink-0">
-                                <i class="fas ${stock.icon} ${stock.color}"></i>
+                                <i class="fas ${safeIcon} ${safeColor}"></i>
                             </div>
                             <div class="min-w-0">
                                 <div class="flex items-center gap-1.5">
-                                    <span class="font-bold text-white text-sm truncate">${stock.name}</span>
-                                    <span class="bg-slate-900 text-slate-400 text-[9px] font-mono px-1.5 py-0.5 rounded border border-slate-700 font-bold shrink-0">${stock.symbol}</span>
+                                    <span class="font-bold text-white text-sm truncate">${safeName}</span>
+                                    <span class="bg-slate-900 text-slate-400 text-[9px] font-mono px-1.5 py-0.5 rounded border border-slate-700 font-bold shrink-0">${safeSymbol}</span>
                                 </div>
                                 <div class="text-[11px] text-slate-400 mt-0.5">${ownedShares} sh @ avg ${Utils.formatMoney(avgCost)}</div>
                             </div>
@@ -286,17 +290,21 @@ function renderStockMarketSection(user) {
             const changeAmt = stock.price - prev;
             const changePct = prev > 0 ? ((changeAmt / prev) * 100).toFixed(1) : '0.0';
             const isUp = changeAmt >= 0;
+            const safeSymbol = Utils.escapeHtml(stock.symbol);
+            const safeName = Utils.escapeHtml(stock.name);
+            const safeIcon = Utils.escapeHtml(stock.icon);
+            const safeColor = Utils.escapeHtml(stock.color);
 
             return `
-                <button type="button" data-action="openStockDetailsModal" data-args="'${stock.symbol}'" class="w-full text-left bg-slate-800 hover:bg-slate-750 p-3 rounded-xl border border-slate-700/80 flex items-center justify-between gap-2 mb-2 transition">
+                <button type="button" data-action="openStockDetailsModal" data-args="'${safeSymbol}'" class="w-full text-left bg-slate-800 hover:bg-slate-750 p-3 rounded-xl border border-slate-700/80 flex items-center justify-between gap-2 mb-2 transition">
                     <div class="flex items-center gap-2.5 min-w-0 flex-1">
                         <div class="w-9 h-9 rounded-full bg-slate-900 flex items-center justify-center text-sm border border-slate-700 shrink-0">
-                            <i class="fas ${stock.icon} ${stock.color}"></i>
+                            <i class="fas ${safeIcon} ${safeColor}"></i>
                         </div>
                         <div class="min-w-0 flex-1">
                             <div class="flex items-center gap-1.5 flex-wrap">
-                                <span class="font-bold text-white text-xs truncate">${stock.name}</span>
-                                <span class="bg-slate-900 text-slate-400 text-[9px] font-mono px-1.5 py-0.5 rounded border border-slate-700 font-bold">${stock.symbol}</span>
+                                <span class="font-bold text-white text-xs truncate">${safeName}</span>
+                                <span class="bg-slate-900 text-slate-400 text-[9px] font-mono px-1.5 py-0.5 rounded border border-slate-700 font-bold">${safeSymbol}</span>
                                 ${ownedShares > 0 ? `<span class="bg-purple-900/80 text-purple-300 text-[9px] font-bold px-1.5 py-0.5 rounded border border-purple-700">${ownedShares} sh</span>` : ''}
                             </div>
                             <div class="text-[10px] text-slate-400 mt-0.5">
@@ -387,19 +395,22 @@ function renderMarketBlogsSection(user) {
 
     return `
         <div class="space-y-3">
-            ${blogs.map(post => `
+            ${blogs.map(post => {
+                const safeSymbol = Utils.escapeHtml(post.symbol);
+                return `
                 <div class="bg-slate-800 p-4 rounded-xl border border-slate-700 space-y-2">
                     <div class="text-[11px] font-bold text-purple-400">${Utils.escapeHtml(post.author)} <span class="text-slate-500 font-normal">· ${Utils.escapeHtml(post.sector)}</span></div>
                     <h4 class="font-bold text-white text-sm leading-snug">${Utils.escapeHtml(post.title)}</h4>
                     <p class="text-slate-300 text-xs leading-relaxed">${Utils.escapeHtml(post.excerpt)}</p>
                     <div class="bg-slate-900 p-2.5 rounded-lg border border-slate-700 flex items-center justify-between text-xs">
-                        <span class="text-slate-400">Target: <strong class="text-amber-300">${Utils.escapeHtml(post.stockName)} (${post.symbol})</strong></span>
-                        <button type="button" data-action="openBuyStockModal" data-args="'${post.symbol}'" class="bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-600 px-2.5 py-1 rounded-lg font-bold transition">
-                            Trade ${post.symbol}
+                        <span class="text-slate-400">Target: <strong class="text-amber-300">${Utils.escapeHtml(post.stockName)} (${safeSymbol})</strong></span>
+                        <button type="button" data-action="openBuyStockModal" data-args="'${safeSymbol}'" class="bg-slate-800 hover:bg-slate-700 text-emerald-400 border border-slate-600 px-2.5 py-1 rounded-lg font-bold transition">
+                            Trade ${safeSymbol}
                         </button>
                     </div>
                 </div>
-            `).join('')}
+            `;
+            }).join('')}
         </div>
     `;
 }
@@ -410,6 +421,13 @@ export function openStockDetailsModal(symbol) {
     const user = state.gameState.user;
     const stock = (user.investments.stockMarket || []).find(s => s.symbol === symbol);
     if (!stock) return;
+
+    const safeSymbol = Utils.escapeHtml(stock.symbol);
+    const safeName = Utils.escapeHtml(stock.name);
+    const safeSector = Utils.escapeHtml(stock.sector);
+    const safeDesc = Utils.escapeHtml(stock.desc);
+    const safeIcon = Utils.escapeHtml(stock.icon);
+    const safeColor = Utils.escapeHtml(stock.color);
 
     const history = stock.priceHistory && stock.priceHistory.length > 0 ? stock.priceHistory : [stock.price];
     const minPrice = Math.min(...history);
@@ -425,20 +443,20 @@ export function openStockDetailsModal(symbol) {
         <div class="space-y-3.5 text-left">
             <div class="flex items-center gap-3">
                 <div class="w-11 h-11 rounded-full bg-slate-900 flex items-center justify-center border border-slate-700 text-lg shrink-0">
-                    <i class="fas ${stock.icon} ${stock.color}"></i>
+                    <i class="fas ${safeIcon} ${safeColor}"></i>
                 </div>
                 <div class="flex-1 min-w-0">
                     <div class="flex items-center justify-between gap-2">
-                        <h3 class="font-bold text-white text-base truncate">${stock.name} (${stock.symbol})</h3>
+                        <h3 class="font-bold text-white text-base truncate">${safeName} (${safeSymbol})</h3>
                         <span class="text-xs font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isOverallUp ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-700' : 'bg-red-900/60 text-red-300 border border-red-700'}">
                             ${isOverallUp ? '+' : ''}${overallChangePct}%
                         </span>
                     </div>
-                    <div class="text-xs text-slate-400">${stock.sector} · ${stock.dividendYield > 0 ? (stock.dividendYield * 100).toFixed(1) + '% Dividend' : 'No Dividend'}</div>
+                    <div class="text-xs text-slate-400">${safeSector} · ${stock.dividendYield > 0 ? (stock.dividendYield * 100).toFixed(1) + '% Dividend' : 'No Dividend'}</div>
                 </div>
             </div>
 
-            <p class="text-slate-300 text-xs leading-relaxed bg-slate-900 p-2.5 rounded-lg border border-slate-700">${stock.desc}</p>
+            <p class="text-slate-300 text-xs leading-relaxed bg-slate-900 p-2.5 rounded-lg border border-slate-700">${safeDesc}</p>
 
             <div class="bg-slate-900 p-3.5 rounded-xl border border-slate-700 space-y-2">
                 <div class="flex justify-between items-center text-xs font-bold text-slate-400 uppercase tracking-wider">
@@ -463,12 +481,12 @@ export function openStockDetailsModal(symbol) {
             ` : ''}
 
             <div class="flex gap-2 pt-1">
-                <button type="button" data-action="openBuyStockModal" data-args="'${stock.symbol}'" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl transition text-sm">
-                    Buy ${stock.symbol}
+                <button type="button" data-action="openBuyStockModal" data-args="'${safeSymbol}'" class="flex-1 bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-xl transition text-sm">
+                    Buy ${safeSymbol}
                 </button>
                 ${holding.shares > 0 ? `
-                    <button type="button" data-action="openSellStockModal" data-args="'${stock.symbol}'" class="flex-1 bg-purple-600 hover:bg-purple-500 text-white font-bold py-2.5 rounded-xl transition text-sm">
-                        Sell ${stock.symbol}
+                    <button type="button" data-action="openSellStockModal" data-args="'${safeSymbol}'" class="flex-1 bg-purple-600 hover:bg-purple-500 text-white font-bold py-2.5 rounded-xl transition text-sm">
+                        Sell ${safeSymbol}
                     </button>
                 ` : ''}
             </div>
@@ -500,9 +518,9 @@ function finishInvestmentTransaction(result, { successTitle, failTitle, successC
         checkPeriodicAchievements(user);
         UI.updateHeader(user);
         saveGame();
-        UI.showModal(successTitle, `<p class="${successClass} font-bold">${result.msg}</p>`);
+        UI.showModal(successTitle, `<p class="${successClass} font-bold">${Utils.escapeHtml(result.msg)}</p>`);
     } else {
-        UI.showModal(failTitle, `<p class="text-red-400 font-bold">${result.msg}</p>`);
+        UI.showModal(failTitle, `<p class="text-red-400 font-bold">${Utils.escapeHtml(result.msg)}</p>`);
     }
     renderInvestmentsScreen(tab);
 }
@@ -520,11 +538,15 @@ export function openBuyStockModal(symbol) {
     GameLogic.ensureInvestmentState(user);
     const stock = (user.investments.stockMarket || []).find(s => s.symbol === symbol);
     if (!stock) return;
-    const maxAffordable = Math.max(0, Math.floor((user.money || 0) / stock.price));
+    const safeSymbol = Utils.escapeHtml(stock.symbol);
+    const safeName = Utils.escapeHtml(stock.name);
+    const maxAffordable = (Number.isFinite(stock.price) && stock.price > 0)
+        ? Math.max(0, Math.floor((user.money || 0) / stock.price))
+        : 0;
     const modalHTML = `
         <div class="space-y-4 text-left">
             <div class="flex justify-between items-center bg-slate-900 p-3 rounded-xl border border-slate-700">
-                <div><h4 class="font-bold text-white text-base">${stock.name} (${stock.symbol})</h4><div class="text-xs text-slate-400">Share Price</div></div>
+                <div><h4 class="font-bold text-white text-base">${safeName} (${safeSymbol})</h4><div class="text-xs text-slate-400">Share Price</div></div>
                 <div class="text-right font-extrabold text-emerald-400 text-lg">${Utils.formatMoney(stock.price)}</div>
             </div>
             <div>
@@ -537,7 +559,7 @@ export function openBuyStockModal(symbol) {
                 { val: Math.max(1, maxAffordable), label: `Max (${maxAffordable})`, cls: 'text-emerald-400' }
             ])}
             <div class="text-xs text-slate-400 flex justify-between px-1"><span>Liquid Cash Available:</span><strong class="text-white">${Utils.formatMoney(user.money)}</strong></div>
-            <button type="button" data-action="confirmBuyStock" data-args="'${stock.symbol}'" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl text-sm shadow transition">Confirm Purchase</button>
+            <button type="button" data-action="confirmBuyStock" data-args="'${safeSymbol}'" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl text-sm shadow transition">Confirm Purchase</button>
         </div>`;
     showOrReplaceModal(`Buy ${stock.symbol} Shares`, modalHTML);
 }
@@ -555,11 +577,13 @@ export function openSellStockModal(symbol) {
     const holding = (user.investments.stocks || {})[symbol];
     const stock = (user.investments.stockMarket || []).find(s => s.symbol === symbol);
     if (!holding || !stock) return;
+    const safeSymbol = Utils.escapeHtml(stock.symbol);
+    const safeName = Utils.escapeHtml(stock.name);
     const ownedShares = holding.shares;
     const modalHTML = `
         <div class="space-y-4 text-left">
             <div class="flex justify-between items-center bg-slate-900 p-3 rounded-xl border border-slate-700">
-                <div><h4 class="font-bold text-white text-base">${stock.name} (${stock.symbol})</h4><div class="text-xs text-slate-400">Current Selling Price</div></div>
+                <div><h4 class="font-bold text-white text-base">${safeName} (${safeSymbol})</h4><div class="text-xs text-slate-400">Current Selling Price</div></div>
                 <div class="text-right font-extrabold text-purple-300 text-lg">${Utils.formatMoney(stock.price)}</div>
             </div>
             <div>
@@ -571,7 +595,7 @@ export function openSellStockModal(symbol) {
                 { val: Math.max(1, Math.floor(ownedShares / 2)), label: '50%' },
                 { val: ownedShares, label: `Sell All (${ownedShares})`, cls: 'text-purple-300' }
             ])}
-            <button type="button" data-action="confirmSellStock" data-args="'${stock.symbol}'" class="w-full bg-purple-600 hover:bg-purple-500 text-white font-bold py-3 rounded-xl text-sm shadow transition">Confirm Sale</button>
+            <button type="button" data-action="confirmSellStock" data-args="'${safeSymbol}'" class="w-full bg-purple-600 hover:bg-purple-500 text-white font-bold py-3 rounded-xl text-sm shadow transition">Confirm Sale</button>
         </div>`;
     showOrReplaceModal(`Sell ${stock.symbol} Shares`, modalHTML);
 }

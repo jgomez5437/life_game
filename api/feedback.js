@@ -1,6 +1,6 @@
 import { sql } from '@vercel/postgres';
 import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit } from './lib/rateLimit.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './lib/rateLimit.js';
 import {
   validateFeedbackPayload,
   escapeEmailHtml,
@@ -173,6 +173,10 @@ async function sendFeedbackEmail({ authUserId, userEmail, category, message, app
 export default async function handler(request, response) {
   if (request.method !== 'POST') {
     return response.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  if (!checkPreAuthRateLimit(request, response, 'feedback')) {
+    return;
   }
 
   const authHeader = request.headers?.authorization || request.headers?.Authorization;

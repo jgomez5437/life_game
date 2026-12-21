@@ -1,6 +1,7 @@
 import { sql } from '@vercel/postgres';
 import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit } from './lib/rateLimit.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './lib/rateLimit.js';
+import { getActivePurchases } from './lib/purchasesDb.js';
 
 import {
     sanitizeEntitlements,
@@ -12,8 +13,16 @@ import {
 const MAX_LOGIN_PAYLOAD_BYTES = 64 * 1024;
 
 export default async function handler(request, response) {
+    if (typeof response.setHeader === 'function') {
+        response.setHeader('Cache-Control', 'no-store');
+    }
+
     if (request.method !== 'POST') {
         return response.status(405).json({ error: 'Method Not Allowed' });
+    }
+
+    if (!checkPreAuthRateLimit(request, response, 'login')) {
+        return;
     }
 
     // Verify the caller's JWT token — auth0_id comes from the verified token, not the request body
@@ -99,22 +108,8 @@ export default async function handler(request, response) {
             ]
         };
 
-        // Query authoritative entitlements from user_purchases
-        let dbPurchases = [];
-        try {
-            const purchaseResult = await sql`
-                SELECT DISTINCT pack_id 
-                FROM user_purchases 
-                WHERE auth0_id = ${auth0_id};
-            `;
-            dbPurchases = purchaseResult.rows.map(row => row.pack_id);
-        } catch (purchaseErr) {
-            if (purchaseErr?.code === '42P01') {
-                console.warn('user_purchases table does not exist yet on login.');
-            } else {
-                throw purchaseErr;
-            }
-        }
+        // Query authoritative active entitlements from user_purchases
+        const dbPurchases = await getActivePurchases(auth0_id);
 
         // 1. Check if user exists
         const checkResult = await sql`

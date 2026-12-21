@@ -1,8 +1,8 @@
-import { sql } from '@vercel/postgres';
 import Stripe from 'stripe';
 import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit } from './lib/rateLimit.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './lib/rateLimit.js';
 import { resolvePack } from './lib/validation.js';
+import { hasActivePurchase } from './lib/purchasesDb.js';
 
 const PRODUCTION_ORIGINS = new Set([
   'https://startalife.app',
@@ -49,10 +49,6 @@ export function resolveOrigin(request) {
     if (PRODUCTION_ORIGINS.has(origin) || getEnvAllowedOrigins().has(origin)) {
       return origin;
     }
-    // Project-scoped Vercel preview URLs
-    if (/^https:\/\/(startalife|life[-_]?game|nextstep)[a-z0-9-]*\.vercel\.app$/.test(origin)) {
-      return origin;
-    }
     if (!isVercelProduction) {
       // Non-production preview deployments & local dev servers
       if (/^https:\/\/[a-z0-9-_]+\.vercel\.app$/.test(origin)) {
@@ -70,6 +66,10 @@ export function resolveOrigin(request) {
 export default async function handler(request, response) {
   if (request.method !== 'POST') {
     return response.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  if (!checkPreAuthRateLimit(request, response, 'checkout')) {
+    return;
   }
 
   const { packId, priceId } = request.body || {};
@@ -99,14 +99,9 @@ export default async function handler(request, response) {
 
   const pack = resolution.pack;
 
-  // Duplicate Purchase Prevention: Reject checkout if player already owns this pack
+  // Duplicate Purchase Prevention: Reject checkout if player already owns this active pack
   try {
-    const existing = await sql`
-      SELECT id FROM user_purchases
-      WHERE auth0_id = ${userAuthId} AND pack_id = ${pack.id}
-      LIMIT 1;
-    `;
-    if (existing?.rows?.length > 0) {
+    if (await hasActivePurchase(userAuthId, pack.id)) {
       return response.status(409).json({
         error: `You already own the ${pack.name} expansion pack.`,
         alreadyOwned: true,

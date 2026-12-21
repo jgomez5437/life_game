@@ -36,6 +36,7 @@ export function changeStaff(user, id, hire) {
     const role = roles.find(r => r.id === id);
     if (!role || !user || !isAlive(user) || suspended(user) || !(user.age >= 18) ||
         !user.clubMember) return false;
+    syncStaff(user);
     const staff = user.clubStaff ?? [];
     if (hire === staff.includes(id)) return false;
     if (hire) {
@@ -54,9 +55,10 @@ export function changeStaff(user, id, hire) {
 // Run once after this year's health, tax and savings calculations. The roster
 // represents prepaid contracts, in renewal order. Prison years skip this step.
 export function finishStaffYear(game) {
-    const user = game.user;
-    if (!user.clubStaff?.length || suspended(user) || user.clubProcessedAge === user.age) return;
+    const user = game?.user;
+    if (!user || !isAlive(user) || !user.clubStaff?.length || suspended(user) || user.clubProcessedAge === user.age) return;
     syncStaff(user);
+    if (!user.clubStaff?.length) return;
     user.clubProcessedAge = user.age;
     const gains = {};
     const renewed = [];
@@ -79,6 +81,9 @@ export function finishStaffYear(game) {
     }
     user.clubStaff = renewed;
     user.monthlyOutflow = calculateUserMonthlyOutflow(user);
-    const summary = Object.entries(gains).map(([stat, gain]) => `+${gain} ${stat}`).join(', ');
-    appendLifeEvent(game, `Personal staff · Paid $${paid.toLocaleString('en-US')} for renewals.${summary ? ' ' + summary : ''}`);
+    const nonZeroGains = Object.entries(gains).filter(([, gain]) => gain > 0);
+    if (paid > 0 || nonZeroGains.length > 0) {
+        const summary = nonZeroGains.map(([stat, gain]) => `+${gain} ${stat}`).join(', ');
+        appendLifeEvent(game, `Personal staff · Paid $${paid.toLocaleString('en-US')} for renewals.${summary ? ' ' + summary : ''}`);
+    }
 }

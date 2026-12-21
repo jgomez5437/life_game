@@ -3,6 +3,7 @@ export { hasPurchasedPack };
 import { saveGame } from '../../core/main.js';
 import { getAuthToken, login } from '../../auth/auth.js';
 import { UI } from '../../ui/ui.js';
+import { Utils } from '../../ui/utils.js';
 import { onVipPurchased, resolveAdState } from '../../core/adManager.js';
 export {
     renderGodModeModal,
@@ -367,7 +368,8 @@ export function previewPackDetails(packId) {
         vip_supporter: 'Open VIP Lounge',
         time_machine: 'Open Time Machine',
         mafia_syndicate: 'Open Work Hub',
-        athlete_pack: 'Open Work Hub'
+        athlete_pack: 'Open Work Hub',
+        politician_pack: 'Open Politics Hub'
     };
 
     const confirmText = isOwned
@@ -382,7 +384,7 @@ export function previewPackDetails(packId) {
         confirmText,
         cancelText: null,
         showCloseBtn: true,
-        onConfirm: () => {
+        onConfirm: confirmText ? () => {
             if (!isOwned && !isComingSoon) {
                 buyPack(packId);
             } else if (pack.id === 'instant_diplomas') {
@@ -395,8 +397,10 @@ export function previewPackDetails(packId) {
                 import('../../core/timeMachine.js').then(m => m.renderTimeMachineModal());
             } else if (pack.id === 'mafia_syndicate' || pack.id === 'athlete_pack') {
                 import('../career/occupationScreen.js').then(m => m.renderActivities());
+            } else if (pack.id === 'politician_pack') {
+                import('../career/politicianScreen.js').then(m => m.openPoliticianHub());
             }
-        }
+        } : null
     });
 }
 
@@ -493,7 +497,7 @@ export async function buyPack(packId) {
             const data = await response.json();
             if (data.url) {
                 if (typeof saveGame === 'function') {
-                    try { await saveGame(); } catch (e) { console.warn("Pre-checkout save warning:", e); }
+                    try { await saveGame(true); } catch (e) { console.warn("Pre-checkout save warning:", e); }
                 }
                 window.location.href = data.url;
                 return;
@@ -542,11 +546,12 @@ export async function buyPack(packId) {
                     state.verifiedPurchases.push(packId);
                 }
                 setVerifiedPurchases(state.verifiedPurchases || [packId]);
+                if (packId === 'vip_supporter') onVipPurchased();
                 renderStoreScreen();
-                UI.showModal("Already Owned", errData.error || `You already own ${pack.title}!`);
+                UI.showModal("Already Owned", Utils.escapeHtml(errData.error || `You already own ${pack.title}!`));
                 return;
             }
-            UI.showModal("Checkout Error", errData.error || "Failed to initiate payment session.");
+            UI.showModal("Checkout Error", Utils.escapeHtml(errData.error || "Failed to initiate payment session."));
             return;
         }
     } catch (err) {
@@ -577,6 +582,8 @@ function simulateSandboxPurchase(pack) {
     try {
         localStorage.setItem('life_game_purchases', JSON.stringify(localP));
     } catch (e) {}
+
+    setVerifiedPurchases(localP);
 
     const user = state.gameState?.user;
     if (user) {

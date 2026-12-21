@@ -83,6 +83,7 @@ export function applyRivalCampaignSwing(camp, rivalDelta = 0) {
 }
 
 export function runOppositionResearch(user, rng = Math.random) {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Campaign actions are unavailable right now.' };
     const pol = user?.politicalCareer;
     const camp = pol?.activeCampaign;
     if (!camp) return { ok: false, message: 'No active election campaign.' };
@@ -115,6 +116,7 @@ export function runOppositionResearch(user, rng = Math.random) {
 }
 
 export function runAttackAd(user, rng = Math.random) {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Campaign actions are unavailable right now.' };
     const pol = user?.politicalCareer;
     const camp = pol?.activeCampaign;
     if (!camp) return { ok: false, message: 'No active election campaign.' };

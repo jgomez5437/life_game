@@ -14,12 +14,32 @@ const WEDDING_TIERS = [
     { name: "Destination Wedding", cost: 50000, desc: "An unforgettable wedding abroad" }
 ];
 
+const canMarryPerson = (user, person) => {
+    if (!user || !GameLogic.isAlive(user) || user.inPrison) return { ok: false, title: "Cannot Marry", msg: "You cannot get married right now." };
+    if (!person || isDeadNPC(person)) return { ok: false, title: "Cannot Interact", msg: "This person has passed away." };
+    const isFiance = person.category === 'fiance'
+        || (person.category === 'partner' && ['Fiancé', 'Fiancée', 'Fiance'].includes(person.type));
+    if (!isFiance) {
+        return { ok: false, title: "Not Engaged", msg: "You can only plan a wedding with your fiancé(e)." };
+    }
+    const existingSpouse = (user.relationships || []).find(r => r && r.id !== person.id && !isDeadNPC(r) && r.category === 'spouse');
+    if (existingSpouse) {
+        return { ok: false, title: "Already Married", msg: "You are already married to someone else." };
+    }
+    const blocked = GameLogic.isInteractionBlocked('get_married', person, user);
+    if (blocked?.blocked) {
+        return { ok: false, title: "Cannot Marry", msg: Utils.escapeHtml(blocked.reason || "Unable to marry right now.") };
+    }
+    return { ok: true };
+};
+
 export const openWeddingPlanner = (personId) => {
     const user = state.gameState?.user;
     if (!user) return;
     const person = (user.relationships || []).find(r => r.id === personId);
-    if (!person || isDeadNPC(person)) {
-        UI.showModal("Cannot Interact", "This person has passed away.");
+    const check = canMarryPerson(user, person);
+    if (!check.ok) {
+        UI.showModal(check.title, check.msg);
         return;
     }
 
@@ -67,8 +87,9 @@ export const confirmWeddingPlan = (personId, index) => {
     const user = state.gameState?.user;
     if (!user) return;
     const person = (user.relationships || []).find(r => r.id === personId);
-    if (!person || isDeadNPC(person)) {
-        UI.showModal("Cannot Interact", "This person has passed away.");
+    const check = canMarryPerson(user, person);
+    if (!check.ok) {
+        UI.showModal(check.title, check.msg);
         return;
     }
 
@@ -79,6 +100,7 @@ export const confirmWeddingPlan = (personId, index) => {
     person.category = 'spouse';
     person.type = person.gender === 'male' ? 'Husband' : 'Wife';
     person.marriedAtAge = user.age;
+    person.nameChangeResolved = false;
     user.marriedAtAge = user.age;
     person.status = Math.min(100, (person.status || 0) + 20);
     person.interactedThisYear = true;
@@ -102,12 +124,12 @@ export const confirmWeddingPlan = (personId, index) => {
 // --- POST-WEDDING NAME CHANGE ---
 export const openNameChangeChoice = (personId) => {
     const user = state.gameState?.user;
-    if (!user) return;
+    if (!user || !GameLogic.isAlive(user)) return;
     const person = (user.relationships || []).find(r => r.id === personId);
-    if (!person || isDeadNPC(person)) return;
+    if (!person || isDeadNPC(person) || person.category !== 'spouse' || person.nameChangeResolved) return;
 
-    const yourFirst = GameLogic.getFirstName(user.username);
-    const yourLast = GameLogic.getLastName(user.username);
+    const yourFirst = GameLogic.getFirstName(user.username || user.name);
+    const yourLast = GameLogic.getLastName(user.username || user.name);
     const theirFirst = GameLogic.getFirstName(person.name);
     const theirLast = GameLogic.getLastName(person.name);
 
@@ -119,11 +141,11 @@ export const openNameChangeChoice = (personId) => {
             <div class="w-full">
                 <button data-action="chooseNameChange" data-args="&apos;${Utils.escapeHtml(personId)}&apos;, &apos;take_spouse&apos;" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-pink-500 text-white font-bold py-3 px-4 rounded-xl mb-3 text-left transition">
                     <div class="text-white font-bold">Take ${Utils.escapeHtml(theirFirst)}'s Last Name</div>
-                    <div class="text-xs text-slate-400">You'll become ${Utils.escapeHtml(yourFirst)} ${Utils.escapeHtml(theirLast)}</div>
+                    <div class="text-xs text-slate-400">You'll become ${Utils.escapeHtml(theirLast ? `${yourFirst} ${theirLast}` : yourFirst)}</div>
                 </button>
                 <button data-action="chooseNameChange" data-args="&apos;${Utils.escapeHtml(personId)}&apos;, &apos;hyphenate&apos;" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-pink-500 text-white font-bold py-3 px-4 rounded-xl mb-3 text-left transition">
                     <div class="text-white font-bold">Hyphenate Your Name</div>
-                    <div class="text-xs text-slate-400">You'll become ${Utils.escapeHtml(yourFirst)} ${Utils.escapeHtml(yourLast)}-${Utils.escapeHtml(theirLast)}</div>
+                    <div class="text-xs text-slate-400">You'll become ${Utils.escapeHtml(yourLast && theirLast ? `${yourFirst} ${yourLast}-${theirLast}` : `${yourFirst} ${theirLast || yourLast}`.trim())}</div>
                 </button>
                 <button data-action="chooseNameChange" data-args="&apos;${Utils.escapeHtml(personId)}&apos;, &apos;ask_spouse&apos;" class="w-full bg-slate-800 hover:bg-slate-700 border border-slate-700 hover:border-pink-500 text-white font-bold py-3 px-4 rounded-xl mb-3 text-left transition">
                     <div class="text-white font-bold">Ask ${Utils.escapeHtml(theirFirst)} to Take Your Name</div>
@@ -139,42 +161,63 @@ export const openNameChangeChoice = (personId) => {
 
 export const chooseNameChange = (personId, choice) => {
     const user = state.gameState?.user;
-    if (!user) return;
+    if (!user || !GameLogic.isAlive(user)) return;
     const person = (user.relationships || []).find(r => r.id === personId);
-    if (!person || isDeadNPC(person)) return;
+    if (!person || isDeadNPC(person) || person.category !== 'spouse' || person.nameChangeResolved) return;
 
-    const yourFirst = GameLogic.getFirstName(user.username);
-    const yourLast = GameLogic.getLastName(user.username);
+    person.nameChangeResolved = true;
+    const rawUserName = user.username || user.name || '';
+    const yourFirst = GameLogic.getFirstName(rawUserName);
+    const yourLast = GameLogic.getLastName(rawUserName);
     const theirFirst = GameLogic.getFirstName(person.name);
     const theirLast = GameLogic.getLastName(person.name);
 
+    const setUserFullName = (fullName) => {
+        const cleaned = fullName.trim();
+        user.username = cleaned;
+        if ('name' in user && user.name) user.name = cleaned;
+    };
+    const joinHyphen = (first, a, b) => {
+        if (a && b && a !== b) return `${first} ${a}-${b}`;
+        return `${first} ${a || b}`.trim();
+    };
+
+    const goBack = () => renderPersonInteraction(personId);
+    let modalTitle = 'No Change';
+    let modalBody = 'You both kept your own last names.';
+
     if (choice === 'take_spouse') {
-        user.username = `${yourFirst} ${theirLast}`;
+        setUserFullName(theirLast ? `${yourFirst} ${theirLast}` : yourFirst);
         addLog(`You took ${theirFirst}'s last name. You are now ${user.username}.`, 'good');
-        UI.showModal('New Name', `You are now known as ${Utils.escapeHtml(user.username)}!`);
+        modalTitle = 'New Name';
+        modalBody = `You are now known as ${Utils.escapeHtml(user.username)}!`;
     } else if (choice === 'hyphenate') {
-        user.username = `${yourFirst} ${yourLast}-${theirLast}`;
+        setUserFullName(joinHyphen(yourFirst, yourLast, theirLast));
         addLog(`You hyphenated your name. You are now ${user.username}.`, 'good');
-        UI.showModal('New Name', `You are now known as ${Utils.escapeHtml(user.username)}!`);
+        modalTitle = 'New Name';
+        modalBody = `You are now known as ${Utils.escapeHtml(user.username)}!`;
     } else if (choice === 'ask_spouse') {
         const accepted = GameLogic.calculateNameChangeAcceptance(person.status);
-        if (accepted) {
+        if (accepted && yourLast) {
             person.name = `${theirFirst} ${yourLast}`;
             addLog(`${theirFirst} agreed to take your last name! They are now ${person.name}.`, 'good');
-            UI.showModal('They Said Yes!', `${Utils.escapeHtml(person.name)} took your last name.`);
-        } else if (Math.random() < 0.5) {
-            person.name = `${theirFirst} ${theirLast}-${yourLast}`;
+            modalTitle = 'They Said Yes!';
+            modalBody = `${Utils.escapeHtml(person.name)} took your last name.`;
+        } else if (yourLast && Math.random() < 0.5) {
+            person.name = joinHyphen(theirFirst, theirLast, yourLast);
             addLog(`${theirFirst} wasn't ready to fully take your name, but agreed to hyphenate. They are now ${person.name}.`, 'neutral');
-            UI.showModal('A Compromise', `${Utils.escapeHtml(person.name)} decided to hyphenate instead.`);
+            modalTitle = 'A Compromise';
+            modalBody = `${Utils.escapeHtml(person.name)} decided to hyphenate instead.`;
         } else {
             addLog(`${theirFirst} decided to keep their own last name.`, 'neutral');
-            UI.showModal('They Declined', `${Utils.escapeHtml(person.name)} wanted to keep their own last name for now.`);
+            modalTitle = 'They Declined';
+            modalBody = `${Utils.escapeHtml(person.name)} wanted to keep their own last name for now.`;
         }
     } else {
         addLog(`You and ${person.name} decided to keep your own names.`, 'neutral');
-        UI.showModal('No Change', `You both kept your own last names.`);
     }
 
     UI.updateHeader(user);
-    setTimeout(() => renderPersonInteraction(personId), 300);
+    if (typeof saveGame === 'function') saveGame(true);
+    UI.showModal(modalTitle, modalBody, goBack);
 };

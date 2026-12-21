@@ -107,6 +107,10 @@ export function attemptEnrollment(method, id) {
         return;
     }
     if (method === 'cash') {
+        if ((user.money || 0) < 40000) {
+            UI.showAlert('Insufficient Funds', 'You need $40,000 to pay tuition with cash.');
+            return;
+        }
         user.money -= 40000;
         enrollSuccess(major, "paid with cash");
     } 
@@ -261,6 +265,10 @@ export function attemptGradEnrollment(schoolType, method) {
         return;
     }
     if (method === 'cash') {
+        if ((user.money || 0) < 100000) {
+            UI.showAlert('Insufficient Funds', 'You need $100,000 to pay tuition with cash.');
+            return;
+        }
         user.money -= 100000;
         gradEnrollSuccess(schoolType, "paid with cash");
     } 
@@ -305,12 +313,14 @@ function gradEnrollSuccess(schoolType, methodMsg) {
     user.gradSchoolType = schoolType;
     user.gradSchoolYear = 0;
     user.schoolPerformance = 50;
+    user.schoolActions = 0;
     
     UI.hideModal();
     GameLogic.adjustStat(user, 'happiness', 10);
     addLog(`Enrolled in ${schoolType}. You ${methodMsg}. (+10 Happiness)`, 'good');
     UI.updateHeader(user);
     refreshClassmates(user);
+    if (typeof saveGame === 'function') saveGame();
     renderActivities();
 };
 
@@ -324,7 +334,7 @@ export function getSchoolName() {
     const user = state.gameState.user;
     if (user.gradSchoolEnrolled) {
         const school = GRAD_SCHOOLS.find(s => s.name === user.gradSchoolType);
-        return `${user.gradSchoolType} (Year ${user.gradSchoolYear + 1}/${school.years})`;
+        return `${user.gradSchoolType} (Year ${user.gradSchoolYear + 1}/${school?.years ?? 4})`;
     }
     if (user.universityEnrolled) return `University of ${user.city}`;
     if (user.age < 12) return `${user.city} Elementary School`;

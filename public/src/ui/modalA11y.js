@@ -1,6 +1,6 @@
 let _lastFocusedBeforeModal = null;
 let _currentModalBlocking = false;
-let _backdropBound = false;
+let _onBackdropDismiss = null;
 
 export function isNonBlockingModalOpen() {
     if (typeof document === 'undefined') return false;
@@ -66,11 +66,12 @@ export function restoreFocusAfterModal() {
 }
 
 export function bindModalBackdropDismiss(overlay, onDismiss) {
-    if (!overlay || _backdropBound || typeof overlay.addEventListener !== 'function') return;
-    _backdropBound = true;
+    _onBackdropDismiss = typeof onDismiss === 'function' ? onDismiss : null;
+    if (!overlay || overlay._backdropDismissBound || typeof overlay.addEventListener !== 'function') return;
+    overlay._backdropDismissBound = true;
     overlay.addEventListener('click', (e) => {
-        if (e.target === overlay && isNonBlockingModalOpen() && typeof onDismiss === 'function') {
-            onDismiss();
+        if (e.target === overlay && isNonBlockingModalOpen() && typeof _onBackdropDismiss === 'function') {
+            _onBackdropDismiss();
         }
     });
 }

@@ -186,7 +186,9 @@ export function renderTimeMachineModal() {
     } else {
         snapshotsHTML = snapshots.map(s => {
             const isCurrentAge = s.age === currentState.user.age;
-            const moneyFormatted = Utils ? Utils.formatMoney(s.summary.money) : '$' + s.summary.money.toLocaleString();
+            const snapMoney = s.summary?.money ?? s.data?.user?.money ?? 0;
+            const snapJob = s.summary?.jobTitle ?? s.data?.user?.jobTitle ?? 'Unemployed';
+            const moneyFormatted = Utils ? Utils.formatMoney(snapMoney) : '$' + Number(snapMoney).toLocaleString();
 
             return `
                 <div class="bg-slate-900 border ${isCurrentAge ? 'border-amber-500/50' : 'border-slate-700'} p-3.5 rounded-xl flex items-center justify-between gap-3 hover:border-cyan-500/40 transition">
@@ -199,7 +201,7 @@ export function renderTimeMachineModal() {
                                 Age ${s.age} ${isCurrentAge ? '<span class="text-[9px] bg-amber-500/20 text-amber-300 border border-amber-500/30 px-1.5 py-0.2 rounded">Current</span>' : ''}
                             </div>
                             <div class="text-[11px] text-slate-400 mt-0.5">
-                                ${Utils.escapeHtml(s.summary.jobTitle || 'Unemployed')} • <span class="text-emerald-400 font-semibold">${moneyFormatted}</span>
+                                ${Utils.escapeHtml(snapJob)} • <span class="text-emerald-400 font-semibold">${moneyFormatted}</span>
                             </div>
                         </div>
                     </div>
@@ -404,6 +406,9 @@ export function reincarnateFromAncestor(ancestorIdOrIndex = 0) {
     resetLifeLogView();
     captureAnnualSnapshot(state.gameState);
     saveToSlot(currentSlotId, newUser.username);
+    if (typeof window !== 'undefined' && typeof window.saveGame === 'function') {
+        window.saveGame(true);
+    }
     SoundManager.play('timeWarp');
 
     if (typeof UI !== 'undefined') {

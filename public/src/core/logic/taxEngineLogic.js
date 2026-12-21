@@ -150,9 +150,12 @@ export function calculateAnnualTaxBreakdown(user, options = {}) {
     if (typeof options?.jobAnnualOverride === 'number' && options.jobAnnualOverride >= 0) {
         jobAnnual = Math.round(options.jobAnnualOverride);
     }
-    const ceoAnnual = (user.hasBusiness && user.ceoSalary > 0)
+    let ceoAnnual = (user.hasBusiness && user.ceoSalary > 0)
         ? Math.round(user.ceoSalary) * 12
         : 0;
+    if (typeof options?.ceoAnnualOverride === 'number' && Number.isFinite(options.ceoAnnualOverride) && options.ceoAnnualOverride >= 0) {
+        ceoAnnual = Math.round(options.ceoAnnualOverride);
+    }
     const pensionAnnual = (user.isRetired && user.retirementPension > 0)
         ? Math.round(user.retirementPension)
         : 0;
@@ -160,7 +163,10 @@ export function calculateAnnualTaxBreakdown(user, options = {}) {
     const formerHeadStipend = (pol?.retiredHeadOfState && pol?.headOfStatePensionGranted && !user.isRetired && user.careerTrack !== 'politician')
         ? 200000
         : 0;
-    const rentalAnnual = calculateTotalRentalIncome(assets, user) * 12;
+    let rentalAnnual = calculateTotalRentalIncome(assets, user) * 12;
+    if (typeof options?.rentalAnnualOverride === 'number' && Number.isFinite(options.rentalAnnualOverride) && options.rentalAnnualOverride >= 0) {
+        rentalAnnual = Math.round(options.rentalAnnualOverride);
+    }
 
     let dividendsAnnual = 0;
     if (user.investments && Array.isArray(user.investments.stockMarket) && user.investments.stocks) {

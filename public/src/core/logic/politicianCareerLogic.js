@@ -52,34 +52,24 @@ export function vacatePoliticalOffice(user, options = {}) {
         grantRetirementIfHead = false
     } = options;
     const wasHead = pol.officeKey === 'head_of_state';
-    if (wasHead) (user.lifeEventFlags ??= {}).retiredSalary = user.jobSalary || 0;
+    const priorSalary = user.jobSalary || 0;
     const hadOffice = Boolean(pol.officeKey);
-    pol.officeKey = null;
-    pol.officeTitle = null;
-    pol.officeCountry = null;
-    pol.tier = 0;
-    pol.termYear = 0;
-    pol.reelectionDue = false;
-    pol.reelectionOfficeKey = null;
-    pol.actionsThisYear = 0;
-    pol.weeklyAgenda = null;
-    pol.overworkYearsInTerm = 0;
+    pol.officeKey = null; pol.officeTitle = null; pol.officeCountry = null;
+    pol.tier = 0; pol.termYear = 0; pol.reelectionDue = false; pol.reelectionOfficeKey = null;
+    pol.actionsThisYear = 0; pol.weeklyAgenda = null; pol.overworkYearsInTerm = 0;
     resetActivePolicies(pol);
     if (clearCampaign) pol.activeCampaign = null;
     if (resetConsecutive) pol.consecutiveTerms = 0;
-    if (user.lifeEventFlags?.pendingPoliticalBribe) {
-        delete user.lifeEventFlags.pendingPoliticalBribe;
-    }
+    if (user.lifeEventFlags?.pendingPoliticalBribe) delete user.lifeEventFlags.pendingPoliticalBribe;
     if (clearJobFields && user.careerTrack === 'politician') {
-        user.careerTrack = null;
-        user.jobTitle = null;
-        user.jobSalary = 0;
-        user.careerLevel = 0;
-        user.yearsInRole = 0;
-        user.hasSeenJobSalary = false;
+        user.careerTrack = null; user.jobTitle = null; user.jobSalary = 0;
+        user.careerLevel = 0; user.yearsInRole = 0; user.hasSeenJobSalary = false;
     }
     if (grantRetirementIfHead && wasHead) {
+        (user.lifeEventFlags ??= {}).retiredSalary = priorSalary;
         grantHeadOfStateRetirement(user, pol);
+    } else if (pol.headOfStatePensionGranted && !wasHead) {
+        pol.retiredHeadOfState = true;
     }
     return hadOffice;
 }
@@ -94,50 +84,31 @@ export function ensurePoliticalCareer(user) {
         user.politicalCareer = {};
     }
     const pol = user.politicalCareer;
-    pol.officeKey = pol.officeKey || null;
-    pol.officeTitle = pol.officeTitle || null;
-    pol.officeCountry = pol.officeCountry || null;
-    pol.tier = Number(pol.tier) || 0;
-    pol.officesHeld = Array.isArray(pol.officesHeld) ? pol.officesHeld : [];
-    pol.party = pol.party || 'Independent';
-    pol.termYear = Number(pol.termYear) || 0;
-    pol.termLength = Number(pol.termLength) || 2;
-    pol.termsServed = Number(pol.termsServed) || 0;
-    pol.consecutiveTerms = Number(pol.consecutiveTerms) || 0;
+    pol.officeKey = pol.officeKey || null; pol.officeTitle = pol.officeTitle || null; pol.officeCountry = pol.officeCountry || null;
+    pol.tier = Number(pol.tier) || 0; pol.officesHeld = Array.isArray(pol.officesHeld) ? pol.officesHeld : [];
+    pol.party = pol.party || 'Independent'; pol.termYear = Number(pol.termYear) || 0; pol.termLength = Number(pol.termLength) || 2;
+    pol.termsServed = Number(pol.termsServed) || 0; pol.consecutiveTerms = Number(pol.consecutiveTerms) || 0;
     pol.approvalRating = clamp(Number.isFinite(Number(pol.approvalRating)) ? Number(pol.approvalRating) : 55, 0, 100);
-    pol.campaignWarChest = Math.max(0, Number(pol.campaignWarChest) || 0);
-    pol.scandalHeat = clamp(Number(pol.scandalHeat) || 0, 0, 100);
-    pol.billsPassed = Array.isArray(pol.billsPassed) ? pol.billsPassed : [];
-    pol.actionsThisYear = Number(pol.actionsThisYear) || 0;
+    pol.campaignWarChest = Math.max(0, Number(pol.campaignWarChest) || 0); pol.scandalHeat = clamp(Number(pol.scandalHeat) || 0, 0, 100);
+    pol.billsPassed = Array.isArray(pol.billsPassed) ? pol.billsPassed : []; pol.actionsThisYear = Number(pol.actionsThisYear) || 0;
     const rawPolicies = (pol.activePolicies && typeof pol.activePolicies === 'object') ? pol.activePolicies : {};
     pol.activePolicies = {
         taxModifier: clamp(Number(rawPolicies.taxModifier) || 0, -0.08, 0.08),
         healthSubsidy: clamp(Number(rawPolicies.healthSubsidy) || 0, 0, 0.75),
         businessBoom: clamp(Number(rawPolicies.businessBoom) || 0, -0.10, 0.25)
     };
-    pol.retiredHeadOfState = Boolean(pol.retiredHeadOfState);
-    pol.headOfStatePensionGranted = Boolean(pol.headOfStatePensionGranted);
-    pol.speakingToursThisYear = Number(pol.speakingToursThisYear) || 0;
-    pol.impeached = Boolean(pol.impeached);
-    pol.impeachedCount = Number(pol.impeachedCount) || 0;
-    pol.highestTierReached = Number(pol.highestTierReached) || 0;
-    pol.highestOfficeTitle = pol.highestOfficeTitle || null;
-    pol.reelectionDue = Boolean(pol.reelectionDue);
-    pol.reelectionOfficeKey = pol.reelectionOfficeKey || null;
-    pol.landslideWins = Number(pol.landslideWins) || 0;
-    pol.summitsAttended = Number(pol.summitsAttended) || 0;
-    pol.headOfStateTerms = Number(pol.headOfStateTerms) || 0;
-    pol.bribesAccepted = Number(pol.bribesAccepted) || 0;
-    pol.bribesRefused = Number(pol.bribesRefused) || 0;
-    pol.overworkYearsInTerm = Number(pol.overworkYearsInTerm) || 0;
-    pol.overworkTermCompleted = Boolean(pol.overworkTermCompleted);
-    pol.teflonWins = Number(pol.teflonWins) || 0;
-    pol.postOfficeGigsThisYear = Number(pol.postOfficeGigsThisYear) || 0;
+    pol.retiredHeadOfState = Boolean(pol.retiredHeadOfState); pol.headOfStatePensionGranted = Boolean(pol.headOfStatePensionGranted);
+    pol.speakingToursThisYear = Number(pol.speakingToursThisYear) || 0; pol.impeached = Boolean(pol.impeached);
+    pol.impeachedCount = Number(pol.impeachedCount) || 0; pol.highestTierReached = Number(pol.highestTierReached) || 0;
+    pol.highestOfficeTitle = pol.highestOfficeTitle || null; pol.reelectionDue = Boolean(pol.reelectionDue);
+    pol.reelectionOfficeKey = pol.reelectionOfficeKey || null; pol.landslideWins = Number(pol.landslideWins) || 0;
+    pol.summitsAttended = Number(pol.summitsAttended) || 0; pol.headOfStateTerms = Number(pol.headOfStateTerms) || 0;
+    pol.bribesAccepted = Number(pol.bribesAccepted) || 0; pol.bribesRefused = Number(pol.bribesRefused) || 0;
+    pol.overworkYearsInTerm = Number(pol.overworkYearsInTerm) || 0; pol.overworkTermCompleted = Boolean(pol.overworkTermCompleted);
+    pol.teflonWins = Number(pol.teflonWins) || 0; pol.postOfficeGigsThisYear = Number(pol.postOfficeGigsThisYear) || 0;
     pol.memoirPublishedTier = Number(pol.memoirPublishedTier) || 0;
     ensureWeeklyAgenda(pol);
-    if (pol.activeCampaign && typeof pol.activeCampaign !== 'object') {
-        pol.activeCampaign = null;
-    }
+    if (pol.activeCampaign && typeof pol.activeCampaign !== 'object') pol.activeCampaign = null;
     normalizePolls(pol.activeCampaign);
     return pol;
 }
@@ -152,7 +123,8 @@ function getLeadershipXp(user) {
 function hasRelevantEducation(user) {
     const hasUndergrad = Boolean(user?.universityGraduated && RELEVANT_MAJORS.has(user?.major));
     const degrees = Array.isArray(user?.educationDegrees) ? user.educationDegrees : [];
-    const hasGrad = RELEVANT_GRADS.has(user?.gradSchoolDegree) || degrees.some(d => RELEVANT_GRADS.has(d));
+    const gradDegrees = Array.isArray(user?.gradSchoolDegrees) ? user.gradSchoolDegrees : [];
+    const hasGrad = RELEVANT_GRADS.has(user?.gradSchoolDegree) || gradDegrees.some(d => RELEVANT_GRADS.has(d)) || degrees.some(d => RELEVANT_GRADS.has(d));
     return { hasUndergrad, hasGrad };
 }
 
@@ -161,7 +133,6 @@ export function getPoliticalEligibility(user, officeKey) {
     if (!user || !office) {
         return { eligible: false, reasons: ['Invalid office selected.'], office: null, localizedTitle: 'Official', filingFee: 0, qualificationBonus: 0, felonyPenalty: 0, hasFelonyRecord: false };
     }
-
     const pol = ensurePoliticalCareer(user);
     const country = user.country || 'United States';
     const localizedTitle = getLocalizedOfficeTitle(office.key, country);
@@ -170,13 +141,10 @@ export function getPoliticalEligibility(user, officeKey) {
     if (!isAlive(user)) reasons.push('Character is no longer living.');
     if (user.inPrison) reasons.push('Cannot launch a political campaign while incarcerated.');
     if ((user.age || 0) < office.minAge) reasons.push(`Must be at least age ${office.minAge} to run for ${localizedTitle}.`);
-
-    const isSameHeadOfState = pol.officeKey === 'head_of_state' || pol.reelectionOfficeKey === 'head_of_state';
-    if (office.key === 'head_of_state' && office.maxConsecutiveTerms) {
-        if ((isSameHeadOfState && pol.consecutiveTerms >= office.maxConsecutiveTerms) || (pol.retiredHeadOfState && pol.headOfStateTerms >= office.maxConsecutiveTerms)) {
-            reasons.push(`Term limit reached (${office.maxConsecutiveTerms} consecutive Head of State terms maximum).`);
-        }
+    if (office.key === 'head_of_state' && office.maxConsecutiveTerms && pol.headOfStateTerms >= office.maxConsecutiveTerms) {
+        reasons.push(`Term limit reached (${office.maxConsecutiveTerms} consecutive Head of State terms maximum).`);
     }
+    if (pol.officeKey === officeKey && !pol.reelectionDue) reasons.push(`You currently hold ${localizedTitle} and are not up for re-election yet.`);
 
     const edu = hasRelevantEducation(user);
     const leadershipXp = getLeadershipXp(user);
@@ -203,6 +171,7 @@ export function getPoliticalEligibility(user, officeKey) {
     qualificationBonus += Math.round(clamp(((user.looks ?? 50) - 50) * 0.10, -4, 5));
 
     const hasFelonyRecord = Boolean(
+        user.everInPrison ||
         (Array.isArray(user.criminalRecord) && user.criminalRecord.length > 0) ||
         (user.lifetimeCrimesCommitted || 0) > 0 ||
         (Array.isArray(user.prisonHistory) && user.prisonHistory.length > 0)
@@ -284,6 +253,7 @@ export function startPoliticalCampaign(user, officeKey, party = 'Independent', r
 }
 
 export function fundraiseForCampaign(user, mode = 'grassroots', rng = Math.random) {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Cannot fundraise right now.' };
     const pol = ensurePoliticalCareer(user);
     const camp = pol?.activeCampaign;
     if (!camp) return { ok: false, message: 'No active campaign found.' };
@@ -324,6 +294,7 @@ export function fundraiseForCampaign(user, mode = 'grassroots', rng = Math.rando
 }
 
 export function runCampaignActivity(user, activityType = 'rally') {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Cannot run campaign activities right now.' };
     const pol = ensurePoliticalCareer(user);
     const camp = pol?.activeCampaign;
     if (!camp) return { ok: false, message: 'No active campaign found.' };
@@ -367,6 +338,7 @@ export function getActiveDebateQuestion(user) {
 }
 
 export function answerDebateQuestion(user, choiceIndex) {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Cannot participate in a debate right now.' };
     const pol = ensurePoliticalCareer(user);
     const camp = pol?.activeCampaign;
     if (!camp) return { ok: false, message: 'No active campaign.' };
@@ -411,6 +383,7 @@ function grantHeadOfStateRetirement(user, pol) {
 }
 
 export function resolveElectionDay(user, rng = Math.random) {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Cannot resolve Election Day right now.' };
     const pol = ensurePoliticalCareer(user);
     const camp = pol?.activeCampaign;
     if (!camp) return { ok: false, message: 'No active campaign to resolve.' };
@@ -465,7 +438,10 @@ export function resolveElectionDay(user, rng = Math.random) {
         pol.termLength = office.termLength;
         pol.reelectionDue = false;
         pol.reelectionOfficeKey = null;
-        pol.actionsThisYear = 0;
+        if (pol.lastElectionWinAge !== user.age) {
+            pol.actionsThisYear = 0;
+        }
+        pol.lastElectionWinAge = user.age;
         pol.overworkYearsInTerm = 0;
         pol.approvalRating = clamp(Math.round(voteShare), 48, 86);
         pol.retiredHeadOfState = false;
@@ -542,6 +518,7 @@ export function resolveElectionDay(user, rng = Math.random) {
 }
 
 export function proposeLegislation(user, billId, rng = Math.random) {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Cannot sponsor legislation right now.' };
     const pol = ensurePoliticalCareer(user);
     if (!pol || !pol.officeKey || user.careerTrack !== 'politician') {
         return { ok: false, message: 'You must hold elected office to sponsor legislation.' };
@@ -590,6 +567,7 @@ export function proposeLegislation(user, billId, rng = Math.random) {
 }
 
 export function holdTownHallOrPress(user, mode = 'town_hall') {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Cannot host official events right now.' };
     const pol = ensurePoliticalCareer(user);
     if (!pol || !pol.officeKey || user.careerTrack !== 'politician') {
         return { ok: false, message: 'You must hold office to host official public events.' };
@@ -620,14 +598,16 @@ export function holdTownHallOrPress(user, mode = 'town_hall') {
 }
 
 export function attendDiplomaticSummit(user, summitId = 'g20_economic_forum') {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Cannot attend summits right now.' };
     const pol = ensurePoliticalCareer(user);
-    if (!pol || !pol.officeKey || pol.tier < 5) {
+    if (!pol || !pol.officeKey || user.careerTrack !== 'politician' || pol.tier < 5) {
         return { ok: false, message: 'Diplomatic Summits are restricted to Tier 5–6 national & regional leaders.' };
     }
     if (pol.actionsThisYear >= 3) {
         return { ok: false, message: 'Governance limit reached (3 official actions per year).' };
     }
-    const summit = DIPLOMATIC_SUMMITS.find(s => s.id === summitId) || DIPLOMATIC_SUMMITS[0];
+    const summit = DIPLOMATIC_SUMMITS.find(s => s.id === summitId);
+    if (!summit) return { ok: false, message: 'Diplomatic summit not found.' };
     if (pol.tier < summit.minTier) {
         return { ok: false, message: `${summit.title} requires Office Tier ${summit.minTier}.` };
     }
@@ -677,6 +657,7 @@ export function triggerImpeachmentCheck(user, rng = Math.random) {
 }
 
 export function acceptBackroomBribe(user, rng = Math.random) {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Cannot accept bribes right now.' };
     const pol = ensurePoliticalCareer(user);
     if (!pol || !pol.officeKey || user.careerTrack !== 'politician') {
         return { ok: false, message: 'No lobbyist will bribe an out-of-office private citizen.' };
@@ -709,6 +690,7 @@ export function acceptBackroomBribe(user, rng = Math.random) {
 }
 
 export function resignOrRetireFromOffice(user) {
+    if (!user || !isAlive(user)) return { ok: false, message: 'Cannot resign from office right now.' };
     const pol = ensurePoliticalCareer(user);
     if (!pol || !pol.officeKey) return { ok: false, message: 'You do not currently hold public office.' };
     const formerTitle = pol.officeTitle || getLocalizedOfficeTitle(pol.officeKey, user.country);
@@ -784,7 +766,7 @@ export function processPoliticalAgeUp(user, rng = Math.random, onServiceYear) {
 
     pol.termYear += 1;
     if (pol.termYear > termLen) {
-        if (pol.officeKey === 'head_of_state' && pol.consecutiveTerms >= (office?.maxConsecutiveTerms || 2)) {
+        if (pol.officeKey === 'head_of_state' && (pol.headOfStateTerms >= (office?.maxConsecutiveTerms || 2) || pol.consecutiveTerms >= (office?.maxConsecutiveTerms || 2))) {
             const formerTitle = pol.officeTitle || getLocalizedOfficeTitle('head_of_state', user.country);
             vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: true, grantRetirementIfHead: true });
             logs.push({ msg: `Completed your 2nd and final term as ${formerTitle}! Entered honorable retirement with a $200,000/yr lifetime pension.`, type: 'major' });

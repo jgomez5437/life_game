@@ -138,6 +138,9 @@ export function runImportSlotJson(rawJsonString, stateObj, { saveToSlot, hydrate
     if (typeof saveToSlot === 'function') {
         saveToSlot(activeSlotId, parsed.gameState.user.username || parsed.gameState.user.name);
     }
+    if (stateObj.userAuthId && typeof window !== 'undefined' && typeof window.saveGame === 'function') {
+        window.saveGame(true);
+    }
 
     if (UI && typeof UI.updateHeader === 'function') {
         UI.updateHeader(stateObj.gameState.user);

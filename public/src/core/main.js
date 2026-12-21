@@ -208,10 +208,10 @@ export async function initGame() {
             
             const cloudUser = dbUser.game_data.user || dbUser.game_data;
             const cloudName = Utils.escapeHtml(cloudUser.username || cloudUser.name || "Account Character");
-            const cloudAge = dbUser.game_data.stats?.age || cloudUser.age || 0;
+            const cloudAge = Number(dbUser.game_data.stats?.age ?? cloudUser.age) || 0;
             
             const guestName = Utils.escapeHtml(guestSave.user.username || guestSave.user.name || "Guest Character");
-            const guestAge = guestSave.user.age || 0;
+            const guestAge = Number(guestSave.user.age) || 0;
 
             const modalMsg = `
                 <div class="space-y-3 text-left text-sm">

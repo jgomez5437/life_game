@@ -545,5 +545,86 @@ describe('C-6 Stripe Checkout & Webhook Security Hardening', () => {
             expect(res._getStatusCode()).toBe(200);
             expect(res._getJsonBody().disputeHandled).toBe(true);
         });
+
+        test('rejects webhook session with mismatched currency', async () => {
+            const rawPayload = JSON.stringify({
+                id: 'evt_currency_mismatch',
+                object: 'event',
+                type: 'checkout.session.completed',
+                data: {
+                    object: {
+                        id: 'cs_test_wrong_currency',
+                        payment_status: 'paid',
+                        currency: 'jpy',
+                        amount_total: 299,
+                        metadata: { pack_id: 'god_mode', user_auth_id: 'auth0|123' }
+                    }
+                }
+            });
+            const sig = Stripe.webhooks.generateTestHeaderString({ payload: rawPayload, secret: webhookSecret });
+
+            const { req, res } = createMockReqRes({
+                method: 'POST',
+                headers: { 'stripe-signature': sig },
+                rawPayload
+            });
+            await webhookHandler(req, res);
+            expect(res._getStatusCode()).toBe(200);
+            expect(res._getJsonBody().error).toBe('Currency mismatch detected');
+        });
+
+        test('rejects webhook session for unavailable pack', async () => {
+            const rawPayload = JSON.stringify({
+                id: 'evt_unavailable_pack',
+                object: 'event',
+                type: 'checkout.session.completed',
+                data: {
+                    object: {
+                        id: 'cs_test_unavailable',
+                        payment_status: 'paid',
+                        currency: 'usd',
+                        amount_total: 399,
+                        metadata: { pack_id: 'artist_pack', user_auth_id: 'auth0|123' }
+                    }
+                }
+            });
+            const sig = Stripe.webhooks.generateTestHeaderString({ payload: rawPayload, secret: webhookSecret });
+
+            const { req, res } = createMockReqRes({
+                method: 'POST',
+                headers: { 'stripe-signature': sig },
+                rawPayload
+            });
+            await webhookHandler(req, res);
+            expect(res._getStatusCode()).toBe(200);
+            expect(res._getJsonBody().error).toBe('Pack not available');
+        });
+
+        test('does not treat zero-amount charge as full refund when refunded flag is false', async () => {
+            const rawPayload = JSON.stringify({
+                id: 'evt_zero_refund',
+                object: 'event',
+                type: 'charge.refunded',
+                data: {
+                    object: {
+                        id: 'ch_test_zero',
+                        refunded: false,
+                        amount: 0,
+                        amount_refunded: 0,
+                        metadata: { pack_id: 'god_mode', user_auth_id: 'auth0|123' }
+                    }
+                }
+            });
+            const sig = Stripe.webhooks.generateTestHeaderString({ payload: rawPayload, secret: webhookSecret });
+
+            const { req, res } = createMockReqRes({
+                method: 'POST',
+                headers: { 'stripe-signature': sig },
+                rawPayload
+            });
+            await webhookHandler(req, res);
+            expect(res._getStatusCode()).toBe(200);
+            expect(res._getJsonBody().partial).toBe(true);
+        });
     });
 });

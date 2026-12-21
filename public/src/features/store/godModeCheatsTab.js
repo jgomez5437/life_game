@@ -14,7 +14,8 @@ function guardGodMode(actionLabel = 'use this cheat') {
         UI.showModal("God Mode Locked", `You must unlock God Mode from The Spot store to ${actionLabel}.`);
         return false;
     }
-    return Boolean(state.gameState?.user);
+    const user = state.gameState?.user;
+    return Boolean(user && GameLogic.isAlive(user));
 }
 
 function getCheatFeedbackHtml(feedbackMessage = '') {
@@ -88,28 +89,53 @@ export function renderGodModeCheatsTab(user, feedbackMessage = '') {
     `;
 }
 
+function isLivingRel(r) {
+    return Boolean(r && GameLogic.isAlive(r) && !r.isDead && r.lifeStatus !== 'Deceased' && !r.deathCause);
+}
+
+function reconcileAgeFlags(user) {
+    if (user.age < 18) {
+        user.universityEnrolled = false;
+        user.gradSchoolEnrolled = false;
+        if (user.careerTrack) {
+            user.careerTrack = null;
+            user.jobTitle = null;
+            user.jobSalary = 0;
+            user.salary = 0;
+            user.careerLevel = 0;
+        }
+    } else if (!user.universityEnrolled && !user.gradSchoolEnrolled && !user.highSchoolRetained) {
+        user.isStudent = false;
+    }
+}
+
 function buildGodEventsRowsHtml(user, searchQuery = activeEventSearchQuery) {
     const q = String(searchQuery || '').trim().toLowerCase();
+    const clonedUser = user ? { ...user, lifeEventFlags: { ...(user.lifeEventFlags || {}) } } : null;
     const eventsList = Object.entries(LIFE_EVENTS || {})
-        .filter(([key, evt]) => {
-            if (!evt) return false;
-            if (!q) return true;
-            const hay = `${key} ${evt.id || ''} ${evt.title || ''} ${evt.category || ''}`.toLowerCase();
-            return hay.includes(q);
+        .map(([key, evt]) => {
+            if (!evt) return null;
+            let previewTitle = evt.title || key;
+            try {
+                if (typeof evt.render === 'function' && clonedUser) {
+                    const rawTarget = evt.getTargetNPC ? evt.getTargetNPC(clonedUser, state.gameState) : ((clonedUser.relationships || []).find(isLivingRel) || null);
+                    const target = rawTarget ? { ...rawTarget } : null;
+                    const rendered = evt.render(clonedUser, target);
+                    if (rendered?.title) previewTitle = rendered.title;
+                }
+            } catch (e) {}
+            if (q) {
+                const hay = `${key} ${evt.id || ''} ${evt.title || ''} ${previewTitle} ${evt.category || ''}`.toLowerCase();
+                if (!hay.includes(q)) return null;
+            }
+            return { key, evt, previewTitle };
         })
+        .filter(Boolean)
         .slice(0, 40);
 
     return eventsList.length === 0
         ? `<div class="text-center py-6 text-xs text-slate-400">No matching life events found.</div>`
-        : eventsList.map(([key, evt]) => {
-            let previewTitle = evt.title || key;
-            try {
-                if (typeof evt.render === 'function' && user) {
-                    const target = evt.getTargetNPC ? evt.getTargetNPC(user, state.gameState) : (user.relationships?.[0] || null);
-                    const rendered = evt.render(user, target);
-                    if (rendered?.title) previewTitle = rendered.title;
-                }
-            } catch (e) {}
+        : eventsList.map(({ key, evt, previewTitle }) => {
             const ageSpan = (evt.minAge !== undefined || evt.maxAge !== undefined)
                 ? `Age ${evt.minAge ?? 0}–${evt.maxAge ?? 120}`
                 : 'Any Age';
@@ -154,7 +180,7 @@ function updateGodCheatsUi(feedbackMessage, tab = 'cheats') {
             ? renderGodModeEventsTab(user, activeEventSearchQuery, feedbackMessage)
             : renderGodModeCheatsTab(user, feedbackMessage);
     } else if (feedbackMessage) {
-        UI.showModal("God Mode", feedbackMessage);
+        UI.showModal("God Mode", Utils.escapeHtml(feedbackMessage));
     }
 }
 
@@ -192,6 +218,7 @@ export function godModeAgeJump(delta = 1) {
     const user = state.gameState.user;
     const years = Math.max(1, Math.min(100, parseInt(delta, 10) || 1));
     user.age = Math.min(125, (user.age || 0) + years);
+    reconcileAgeFlags(user);
     user.lifeStatus = GameLogic.checkLifeStatus ? GameLogic.checkLifeStatus(user) : user.lifeStatus;
     addLog(`God Mode warped time forward by ${years} year${years > 1 ? 's' : ''} (Now Age ${user.age}).`, 'neutral');
     checkPeriodicAchievements(user);
@@ -210,6 +237,10 @@ export function godModeSetCustomAge() {
         return;
     }
     user.age = Math.max(0, Math.min(120, parsed));
+    reconcileAgeFlags(user);
+    if (Array.isArray(state.gameState.snapshots)) {
+        state.gameState.snapshots = state.gameState.snapshots.filter(s => s && s.age <= user.age);
+    }
     user.lifeStatus = GameLogic.checkLifeStatus ? GameLogic.checkLifeStatus(user) : user.lifeStatus;
     addLog(`God Mode set age to ${user.age}.`, 'neutral');
     checkPeriodicAchievements(user);
@@ -221,6 +252,7 @@ export function godModeSetCustomAge() {
 export function godModeCureAndClear() {
     if (!guardGodMode('cure diseases and clear criminal record')) return;
     const user = state.gameState.user;
+    const wasInPrison = Boolean(user.inPrison);
     user.diseases = [];
     user.isSick = false;
     user.hasFlu = false;
@@ -228,10 +260,21 @@ export function godModeCureAndClear() {
     user.pendingTrial = null;
     user.inPrison = false;
     user.prisonSentenceRemaining = 0;
+    user.prisonTotalSentence = 0;
+    user.prisonStats = null;
+    user.cellmate = null;
+    user.yardInmates = [];
+    user.facilityName = null;
     GameLogic.setStat(user, 'health', 100);
+    user.lifeStatus = GameLogic.checkLifeStatus ? GameLogic.checkLifeStatus(user) : user.lifeStatus;
     addLog('God Mode cured all illnesses and wiped your criminal record clean!', 'good');
     UI.updateHeader(user);
     saveGame();
+    if (wasInPrison) {
+        import('../player/mainScreen.js').then(m => {
+            if (m && typeof m.renderLifeDashboard === 'function') m.renderLifeDashboard();
+        }).catch(() => {});
+    }
     updateGodCheatsUi('All diseases cured, health set to 100%, and criminal record expunged.');
 }
 
@@ -240,7 +283,7 @@ export function godModeMaxRelationships() {
     const user = state.gameState.user;
     if (Array.isArray(user.relationships)) {
         user.relationships.forEach(rel => {
-            if (rel && typeof rel === 'object') {
+            if (isLivingRel(rel)) {
                 rel.status = 100;
             }
         });
@@ -300,12 +343,14 @@ export function godModeTriggerEvent(eventKey) {
 
     const targetNPC = evt.getTargetNPC
         ? evt.getTargetNPC(user, state.gameState)
-        : (Array.isArray(user.relationships) && user.relationships.length > 0 ? user.relationships[0] : null);
+        : ((user.relationships || []).find(isLivingRel) || null);
 
     state.gameState.pendingEvents.unshift({
         eventId: eventKey,
-        npcId: targetNPC?.id || null
+        npcId: targetNPC?.id || null,
+        forced: true
     });
+    saveGame();
 
     if (typeof UI.closeAllModals === 'function') UI.closeAllModals();
     else UI.hideModal();

@@ -6,7 +6,7 @@
  * 6 named offering party archetypes.
  */
 
-import { adjustStat } from './playerStatsLogic.js';
+import { adjustStat, isAlive } from './playerStatsLogic.js';
 import { getLocalizedOfficeTitle } from './politicianCareerData.js';
 
 export const MAX_CATEGORY_HOURS = 24;
@@ -158,7 +158,8 @@ export function ensureWeeklyAgenda(pol) {
         pol.weeklyAgenda = createDefaultWeeklyAgenda(pol.officeKey);
         return pol.weeklyAgenda;
     }
-    const hasAnyMatchingKey = keys.some(k => Number.isFinite(Number(raw[k])));
+    const isValidAgendaNum = (v) => v !== null && v !== '' && typeof v !== 'boolean' && Number.isFinite(Number(v));
+    const hasAnyMatchingKey = keys.some(k => isValidAgendaNum(raw[k]));
     if (!hasAnyMatchingKey) {
         pol.weeklyAgenda = createDefaultWeeklyAgenda(pol.officeKey);
         return pol.weeklyAgenda;
@@ -179,6 +180,7 @@ export function ensureWeeklyAgenda(pol) {
 }
 
 export function setPoliticalCategoryHours(user, categoryKey, hours) {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Cannot update policy hours right now.' };
     const pol = user?.politicalCareer;
     if (!pol || !pol.officeKey) return { ok: false, message: 'You must hold elected office to set policy hours.' };
     const keys = OFFICE_AGENDA_CATEGORIES[pol.officeKey];
@@ -207,6 +209,7 @@ const AGENDA_PRESET_TARGETS = {
 };
 
 export function applyPoliticalAgendaPreset(user, preset = 'balanced') {
+    if (!user || !isAlive(user) || user.inPrison) return { ok: false, message: 'Cannot update policy schedule right now.' };
     const pol = user?.politicalCareer;
     if (!pol || !pol.officeKey) return { ok: false, message: 'You must hold elected office to apply a schedule preset.' };
     const keys = OFFICE_AGENDA_CATEGORIES[pol.officeKey];
@@ -235,8 +238,9 @@ export function evaluateWeeklyAgendaImpact(user, pol) {
     const fallbackAgenda = createDefaultWeeklyAgenda(officeKey);
     const agenda = {};
     for (const k of keys) {
-        agenda[k] = rawAgenda && Number.isFinite(Number(rawAgenda[k]))
-            ? clamp(Math.round(Number(rawAgenda[k])), 0, MAX_CATEGORY_HOURS)
+        const val = rawAgenda ? rawAgenda[k] : undefined;
+        agenda[k] = val !== null && val !== '' && typeof val !== 'boolean' && Number.isFinite(Number(val))
+            ? clamp(Math.round(Number(val)), 0, MAX_CATEGORY_HOURS)
             : (fallbackAgenda[k] || 0);
     }
 
