@@ -144,6 +144,7 @@ describe('Special Careers & Mafia Syndicate System', () => {
 
         test('confirmJoinSpecialCareer initiates player as Muscle in La Cosa Nostra', () => {
             state.gameState.user.purchases = ['mafia_syndicate'];
+            state.gameState.user.lifetimeCrimesCommitted = 3;
             confirmJoinSpecialCareer('mafia_syndicate');
 
             const user = state.gameState.user;
@@ -213,6 +214,7 @@ describe('Special Careers & Mafia Syndicate System', () => {
         }
 
         test('ageUp inflicts beatings and dock salary if annual quota (<3) not met', async () => {
+            state.gameState.user.lifetimeCrimesCommitted = 3;
             confirmJoinSpecialCareer('mafia_syndicate');
             const user = state.gameState.user;
             user.mafiaCrimesThisYear = 1; // Failed quota of 3
@@ -233,6 +235,7 @@ describe('Special Careers & Mafia Syndicate System', () => {
         });
 
         test('ageUp pays salary and advances yearsInRole when annual quota (>=3) is met', async () => {
+            state.gameState.user.lifetimeCrimesCommitted = 3;
             confirmJoinSpecialCareer('mafia_syndicate');
             const user = state.gameState.user;
             user.mafiaCrimesThisYear = 3; // Quota met
@@ -253,6 +256,7 @@ describe('Special Careers & Mafia Syndicate System', () => {
 
         test('ageUp promotes Muscle to Made Man after meeting minYears and eligibility roll', async () => {
             const spy = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+            state.gameState.user.lifetimeCrimesCommitted = 3;
             confirmJoinSpecialCareer('mafia_syndicate');
             const user = state.gameState.user;
             user.yearsInRole = 2; // Level 0 (Muscle) minYears is 2

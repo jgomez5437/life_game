@@ -1,6 +1,6 @@
 import { state } from '../state.js';
 import { SKILL_TRACKS, PRO_SPORTS_LEAGUES } from '../constants.js';
-import { clampStat, adjustStat, calculateScaledSalary } from './playerStatsLogic.js';
+import { clampStat, adjustStat, calculateScaledSalary, isAlive } from './playerStatsLogic.js';
 import { getSkillState, getSkillXp } from './educationSkillsLogic.js';
 import { vacatePoliticalOffice } from './politicianCareerLogic.js';
 
@@ -221,7 +221,7 @@ export function signAthleteContract(user, sportKey, contract, startingLevel, dra
     user.athleteMatchesThisYear = 0;
     if (user.schoolActivities) {
         delete user.schoolActivities.invite;
-        delete user.schoolActivities.active.sport;
+        if (user.schoolActivities.active) delete user.schoolActivities.active.sport;
     }
     user.athleteEndorsementThisYear = false;
     user.athleteRings = user.athleteRings || 0;
@@ -233,7 +233,9 @@ export function signAthleteContract(user, sportKey, contract, startingLevel, dra
 }
 
 export function attemptAthleteDraft(user, sportKey = 'football') {
-    if (!user) return { success: false, message: 'Invalid player state.' };
+    if (!user || !isAlive(user)) return { success: false, message: 'Invalid player state.' };
+    if (user.inPrison) return { success: false, reason: 'in_prison', message: 'You cannot enter the draft while incarcerated.' };
+    if (user.careerTrack === 'pro_athlete') return { success: false, reason: 'already_pro', message: 'You are already under contract with a pro sports team.' };
     if (!Object.hasOwn(PRO_SPORTS_LEAGUES, sportKey)) {
         return { success: false, reason: 'invalid_sport', message: 'Select a valid league.' };
     }
@@ -299,7 +301,9 @@ export function attemptAthleteDraft(user, sportKey = 'football') {
 }
 
 export function attemptAthleteTryout(user, sportKey = 'football') {
-    if (!user) return { success: false, message: 'Invalid player state.' };
+    if (!user || !isAlive(user)) return { success: false, message: 'Invalid player state.' };
+    if (user.inPrison) return { success: false, reason: 'in_prison', message: 'You cannot attend tryouts while incarcerated.' };
+    if (user.careerTrack === 'pro_athlete') return { success: false, reason: 'already_pro', message: 'You are already under contract with a pro sports team.' };
     if (!Object.hasOwn(PRO_SPORTS_LEAGUES, sportKey)) {
         return { success: false, reason: 'invalid_sport', message: 'Select a valid league.' };
     }
@@ -359,8 +363,8 @@ export const MAX_ATHLETE_MATCHES_PER_YEAR = 3;
 
 export function processAthleteAction(actionType) {
     const user = state.gameState?.user;
-    if (!user || user.careerTrack !== 'pro_athlete') {
-        return { success: false, message: 'You are not currently signed to a pro sports team.' };
+    if (!user || !isAlive(user) || user.inPrison || user.careerTrack !== 'pro_athlete') {
+        return { success: false, message: 'You are not currently eligible to perform pro sports actions.' };
     }
     const league = PRO_SPORTS_LEAGUES[user.athleteSport] || PRO_SPORTS_LEAGUES.football;
 

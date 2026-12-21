@@ -1,8 +1,8 @@
-import { sql } from '@vercel/postgres';
 import Stripe from 'stripe';
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit } from './lib/rateLimit.js';
-import { resolvePack } from './lib/validation.js';
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
+import { resolvePack } from './_lib/validation.js';
+import { getActivePurchases } from './_lib/purchasesDb.js';
 
 const PRODUCTION_ORIGINS = new Set([
   'https://startalife.app',
@@ -49,10 +49,6 @@ export function resolveOrigin(request) {
     if (PRODUCTION_ORIGINS.has(origin) || getEnvAllowedOrigins().has(origin)) {
       return origin;
     }
-    // Project-scoped Vercel preview URLs
-    if (/^https:\/\/(startalife|life[-_]?game|nextstep)[a-z0-9-]*\.vercel\.app$/.test(origin)) {
-      return origin;
-    }
     if (!isVercelProduction) {
       // Non-production preview deployments & local dev servers
       if (/^https:\/\/[a-z0-9-_]+\.vercel\.app$/.test(origin)) {
@@ -70,6 +66,10 @@ export function resolveOrigin(request) {
 export default async function handler(request, response) {
   if (request.method !== 'POST') {
     return response.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  if (!checkPreAuthRateLimit(request, response, 'checkout')) {
+    return;
   }
 
   const { packId, priceId } = request.body || {};
@@ -99,25 +99,6 @@ export default async function handler(request, response) {
 
   const pack = resolution.pack;
 
-  // Duplicate Purchase Prevention: Reject checkout if player already owns this pack
-  try {
-    const existing = await sql`
-      SELECT id FROM user_purchases
-      WHERE auth0_id = ${userAuthId} AND pack_id = ${pack.id}
-      LIMIT 1;
-    `;
-    if (existing?.rows?.length > 0) {
-      return response.status(409).json({
-        error: `You already own the ${pack.name} expansion pack.`,
-        alreadyOwned: true,
-        packId: pack.id
-      });
-    }
-  } catch (dbErr) {
-    // Gracefully handle environments without database connections (e.g. test mocks without DB)
-    console.warn('Duplicate purchase check skipped (database unavailable):', dbErr.message);
-  }
-
   const stripeSecretKey = process.env.STRIPE_SECRET_KEY;
 
   if (!stripeSecretKey) {
@@ -126,6 +107,20 @@ export default async function handler(request, response) {
       url: null,
       message: 'STRIPE_SECRET_KEY environment variable is missing on Vercel backend.'
     });
+  }
+
+  // Duplicate Purchase Prevention: Reject checkout if player already owns this active pack
+  try {
+    if ((await getActivePurchases(userAuthId)).includes(pack.id)) {
+      return response.status(409).json({
+        error: `You already own the ${pack.name} expansion pack.`,
+        alreadyOwned: true,
+        packId: pack.id
+      });
+    }
+  } catch (dbErr) {
+    console.error('Duplicate purchase check failed:', dbErr.message);
+    return response.status(503).json({ error: 'Unable to check existing purchases. Please try again later.' });
   }
 
   try {

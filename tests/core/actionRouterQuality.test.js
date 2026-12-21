@@ -133,6 +133,28 @@ describe('Milestone 2 QOL, Save I/O, ActionRouter & Accessibility', () => {
         expect(({}).polluted).toBeUndefined();
     });
 
+    test('imported timelines cannot restore another account’s purchases or trophies on rewind', async () => {
+        const { rewindToAge } = await import('../../public/src/core/timeMachine.js');
+        state.userAuthId = 'auth0|owner';
+        state.accountAchievements = { earned: { unlocked: true } };
+        setVerifiedPurchases(['time_machine']);
+        const backup = {
+            user: { username: 'Time Traveler', age: 22 },
+            snapshots: [{ age: 21, data: {
+                user: { username: 'Time Traveler', age: 21, purchases: ['god_mode'], vipSupporter: true },
+                achievements: { other: { unlocked: true } }
+            } }]
+        };
+        expect(importSlotJson(JSON.stringify(backup)).success).toBe(true);
+        const exported = JSON.parse(exportActiveSlotJson());
+        expect(exported.gameState.snapshots[0].data.user.purchases).toEqual([]);
+        expect(exported.gameState.snapshots[0].data.user.vipSupporter).toBeUndefined();
+        rewindToAge(21);
+        expect(state.gameState.user.age).toBe(21);
+        expect(state.gameState.user.purchases).toEqual(['time_machine']);
+        expect(Object.keys(state.gameState.achievements)).toEqual(['earned']);
+    });
+
     test('SoundManager persists master volume scalar and clamps [0, 1] with expanded presets', () => {
         expect(getVolume()).toBe(1);
         expect(setVolume(0.35)).toBe(0.35);

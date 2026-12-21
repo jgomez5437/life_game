@@ -419,9 +419,10 @@ export const renderPersonInteraction = (id, backAction = null) => {
                     : CONFIRM_REQUIRED_KEYS.has(it.key)
                         ? 'openRelationshipConfirm'
                         : 'performRelationshipAction';
+            const safePersonId = Utils.escapeHtml(String(person.id));
             const dataArgs = (it.directAction || it.key === 'propose')
-                ? `&apos;${person.id}&apos;`
-                : `&apos;${person.id}&apos;, &apos;${it.key}&apos;`;
+                ? `&apos;${safePersonId}&apos;`
+                : `&apos;${safePersonId}&apos;, &apos;${Utils.escapeHtml(String(it.key))}&apos;`;
 
             return `
                 <button data-action="${dataAction}" data-args="${dataArgs}" class="w-full p-3 rounded-xl border border-slate-700 mb-3 bg-slate-800 hover:bg-slate-750 hover:border-slate-500 transition flex items-center gap-3">
@@ -523,8 +524,18 @@ function showBlockedInteractionModal(person, action, reason, user) {
         UI.showModal('Action Blocked', msg);
     } else if (reason === 'Too Old') {
         UI.showModal('Action Blocked', "Age limit reached for having a baby.");
-    } else {
+    } else if (reason === 'Requires Adoption or Surrogacy') {
+        UI.showModal('Action Blocked', "Biological pregnancy requires opposite-sex partners. Consider adoption or surrogacy.");
+    } else if (reason === 'Already Expecting') {
+        UI.showModal('Action Blocked', "You are already expecting a baby!");
+    } else if (reason === 'Not Close Enough Yet') {
+        UI.showModal('Action Blocked', `You aren't close enough to ${Utils.escapeHtml(person.name)} yet.`);
+    } else if (reason === 'Age Gap (Minor & Adult)') {
+        UI.showModal('Action Blocked', "Adults and minors cannot engage in romantic interactions.");
+    } else if (reason === 'Too Young') {
         UI.showModal('Action Blocked', "You are too young to do this.");
+    } else {
+        UI.showModal('Action Blocked', Utils.escapeHtml(reason || 'This action is currently unavailable.'));
     }
 }
 
@@ -677,7 +688,8 @@ export const performRelationshipAction = (personId, actionKey) => {
     // --- PREGNANCY ROLL (Make Love for all romantic partners: married, engaged, or dating) ---
     let pregnancyAnnouncement = '';
     const isRomanticPartner = person.category === 'spouse' || person.category === 'partner' || ['Girlfriend', 'Boyfriend', 'Partner', 'Fiancé', 'Fiancée', 'Fiance', 'Wife', 'Husband', 'Spouse'].includes(person.type);
-    if (action.key === 'make_love' && isRomanticPartner && !user.isExpecting) {
+    const canConceive = Boolean(user.gender && person.gender && user.gender !== person.gender);
+    if (action.key === 'make_love' && isRomanticPartner && !user.isExpecting && canConceive) {
         const femaleAge = user.gender === 'female' ? user.age : person.age;
         const maleAge = user.gender === 'male' ? user.age : person.age;
         if (GameLogic.calculatePregnancyChance(femaleAge, maleAge)) {

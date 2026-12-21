@@ -150,12 +150,13 @@ function generateGrayStartAge(seed) {
  */
 function getAgedHairColor(hairColorBase, age, grayStartAge) {
     const base = HAIR_COLOR_HEX[hairColorBase] || HAIR_COLOR_HEX.darkBrown;
-    if (age < grayStartAge) return base;
-    if (age < grayStartAge + 15) {
-        return lerpColor(base, MID_GRAY_HEX, (age - grayStartAge) / 15);
+    const start = Number.isFinite(Number(grayStartAge)) ? Number(grayStartAge) : 42;
+    if (age < start) return base;
+    if (age < start + 15) {
+        return lerpColor(base, MID_GRAY_HEX, (age - start) / 15);
     }
-    if (age < grayStartAge + 25) {
-        return lerpColor(MID_GRAY_HEX, WHITE_HAIR_HEX, (age - grayStartAge - 15) / 10);
+    if (age < start + 25) {
+        return lerpColor(MID_GRAY_HEX, WHITE_HAIR_HEX, (age - start - 15) / 10);
     }
     return WHITE_HAIR_HEX;
 }

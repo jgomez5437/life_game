@@ -170,7 +170,7 @@ function _renderInfoModal(title, message, onClose = null) {
     if (_elements.modalOverlay) {
         _elements.modalOverlay.classList.remove('hidden');
         _elements.modalOverlay.classList.add('flex');
-        bindModalBackdropDismiss(_elements.modalOverlay, () => UI.hideModal());
+        bindModalBackdropDismiss(_elements.modalOverlay, () => UI.dismissCurrentModal());
         focusModalDialog(_elements.modalOverlay);
     }
 }
@@ -189,8 +189,8 @@ function _renderConfirmModal(title, message, confirmText, onConfirm, cancelText 
     if (_elements.modalActions) {
         _elements.modalActions.innerHTML = `
             <div class="w-full grid grid-cols-1 gap-2">
-                <button id="modal-confirm" class="w-full btn-primary text-white font-bold py-3 rounded-lg">${confirmText}</button>
-                <button id="modal-cancel" class="w-full border border-slate-700 text-slate-300 font-bold py-3 rounded-lg bg-slate-800">${cancelText}</button>
+                <button id="modal-confirm" class="w-full btn-primary text-white font-bold py-3 rounded-lg">${Utils.escapeHtml(confirmText)}</button>
+                <button id="modal-cancel" class="w-full border border-slate-700 text-slate-300 font-bold py-3 rounded-lg bg-slate-800">${Utils.escapeHtml(cancelText)}</button>
             </div>
         `;
         _elements.modalActions.classList.remove('hidden');
@@ -217,13 +217,13 @@ function _renderConfirmModal(title, message, confirmText, onConfirm, cancelText 
     if (_elements.modalOverlay) {
         _elements.modalOverlay.classList.remove('hidden');
         _elements.modalOverlay.classList.add('flex');
-        bindModalBackdropDismiss(_elements.modalOverlay, () => UI.hideModal());
+        bindModalBackdropDismiss(_elements.modalOverlay, () => UI.dismissCurrentModal());
         focusModalDialog(_elements.modalOverlay);
     }
 }
 
 function _renderCustomModal(opts) {
-    const { title, content, confirmText, cancelText, onConfirm, onClose, showCloseBtn = false } = opts;
+    const { title, content, confirmText, cancelText, onConfirm, onCancel, onClose, showCloseBtn = false } = opts;
 
     if (_elements.modalTitle) {
         _elements.modalTitle.innerText = title;
@@ -236,10 +236,7 @@ function _renderCustomModal(opts) {
     }
     if (_elements.modalCloseBtn) {
         if (showCloseBtn === true) {
-            _elements.modalCloseBtn.onclick = () => {
-                UI.hideModal();
-                if (onClose) onClose();
-            };
+            _elements.modalCloseBtn.onclick = () => { UI.dismissCurrentModal(); };
             _elements.modalCloseBtn.classList.remove('hidden');
         } else {
             _elements.modalCloseBtn.classList.add('hidden');
@@ -251,15 +248,13 @@ function _renderCustomModal(opts) {
         if (confirmText || onConfirm) {
             _elements.modalActions.innerHTML = `
                 <div class="w-full grid ${cancelText ? 'grid-cols-2' : 'grid-cols-1'} gap-2">
-                    ${cancelText ? `<button id="custom-modal-cancel" class="w-full border border-slate-700 text-slate-300 font-bold py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 transition text-sm">${cancelText}</button>` : ''}
-                    <button id="custom-modal-confirm" class="w-full btn-primary text-white font-bold py-2.5 rounded-xl text-sm">${confirmText || 'Confirm'}</button>
+                    ${cancelText ? `<button id="custom-modal-cancel" class="w-full border border-slate-700 text-slate-300 font-bold py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 transition text-sm">${Utils.escapeHtml(cancelText)}</button>` : ''}
+                    <button id="custom-modal-confirm" class="w-full btn-primary text-white font-bold py-2.5 rounded-xl text-sm">${Utils.escapeHtml(confirmText || 'Confirm')}</button>
                 </div>
             `;
             _elements.modalActions.classList.remove('hidden');
-
             const confirmBtn = document.getElementById('custom-modal-confirm');
             const cancelBtn = document.getElementById('custom-modal-cancel');
-
             if (confirmBtn) {
                 confirmBtn.onclick = () => {
                     UI.hideModal();
@@ -267,10 +262,7 @@ function _renderCustomModal(opts) {
                 };
             }
             if (cancelBtn) {
-                cancelBtn.onclick = () => {
-                    UI.hideModal();
-                    if (onClose) onClose();
-                };
+                cancelBtn.onclick = () => { UI.dismissCurrentModal(); };
             }
         } else {
             _elements.modalActions.innerHTML = '';
@@ -282,11 +274,7 @@ function _renderCustomModal(opts) {
     if (_elements.modalOverlay) {
         _elements.modalOverlay.classList.remove('hidden');
         _elements.modalOverlay.classList.add('flex');
-        bindModalBackdropDismiss(_elements.modalOverlay, () => {
-            const closeCb = _currentModalConfig?.options?.onClose;
-            UI.hideModal();
-            if (closeCb) closeCb();
-        });
+        bindModalBackdropDismiss(_elements.modalOverlay, () => UI.dismissCurrentModal());
         focusModalDialog(_elements.modalOverlay);
     }
 }
@@ -692,7 +680,7 @@ export const UI = {
      */
     showCustomModal: (titleOrOptions, htmlContent, extraOptions = {}) => {
         _pushCurrentModal();
-        let title, content, confirmText, cancelText, onConfirm, onClose, showCloseBtn;
+        let title, content, confirmText, cancelText, onConfirm, onCancel, onClose, showCloseBtn;
 
         if (typeof titleOrOptions === 'object' && titleOrOptions !== null) {
             title = titleOrOptions.title || '';
@@ -700,6 +688,7 @@ export const UI = {
             confirmText = titleOrOptions.confirmText;
             cancelText = titleOrOptions.cancelText;
             onConfirm = titleOrOptions.onConfirm;
+            onCancel = titleOrOptions.onCancel;
             onClose = titleOrOptions.onClose;
             showCloseBtn = titleOrOptions.showCloseBtn !== undefined ? titleOrOptions.showCloseBtn : true;
         } else if (typeof titleOrOptions === 'string' && titleOrOptions.trim().startsWith('<') && !htmlContent) {
@@ -712,7 +701,7 @@ export const UI = {
             showCloseBtn = extraOptions?.showCloseBtn !== undefined ? extraOptions.showCloseBtn : true;
         }
 
-        const opts = { title, content, confirmText, cancelText, onConfirm, onClose, showCloseBtn };
+        const opts = { title, content, confirmText, cancelText, onConfirm, onCancel, onClose, showCloseBtn };
         _currentModalConfig = { type: 'custom', options: opts };
         _renderCustomModal(opts);
     },
@@ -732,6 +721,8 @@ export const UI = {
                 _currentModalConfig.options.content = htmlContent;
                 _currentModalConfig.options.confirmText = null;
                 _currentModalConfig.options.cancelText = null;
+                _currentModalConfig.options.onConfirm = null;
+                _currentModalConfig.options.onCancel = null;
                 if (resolvedShowCloseBtn !== undefined) {
                     _currentModalConfig.options.showCloseBtn = resolvedShowCloseBtn;
                 } else {
@@ -743,6 +734,7 @@ export const UI = {
             }
         }
         if (resolvedShowCloseBtn === undefined) resolvedShowCloseBtn = true;
+        setModalBlockingState(resolvedShowCloseBtn === false);
 
         if (_elements.modalTitle) {
             _elements.modalTitle.innerText = title;
@@ -762,21 +754,21 @@ export const UI = {
         if (_elements.modalCloseBtn) {
             if (resolvedShowCloseBtn) {
                 _elements.modalCloseBtn.classList.remove('hidden');
-                _elements.modalCloseBtn.onclick = () => {
-                    const closeCb = _currentModalConfig?.options?.onClose;
-                    UI.hideModal();
-                    if (closeCb) closeCb();
-                };
+                _elements.modalCloseBtn.onclick = () => { UI.dismissCurrentModal(); };
             } else {
                 _elements.modalCloseBtn.classList.add('hidden');
             }
         }
     },
 
+    dismissCurrentModal: () => {
+        const cb = _currentModalConfig?.onCancel || _currentModalConfig?.onClose || _currentModalConfig?.options?.onCancel || _currentModalConfig?.options?.onClose;
+        UI.hideModal();
+        if (cb) cb();
+    },
     hideModal: () => {
         _restorePreviousModal();
     },
-
     closeAllModals: () => {
         _modalStack.length = 0;
         _currentModalConfig = null;
@@ -786,15 +778,12 @@ export const UI = {
         }
         restoreFocusAfterModal();
     },
-
     renderLoadingScreen: (title = "Loading...", subtitle = "Please wait a moment...") => {
         renderLoadingScreenImpl(UI, title, subtitle);
     },
-
     scrollTabIntoView: (container, activeElement, options = {}) => {
         scrollTabIntoViewImpl(container, activeElement, options);
     },
-
     preserveTabScroll: (container, activeElement = null, savedScrollLeft = null) => {
         preserveTabScrollImpl(container, activeElement, savedScrollLeft, UI.scrollTabIntoView);
     },

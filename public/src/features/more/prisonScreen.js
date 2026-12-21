@@ -1,11 +1,12 @@
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
-import { renderLifeDashboard, addLog } from '../player/mainScreen.js';
+import { renderLifeDashboard, addLog, triggerPlayerDeath } from '../player/mainScreen.js';
 import { saveGame } from '../../core/main.js';
 import { checkPeriodicAchievements } from '../../core/achievementManager.js';
 import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
 import { renderAvatar } from '../../ui/avatarRenderer.js';
+import { isDeadNPC } from '../relationships/npcStatus.js';
 
 import {
     renderSolitaryContent,
@@ -130,11 +131,11 @@ export function renderPrisonDashboard() {
                     </div>
                     <div class="bg-slate-900/60 p-1.5 rounded-lg border border-slate-800">
                         <div class="text-[10px] font-bold text-slate-400 uppercase">Respect</div>
-                        <div class="text-xs font-black text-emerald-400">${stats.respect || 25}%</div>
+                        <div class="text-xs font-black text-emerald-400">${stats.respect ?? 25}%</div>
                     </div>
                     <div class="bg-slate-900/60 p-1.5 rounded-lg border border-slate-800">
                         <div class="text-[10px] font-bold text-slate-400 uppercase">Guards</div>
-                        <div class="text-xs font-black text-indigo-400">${stats.guardRelation || 50}%</div>
+                        <div class="text-xs font-black text-indigo-400">${stats.guardRelation ?? 50}%</div>
                     </div>
                     <div class="bg-slate-900/60 p-1.5 rounded-lg border border-slate-800">
                         <div class="text-[10px] font-bold text-slate-400 uppercase">Canteen</div>
@@ -188,15 +189,24 @@ export function handleCellmateAction(actionType) {
     const user = state.gameState.user;
     const result = GameLogic.interactCellmate(user, actionType);
 
+    if (!GameLogic.isAlive(user)) {
+        addLog(result.msg, 'bad');
+        triggerPlayerDeath(user, 'injuries sustained in a cell fight.');
+        if (typeof saveGame === 'function') saveGame();
+        return;
+    }
+
     if (result.success) {
         addLog(result.msg, 'good');
-        UI.showModal("Cellmate Interaction", `
-            <div class="text-center space-y-3">
+        const cmHeader = user.cellmate ? `
                 <div class="w-16 h-16 rounded-full bg-slate-900 border border-slate-700 mx-auto overflow-hidden shadow">
                     ${renderAvatar(user.cellmate)}
                 </div>
-                <h4 class="font-bold text-white text-sm">${Utils.escapeHtml(user.cellmate.name)}</h4>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <h4 class="font-bold text-white text-sm">${Utils.escapeHtml(user.cellmate.name)}</h4>` : '<div class="text-3xl">🛏️</div>';
+        UI.showModal("Cellmate Interaction", `
+            <div class="text-center space-y-3">
+                ${cmHeader}
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
     } else {
@@ -204,11 +214,12 @@ export function handleCellmateAction(actionType) {
         UI.showModal("Cellmate Interaction", `
             <div class="text-center space-y-3">
                 <div class="text-3xl">⚠️</div>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -223,9 +234,10 @@ export function handleYardWorkout(workoutType) {
         _lastPrisonFeedback = { msg: result.msg, type: 'good' };
     } else {
         addLog(result.msg, 'bad');
-        UI.showModal(title, result.msg);
+        UI.showModal(title, Utils.escapeHtml(result.msg));
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -244,12 +256,19 @@ export function handleInmateInteract(inmateId, actionType) {
         <h4 class="font-bold text-white text-sm">${Utils.escapeHtml(inmate.name)} <span class="text-[10px] text-indigo-400">(${Utils.escapeHtml(inmate.role)})</span></h4>
     ` : '<div class="text-3xl">👥</div>';
 
+    if (!result.success && !GameLogic.isAlive(user)) {
+        addLog(result.msg, 'bad');
+        triggerPlayerDeath(user, 'injuries sustained in a prison yard brawl.');
+        if (typeof saveGame === 'function') saveGame();
+        return;
+    }
+
     if (result.success) {
         addLog(result.msg, 'good');
         UI.showModal("Yard Inmate Interaction", `
             <div class="text-center space-y-3">
                 ${avatarHtml}
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
     } else {
@@ -257,11 +276,12 @@ export function handleInmateInteract(inmateId, actionType) {
         UI.showModal("Inmate Action Failed", `
             <div class="text-center space-y-3">
                 ${avatarHtml}
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -274,9 +294,10 @@ export function handleSelectPrisonJob(jobId) {
         _lastPrisonFeedback = { msg: result.msg, type: 'good' };
     } else {
         addLog(result.msg, 'bad');
-        UI.showModal("Job Assignment Error", result.msg);
+        UI.showModal("Job Assignment Error", Utils.escapeHtml(result.msg));
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -289,9 +310,10 @@ export function handleBuyCanteen(itemId) {
         _lastPrisonFeedback = { msg: result.msg, type: 'good' };
     } else {
         addLog(result.msg, 'bad');
-        UI.showModal("Canteen Purchase Error", result.msg);
+        UI.showModal("Canteen Purchase Error", Utils.escapeHtml(result.msg));
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -304,9 +326,10 @@ export function handleStudyLaw() {
         _lastPrisonFeedback = { msg: result.msg, type: 'good' };
     } else {
         addLog(result.msg, 'bad');
-        UI.showModal("Library Error", result.msg);
+        UI.showModal("Library Error", Utils.escapeHtml(result.msg));
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -320,6 +343,11 @@ export function handleFileAppeal(lawyerTier) {
     if (lawyerTier === 'private') user.money -= 5000;
 
     const result = GameLogic.attemptSentenceAppeal(user, lawyerTier);
+    if (!result || !result.success) {
+        if (lawyerTier === 'private') user.money += 5000;
+        UI.showModal("Appeal Unavailable", Utils.escapeHtml(result?.msg || 'Appeal could not be filed.'));
+        return;
+    }
 
     if (result.released) {
         addLog(result.msg, 'good');
@@ -328,26 +356,30 @@ export function handleFileAppeal(lawyerTier) {
             <div class="text-center space-y-3">
                 <div class="text-4xl">⚖️</div>
                 <h3 class="text-xl font-bold text-emerald-400">APPEAL GRANTED</h3>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
         renderLifeDashboard();
     } else {
         addLog(result.msg, 'bad');
         if (typeof saveGame === 'function') saveGame();
-        UI.showModal("Appeal Denied", result.msg);
+        UI.showModal("Appeal Denied", Utils.escapeHtml(result.msg));
         renderPrisonDashboard();
     }
 }
 
 export function handlePrisonVisit(relId) {
     const user = state.gameState.user;
-    const rel = user.relationships.find(r => String(r.id) === String(relId));
+    if (!user || !GameLogic.isAlive(user)) return;
+    if ((user.prisonStats?.solitaryTurns ?? 0) > 0) {
+        UI.showModal("Visits Restricted", "Visits are prohibited while in solitary confinement.");
+        return;
+    }
+    const rel = (user.relationships || []).find(r => String(r.id) === String(relId));
+    if (!rel || isDeadNPC(rel)) return;
 
-    if (!rel) return;
-
-    rel.status = Math.min(100, (rel.status || 50) + 15);
-    user.happiness = Math.min(100, (user.happiness || 50) + 10);
+    rel.status = Math.min(100, (rel.status ?? 50) + 15);
+    user.happiness = Math.min(100, (user.happiness ?? 50) + 10);
     addLog(`Had a visiting room reunion with ${rel.name}. Reconnected and boosted bond!`, 'good');
 
     UI.showModal("Visiting Hours", `
@@ -358,6 +390,7 @@ export function handlePrisonVisit(relId) {
         </div>
     `);
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -370,9 +403,10 @@ export function handleSendPrisonLetter(relId) {
         _lastPrisonFeedback = { msg: result.msg, type: 'good' };
     } else {
         addLog(result.msg, 'bad');
-        UI.showModal("Letter Error", result.msg);
+        UI.showModal("Letter Error", Utils.escapeHtml(result.msg));
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -386,15 +420,16 @@ export function handleConjugalVisit(relId) {
             <div class="text-center space-y-3">
                 <div class="text-4xl">💖</div>
                 <h3 class="text-lg font-bold text-rose-400">Conjugal Visit Granted</h3>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
                 ${result.pregnancyOccurred ? '<div class="bg-pink-950 p-2 rounded-lg text-xs font-bold text-pink-300">🍼 Pregnancy Result: Expecting a baby!</div>' : ''}
             </div>
         `);
     } else {
         addLog(result.msg, 'bad');
-        UI.showModal("Conjugal Visit Denied", result.msg);
+        UI.showModal("Conjugal Visit Denied", Utils.escapeHtml(result.msg));
     }
 
+    if (typeof saveGame === 'function') saveGame();
     renderPrisonDashboard();
 }
 
@@ -403,7 +438,7 @@ export function handleParoleHearing() {
     const result = GameLogic.attemptParoleBoard(user);
 
     if (!result.success) {
-        UI.showModal("Parole Error", result.msg);
+        UI.showModal("Parole Error", Utils.escapeHtml(result.msg));
         return;
     }
 
@@ -414,14 +449,14 @@ export function handleParoleHearing() {
             <div class="text-center space-y-3">
                 <div class="text-4xl">📜</div>
                 <h3 class="text-xl font-bold text-emerald-400">PAROLE BOARD APPROVED</h3>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
         renderLifeDashboard();
     } else {
         addLog(result.msg, 'bad');
         if (typeof saveGame === 'function') saveGame();
-        UI.showModal("Parole Denied", result.msg);
+        UI.showModal("Parole Denied", Utils.escapeHtml(result.msg));
         renderPrisonDashboard();
     }
 }
@@ -430,6 +465,11 @@ export function handlePrisonEscapeAction(method) {
     const user = state.gameState.user;
     const result = GameLogic.attemptPrisonEscape(user, method);
 
+    if (!result || !result.success) {
+        UI.showModal("Escape Unavailable", Utils.escapeHtml(result?.msg || 'Cannot attempt escape right now.'));
+        return;
+    }
+
     if (result.escaped) {
         addLog(result.msg, 'good');
         if (typeof saveGame === 'function') saveGame();
@@ -437,7 +477,7 @@ export function handlePrisonEscapeAction(method) {
             <div class="text-center space-y-3">
                 <div class="text-4xl">🚨</div>
                 <h3 class="text-xl font-bold text-emerald-400">FUGITIVE AT LARGE</h3>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
         renderLifeDashboard();
@@ -448,7 +488,7 @@ export function handlePrisonEscapeAction(method) {
             <div class="text-center space-y-3">
                 <div class="text-4xl">🚨</div>
                 <h3 class="text-xl font-bold text-red-500">APPREHENDED BY GUARDS</h3>
-                <p class="text-xs text-slate-300">${result.msg}</p>
+                <p class="text-xs text-slate-300">${Utils.escapeHtml(result.msg)}</p>
             </div>
         `);
         renderPrisonDashboard();

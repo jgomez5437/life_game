@@ -1,31 +1,8 @@
-import { sql } from '@vercel/postgres';
 import Stripe from 'stripe';
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit } from './lib/rateLimit.js';
-import { getPackById, VALID_PACK_IDS } from './lib/validation.js';
-
-let purchaseSchemaPromise = null;
-
-async function ensurePurchaseSchema() {
-  if (!purchaseSchemaPromise) {
-    purchaseSchemaPromise = (async () => {
-      await sql`
-        CREATE TABLE IF NOT EXISTS user_purchases (
-          id SERIAL PRIMARY KEY,
-          auth0_id VARCHAR(255) NOT NULL,
-          pack_id VARCHAR(100) NOT NULL,
-          stripe_session_id VARCHAR(255) UNIQUE,
-          amount_paid INT,
-          created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
-        );
-      `;
-    })().catch((err) => {
-      purchaseSchemaPromise = null;
-      throw err;
-    });
-  }
-  return purchaseSchemaPromise;
-}
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
+import { getPackById, VALID_PACK_IDS } from './_lib/validation.js';
+import { recordPurchase, isSessionRevoked, isFullRefund } from './_lib/purchasesDb.js';
 
 export default async function handler(request, response) {
   if (request.method !== 'POST') {
@@ -36,6 +13,10 @@ export default async function handler(request, response) {
 
   if (!sessionId || typeof sessionId !== 'string' || !/^cs_(test_|live_)?[a-zA-Z0-9_-]{3,200}$/.test(sessionId.trim())) {
     return response.status(400).json({ error: 'Missing or invalid sessionId parameter' });
+  }
+
+  if (!checkPreAuthRateLimit(request, response, 'checkout')) {
+    return;
   }
 
   // Attempt optional Auth verification (used for rate-limiting identifier and session ownership check)
@@ -59,13 +40,28 @@ export default async function handler(request, response) {
 
   try {
     const stripe = new Stripe(stripeSecretKey);
-    const session = await stripe.checkout.sessions.retrieve(sessionId.trim());
+    const session = await stripe.checkout.sessions.retrieve(sessionId.trim(), {
+      expand: ['payment_intent.latest_charge']
+    });
 
     if (!session || session.payment_status !== 'paid') {
       return response.status(400).json({
         verified: false,
         error: 'Payment not completed or invalid checkout session.'
       });
+    }
+
+    // Reject sessions whose underlying charge has been refunded or disputed
+    const latestCharge = session.payment_intent && typeof session.payment_intent === 'object'
+      ? session.payment_intent.latest_charge
+      : null;
+    if (latestCharge && typeof latestCharge === 'object') {
+      if (isFullRefund(latestCharge) || latestCharge.disputed === true) {
+        return response.status(400).json({
+          verified: false,
+          error: 'Payment was refunded or disputed and cannot be verified.'
+        });
+      }
     }
 
     // Server-authoritative session ownership verification:
@@ -140,20 +136,21 @@ export default async function handler(request, response) {
       });
     }
 
-    // Session metadata is strictly authoritative; guest sessions cannot be claimed into user accounts
-    const resolvedUserId = sessionOwnerId;
-
-    if (resolvedUserId !== 'guest') {
+    if (sessionOwnerId !== 'guest') {
       try {
-        await ensurePurchaseSchema();
-
-        await sql`
-          INSERT INTO user_purchases (auth0_id, pack_id, stripe_session_id, amount_paid)
-          VALUES (${resolvedUserId}, ${packId}, ${session.id}, ${amountPaid})
-          ON CONFLICT (stripe_session_id) DO NOTHING;
-        `;
+        await recordPurchase(session);
+        if (await isSessionRevoked(session.id)) {
+          return response.status(400).json({
+            verified: false,
+            error: 'Entitlement for this checkout session has been revoked.'
+          });
+        }
       } catch (dbErr) {
-        console.error('Database write error during verify-checkout-session:', dbErr);
+        console.error('Database write error during verify-checkout-session:', dbErr.message);
+        return response.status(500).json({
+          verified: false,
+          error: 'Failed to persist purchase entitlement.'
+        });
       }
     }
 

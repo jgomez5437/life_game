@@ -1,19 +1,27 @@
 import { sql } from '@vercel/postgres';
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit } from './lib/rateLimit.js';
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
+import { getActivePurchases } from './_lib/purchasesDb.js';
 
 import {
-    sanitizeEntitlements,
-    injectVerifiedPurchases,
+    prepareLoadedGameData,
     checkPayloadSize,
     validateInitialUserPayload
-} from './lib/validation.js';
+} from './_lib/validation.js';
 
 const MAX_LOGIN_PAYLOAD_BYTES = 64 * 1024;
 
 export default async function handler(request, response) {
+    if (typeof response.setHeader === 'function') {
+        response.setHeader('Cache-Control', 'no-store');
+    }
+
     if (request.method !== 'POST') {
         return response.status(405).json({ error: 'Method Not Allowed' });
+    }
+
+    if (!checkPreAuthRateLimit(request, response, 'login')) {
+        return;
     }
 
     // Verify the caller's JWT token — auth0_id comes from the verified token, not the request body
@@ -99,22 +107,8 @@ export default async function handler(request, response) {
             ]
         };
 
-        // Query authoritative entitlements from user_purchases
-        let dbPurchases = [];
-        try {
-            const purchaseResult = await sql`
-                SELECT DISTINCT pack_id 
-                FROM user_purchases 
-                WHERE auth0_id = ${auth0_id};
-            `;
-            dbPurchases = purchaseResult.rows.map(row => row.pack_id);
-        } catch (purchaseErr) {
-            if (purchaseErr?.code === '42P01') {
-                console.warn('user_purchases table does not exist yet on login.');
-            } else {
-                throw purchaseErr;
-            }
-        }
+        // Query authoritative active entitlements from user_purchases
+        const dbPurchases = await getActivePurchases(auth0_id);
 
         // 1. Check if user exists
         const checkResult = await sql`
@@ -124,28 +118,21 @@ export default async function handler(request, response) {
         if (checkResult.rows.length > 0) {
             const existingUser = checkResult.rows[0];
             console.log('Returning player found:', auth0_id);
-            if (existingUser.game_data) {
-                sanitizeEntitlements(existingUser.game_data);
-                injectVerifiedPurchases(existingUser.game_data, dbPurchases);
-            }
+            existingUser.game_data = prepareLoadedGameData(existingUser.game_data, dbPurchases);
             return response.status(200).json(existingUser);
         } 
         
         // 2. If new, create them with the JSONB structure
-        sanitizeEntitlements(initialGameData);
-        injectVerifiedPurchases(initialGameData, dbPurchases);
+        const prepared = prepareLoadedGameData(initialGameData, dbPurchases);
         const insertResult = await sql`
             INSERT INTO users (auth0_id, email, game_data, last_played_at)
-            VALUES (${auth0_id}, ${email}, ${initialGameData}, NOW())
+            VALUES (${auth0_id}, ${email}, ${prepared}, NOW())
             RETURNING *;
         `;
 
         console.log('New Player created:', username);
         const createdUser = insertResult.rows[0];
-        if (createdUser && createdUser.game_data) {
-            sanitizeEntitlements(createdUser.game_data);
-            injectVerifiedPurchases(createdUser.game_data, dbPurchases);
-        }
+        createdUser.game_data = prepareLoadedGameData(createdUser.game_data, dbPurchases);
         return response.status(200).json(createdUser);
 
     } catch (error) {

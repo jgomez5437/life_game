@@ -14,7 +14,7 @@ import { routeHandlers } from '../../public/src/core/actionRouter.js';
 import { CAREER_TRACKS, SPECIAL_CAREER_TRACKS } from '../../public/src/core/constants.js';
 import { UI } from '../../public/src/ui/ui.js';
 import { hideToast } from '../../public/src/ui/toast.js';
-import { sanitizeAccountAchievements } from '../../api/lib/validation.js';
+import { sanitizeAccountAchievements } from '../../api/_lib/validation.js';
 
 function life(track = 'medicine', years = 19) {
     state.gameState = migrateState({ user: {

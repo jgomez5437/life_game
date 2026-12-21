@@ -1,4 +1,4 @@
-// api/lib/validation.js
+// api/_lib/validation.js
 // Validation helpers for API inputs, save slots, and prototype pollution guards
 
 /**
@@ -19,7 +19,7 @@ export function isValidSlotId(slotId) {
 }
 
 export const MAX_VALIDATION_DEPTH = 32;
-export const MAX_VALIDATION_NODES = 10000;
+export const MAX_VALIDATION_NODES = 50000;
 
 /**
  * Recursively inspects an object for prototype pollution keys.
@@ -93,10 +93,10 @@ export function isValidSnapshotsArray(snapshots, maxAllowed = 10) {
  * - Each slot must be a valid object, slot.id must match or be a valid slotId,
  *   and if slot.data has snapshots, they must satisfy isValidSnapshotsArray.
  */
-export function isValidSlotsObject(slots, maxSlots = 10) {
+export function isValidSlotsObject(slots, maxSlots = 10, options = {}) {
   if (slots === null || slots === undefined) return true;
   if (typeof slots !== 'object' || Array.isArray(slots)) return false;
-  if (hasDangerousKeys(slots)) return false;
+  if (!options.skipDangerousKeysCheck && hasDangerousKeys(slots)) return false;
 
   const keys = Object.keys(slots);
   if (keys.length > maxSlots) return false;
@@ -131,7 +131,7 @@ export function validateGameStateSchema(gameData) {
 
   if (gameData.snapshots !== undefined && !isValidSnapshotsArray(gameData.snapshots, 10)) return false;
 
-  if (gameData.slots !== undefined && !isValidSlotsObject(gameData.slots, 10)) return false;
+  if (gameData.slots !== undefined && !isValidSlotsObject(gameData.slots, 10, { skipDangerousKeysCheck: true })) return false;
 
   return true;
 }
@@ -532,6 +532,21 @@ export function injectVerifiedPurchases(gameData, verifiedPurchases) {
   }
 
   return gameData;
+}
+
+// Login and load must apply the same rules to legacy JSON strings and to
+// reset accounts that have purchases but no current character.
+export function prepareLoadedGameData(raw, purchases) {
+  const data = (typeof raw === 'string' ? JSON.parse(raw) : raw) ?? {};
+  if (typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Unexpected cloud save format');
+  }
+  sanitizeEntitlements(data);
+  injectVerifiedPurchases(data, purchases);
+  if (data.accountAchievements) {
+    data.accountAchievements = sanitizeAccountAchievements(data.accountAchievements);
+  }
+  return data;
 }
 
 export const MAX_ACCOUNT_ACHIEVEMENTS = 100;

@@ -60,7 +60,8 @@ function renderAchievementsModalContent(replaceExisting = false) {
         const isUnlocked = !!record?.unlocked;
 
         if (isUnlocked) {
-            const dateStr = record.unlockedAt ? new Date(record.unlockedAt).toLocaleDateString(undefined, {
+            const parsedDate = record.unlockedAt ? new Date(record.unlockedAt) : null;
+            const dateStr = parsedDate && Number.isFinite(parsedDate.valueOf()) ? parsedDate.toLocaleDateString(undefined, {
                 year: 'numeric',
                 month: 'short',
                 day: 'numeric'

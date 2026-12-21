@@ -16,9 +16,9 @@ export function ensureInvestmentState(user) {
             blogPosts: []
         };
     }
-    if (typeof user.investments.savings !== 'number' || Number.isNaN(user.investments.savings)) {
+    if (typeof user.investments.savings !== 'number' || !Number.isFinite(user.investments.savings) || user.investments.savings < 0) {
         const legacyBal = user.investments.savingsAccount?.balance;
-        user.investments.savings = (typeof legacyBal === 'number' && !Number.isNaN(legacyBal)) ? legacyBal : 0;
+        user.investments.savings = (typeof legacyBal === 'number' && Number.isFinite(legacyBal) && legacyBal >= 0) ? legacyBal : 0;
     }
     if (!user.investments.stocks || typeof user.investments.stocks !== 'object' || Array.isArray(user.investments.stocks)) {
         const normalizedStocks = {};
@@ -61,7 +61,7 @@ export function ensureInvestmentState(user) {
         }
     });
 
-    if (user.age >= 18 && user.investments.blogPosts.length === 0) {
+    if (user.age >= 14 && user.investments.blogPosts.length === 0) {
         user.investments.blogPosts = generateInvestmentBlogPosts(user.investments.stockMarket, user.age);
     }
 }
@@ -160,6 +160,8 @@ export function processInvestmentsAgeUp(user, { prisonYear = false } = {}) {
 
 export function buyStock(user, symbol, quantity) {
     if (!isAlive(user)) return { success: false, msg: 'Cannot trade stocks while dead or at 0 HP.' };
+    if (user.inPrison) return { success: false, msg: 'Cannot trade stocks while incarcerated.' };
+    if (typeof user.age === 'number' && user.age < 14) return { success: false, msg: 'You must be at least 14 to trade stocks.' };
     ensureInvestmentState(user);
     const sharesToBuy = parseInt(quantity, 10);
     if (isNaN(sharesToBuy) || sharesToBuy <= 0) {
@@ -167,23 +169,23 @@ export function buyStock(user, symbol, quantity) {
     }
 
     const stock = user.investments.stockMarket.find(s => s.symbol === symbol);
-    if (!stock) {
-        return { success: false, msg: 'Stock not found.' };
+    if (!stock || !Number.isFinite(stock.price) || stock.price <= 0) {
+        return { success: false, msg: 'Stock not found or unavailable.' };
     }
 
     const totalCost = Math.round(stock.price * sharesToBuy);
-    if (user.money < totalCost) {
+    if ((Number(user.money) || 0) < totalCost) {
         return { success: false, msg: `Insufficient funds. You need ${formatUsdBillionsPlus(totalCost)} to buy ${sharesToBuy} shares of ${symbol}.` };
     }
 
-    user.money -= totalCost;
+    user.money = (Number(user.money) || 0) - totalCost;
     user.hasInvested = true;
     if (!user.investments.stocks[symbol]) {
         user.investments.stocks[symbol] = { shares: 0, totalCost: 0 };
     }
 
     user.investments.stocks[symbol].shares += sharesToBuy;
-    user.investments.stocks[symbol].totalCost += totalCost;
+    user.investments.stocks[symbol].totalCost = (Number(user.investments.stocks[symbol].totalCost) || 0) + totalCost;
 
     return {
         success: true,
@@ -193,6 +195,8 @@ export function buyStock(user, symbol, quantity) {
 
 export function sellStock(user, symbol, quantity) {
     if (!isAlive(user)) return { success: false, msg: 'Cannot trade stocks while dead or at 0 HP.' };
+    if (user.inPrison) return { success: false, msg: 'Cannot trade stocks while incarcerated.' };
+    if (typeof user.age === 'number' && user.age < 14) return { success: false, msg: 'You must be at least 14 to trade stocks.' };
     ensureInvestmentState(user);
     const sharesToSell = parseInt(quantity, 10);
     if (isNaN(sharesToSell) || sharesToSell <= 0) {
@@ -205,21 +209,22 @@ export function sellStock(user, symbol, quantity) {
     }
 
     const stock = user.investments.stockMarket.find(s => s.symbol === symbol);
-    if (!stock) {
-        return { success: false, msg: 'Stock not found.' };
+    if (!stock || !Number.isFinite(stock.price) || stock.price <= 0) {
+        return { success: false, msg: 'Stock not found or unavailable.' };
     }
 
     const totalProceeds = Math.round(stock.price * sharesToSell);
-    const avgCostPerShare = holding.totalCost / holding.shares;
+    const safeTotalCost = Number.isFinite(Number(holding.totalCost)) ? Math.max(0, Number(holding.totalCost)) : 0;
+    const avgCostPerShare = safeTotalCost / holding.shares;
     const costBasisRemoved = Math.round(avgCostPerShare * sharesToSell);
     const profit = totalProceeds - costBasisRemoved;
     const policyMod = Number(user.politicalCareer?.activePolicies?.taxModifier) || 0;
     const capitalGainsTax = profit > 0 ? calculateCapitalGainsTax(profit, user.country, policyMod) : 0;
     const netProceeds = totalProceeds - capitalGainsTax;
 
-    user.money += netProceeds;
+    user.money = (Number(user.money) || 0) + netProceeds;
     holding.shares -= sharesToSell;
-    holding.totalCost -= costBasisRemoved;
+    holding.totalCost = Math.max(0, safeTotalCost - costBasisRemoved);
 
     if (holding.shares <= 0) {
         delete user.investments.stocks[symbol];
@@ -236,6 +241,8 @@ export function sellStock(user, symbol, quantity) {
 
 export function depositSavings(user, amount) {
     if (!isAlive(user)) return { success: false, msg: 'Cannot manage savings while dead or at 0 HP.' };
+    if (user.inPrison) return { success: false, msg: 'Cannot manage savings while incarcerated.' };
+    if (typeof user.age === 'number' && user.age < 14) return { success: false, msg: 'You must be at least 14 to use a savings account.' };
     ensureInvestmentState(user);
     const depositAmt = parseInt(amount, 10);
     if (isNaN(depositAmt) || depositAmt <= 0) {
@@ -257,6 +264,8 @@ export function depositSavings(user, amount) {
 
 export function withdrawSavings(user, amount) {
     if (!isAlive(user)) return { success: false, msg: 'Cannot manage savings while dead or at 0 HP.' };
+    if (user.inPrison) return { success: false, msg: 'Cannot manage savings while incarcerated.' };
+    if (typeof user.age === 'number' && user.age < 14) return { success: false, msg: 'You must be at least 14 to use a savings account.' };
     ensureInvestmentState(user);
     const withdrawAmt = parseInt(amount, 10);
     if (isNaN(withdrawAmt) || withdrawAmt <= 0) {

@@ -677,14 +677,20 @@ function buildSvg(appearance, age, idSeed) {
  * @returns {string} SVG markup
  */
 export function renderAvatar(character) {
+    if (!character || typeof character !== 'object') character = {};
     const appearance = AvatarLogic.ensureAppearance(character);
     const age = typeof character.age === 'number' ? character.age : 30;
     const stage = AvatarLogic.getAgeStage(age);
-    const cacheKey = `${character.id || character.name || 'unknown'}::${stage}::${age}::${character.avatarVersion || 0}`;
+    const fp = Object.values(appearance || {}).join(',');
+    const cacheKey = `${character.id || character.name || character.username || 'unknown'}::${stage}::${age}::${character.avatarVersion || 0}::${fp}`;
 
     const cached = _cache.get(cacheKey);
     if (cached) return cached;
 
+    if (_cache.size >= 250) {
+        const oldestKey = _cache.keys().next().value;
+        if (oldestKey !== undefined) _cache.delete(oldestKey);
+    }
     const svg = buildSvg(appearance, age, cacheKey);
     _cache.set(cacheKey, svg);
     return svg;

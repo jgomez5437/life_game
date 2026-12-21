@@ -2600,6 +2600,8 @@ body.obsidian-emerald-mode .ui-toast-neutral .ui-toast-icon {
 #modal-content .life-choice:not(:disabled, .bg-slate-700) .choice-description { color: white !important; }
 #modal-content .life-choice.bg-slate-700 .choice-description,
 #modal-content .life-choice:disabled .choice-copy > * { color: #cbd5e1; }
+body.light-mode #modal-content .life-choice.bg-slate-700 .choice-description,
+body.light-mode #modal-content .life-choice:disabled .choice-copy > * { color: #475569; }
 
 /* Assets · Social Media */
 .sm-screen { gap: 12px; min-height: 0; }

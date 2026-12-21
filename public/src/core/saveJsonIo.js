@@ -19,14 +19,20 @@ export function stripDangerousKeys(value, depth = 0) {
 
 export function stripEntitlementSpoofs(gameStateObj) {
     if (!gameStateObj || typeof gameStateObj !== 'object') return gameStateObj;
-    delete gameStateObj.purchasedPacks;
-    delete gameStateObj.godMode;
-    delete gameStateObj.vipSupporter;
-    if (gameStateObj.user && typeof gameStateObj.user === 'object') {
-        delete gameStateObj.user.godMode;
-        delete gameStateObj.user.vipSupporter;
-        delete gameStateObj.user.purchasedPacks;
-        gameStateObj.user.purchases = [];
+    for (const obj of [gameStateObj, gameStateObj.user]) {
+        if (!obj || typeof obj !== 'object') continue;
+        for (const key of ['purchases', 'purchasedPacks', 'godMode', 'vipSupporter', 'isVIP', 'vipLevel']) {
+            delete obj[key];
+        }
+    }
+    if (gameStateObj.user && typeof gameStateObj.user === 'object') gameStateObj.user.purchases = [];
+    if (Array.isArray(gameStateObj.snapshots)) {
+        for (const snap of gameStateObj.snapshots) {
+            if (!snap?.data || typeof snap.data !== 'object') continue;
+            // Annual snapshots contain a single life, never a nested timeline.
+            delete snap.data.snapshots;
+            stripEntitlementSpoofs(snap.data);
+        }
     }
     return gameStateObj;
 }
@@ -137,6 +143,9 @@ export function runImportSlotJson(rawJsonString, stateObj, { saveToSlot, hydrate
 
     if (typeof saveToSlot === 'function') {
         saveToSlot(activeSlotId, parsed.gameState.user.username || parsed.gameState.user.name);
+    }
+    if (stateObj.userAuthId && typeof window !== 'undefined' && typeof window.saveGame === 'function') {
+        window.saveGame(true);
     }
 
     if (UI && typeof UI.updateHeader === 'function') {

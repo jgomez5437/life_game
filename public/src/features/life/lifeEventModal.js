@@ -1,5 +1,5 @@
 import { state } from '../../core/state.js';
-import { renderLifeDashboard, addLog } from '../player/mainScreen.js';
+import { renderLifeDashboard, addLog, triggerPlayerDeath } from '../player/mainScreen.js';
 import { Utils } from '../../ui/utils.js';
 import { UI } from '../../ui/ui.js';
 import { saveGame } from '../../core/main.js';
@@ -108,30 +108,53 @@ function buildOutcomeBadges(before, user, targetNPC, customBadges = []) {
 }
 
 export const processNextLifeEvent = () => {
+    const user = state.gameState?.user;
+    if (!user || user.lifeStatus === 'Deceased' || user.isAlive === false) return;
     const queue = state.gameState?.pendingEvents;
     if (!queue || queue.length === 0) {
+        if ((user.health ?? user.stats?.health ?? 100) <= 0) {
+            triggerPlayerDeath(user, 'health failure.');
+            return;
+        }
         renderLifeDashboard(state.gameState);
         if (typeof saveGame === "function") saveGame();
         return;
     }
 
     const item = queue[0];
-    const user = state.gameState.user;
     const evt = LIFE_EVENTS[item.eventId];
 
     if (item.resolved || !Object.hasOwn(LIFE_EVENTS, item.eventId)) {
         // Skip retired events and choices already applied before a reload.
         queue.shift();
+        if ((user.health ?? user.stats?.health ?? 100) <= 0) {
+            triggerPlayerDeath(user, 'health failure.');
+            return;
+        }
         processNextLifeEvent();
+        return;
+    }
+
+    if ((user.health ?? user.stats?.health ?? 100) <= 0) {
+        triggerPlayerDeath(user, 'health failure.');
         return;
     }
 
     // Resolve target NPC if applicable
     let targetNPC = null;
-    if (item.npcId && user.relationships) {
+    if (item.npcId != null && user.relationships) {
         targetNPC = user.relationships.find(r => String(r.id) === String(item.npcId)) || null;
     } else if (evt.getTargetNPC) {
         targetNPC = evt.getTargetNPC(user, state.gameState);
+    }
+
+    const isTargetDead = Boolean(
+        targetNPC && (targetNPC.isDead || targetNPC.isAlive === false || targetNPC.lifeStatus === 'Deceased' || Boolean(targetNPC.deathCause))
+    );
+    if (!item.forced && (isTargetDead || (item.npcId != null && !targetNPC))) {
+        queue.shift();
+        processNextLifeEvent();
+        return;
     }
 
     const renderData = evt.render(user, targetNPC);
@@ -227,7 +250,8 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
     if (!item || item.resolved || item.eventId !== eventId || !Object.hasOwn(LIFE_EVENTS, eventId)) return;
     // The saved target is authoritative even if the router coerced its ID to a number.
     const npcId = item.npcId ?? targetNpcId;
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user || user.lifeStatus === 'Deceased' || user.isAlive === false || (user.health ?? user.stats?.health ?? 100) <= 0) return;
     const evt = LIFE_EVENTS[eventId];
 
     let targetNPC = null;
@@ -318,5 +342,10 @@ export const finishLifeEvent = () => {
     if (!queue?.[0]?.resolved) return;
     queue.shift();
     UI.hideModal();
+    const user = state.gameState?.user;
+    if (user && user.lifeStatus !== 'Deceased' && (user.health ?? user.stats?.health ?? 100) <= 0) {
+        triggerPlayerDeath(user, 'health failure.');
+        return;
+    }
     processNextLifeEvent();
 };

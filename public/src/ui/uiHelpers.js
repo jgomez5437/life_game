@@ -170,7 +170,7 @@ export function resetHeaderImpl(elements, UI) {
 }
 
 export function updateBottomNavImpl(activeTab = 'home', { elements, hideBottomNavBar, UI }) {
-    if (state?.gameState?.user?.lifeStatus === 'Deceased') {
+    if (state?.gameState?.user?.lifeStatus === 'Deceased' || state?.gameState?.user?.inPrison) {
         UI.hideBottomNav();
         return;
     }
@@ -273,8 +273,8 @@ export function renderLoadingScreenImpl(UI, title = "Loading...", subtitle = "Pl
             <i class="fas fa-globe-americas text-7xl text-blue-400 relative z-10 animate-pulse"></i>
         </div>
         <i class="fas fa-circle-notch fa-spin text-4xl text-blue-400 mb-4"></i>
-        <h2 class="text-xl font-bold text-white mb-1 tracking-wide">${title}</h2>
-        <p class="text-slate-400 text-sm max-w-xs leading-relaxed">${subtitle}</p>
+        <h2 class="text-xl font-bold text-white mb-1 tracking-wide">${Utils.escapeHtml(title)}</h2>
+        <p class="text-slate-400 text-sm max-w-xs leading-relaxed">${Utils.escapeHtml(subtitle)}</p>
     </div>
     `;
     UI.renderScreen(html);

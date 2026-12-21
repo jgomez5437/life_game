@@ -3,6 +3,7 @@ export { hasPurchasedPack };
 import { saveGame } from '../../core/main.js';
 import { getAuthToken, login } from '../../auth/auth.js';
 import { UI } from '../../ui/ui.js';
+import { Utils } from '../../ui/utils.js';
 import { onVipPurchased, resolveAdState } from '../../core/adManager.js';
 export {
     renderGodModeModal,
@@ -367,7 +368,8 @@ export function previewPackDetails(packId) {
         vip_supporter: 'Open VIP Lounge',
         time_machine: 'Open Time Machine',
         mafia_syndicate: 'Open Work Hub',
-        athlete_pack: 'Open Work Hub'
+        athlete_pack: 'Open Work Hub',
+        politician_pack: 'Open Politics Hub'
     };
 
     const confirmText = isOwned
@@ -382,7 +384,7 @@ export function previewPackDetails(packId) {
         confirmText,
         cancelText: null,
         showCloseBtn: true,
-        onConfirm: () => {
+        onConfirm: confirmText ? () => {
             if (!isOwned && !isComingSoon) {
                 buyPack(packId);
             } else if (pack.id === 'instant_diplomas') {
@@ -395,8 +397,10 @@ export function previewPackDetails(packId) {
                 import('../../core/timeMachine.js').then(m => m.renderTimeMachineModal());
             } else if (pack.id === 'mafia_syndicate' || pack.id === 'athlete_pack') {
                 import('../career/occupationScreen.js').then(m => m.renderActivities());
+            } else if (pack.id === 'politician_pack') {
+                import('../career/politicianScreen.js').then(m => m.openPoliticianHub());
             }
-        }
+        } : null
     });
 }
 
@@ -445,7 +449,9 @@ export async function buyPack(packId) {
     }
 
     // Enforce login requirement before purchasing
+    const owner = state.userAuthId;
     const authToken = await getAuthToken();
+    if (owner !== state.userAuthId) return;
     if (!state.userAuthId || !authToken) {
         UI.showCustomModal({
             title: "Sign In Required to Purchase",
@@ -491,11 +497,12 @@ export async function buyPack(packId) {
 
         if (response.ok) {
             const data = await response.json();
+            if (owner !== state.userAuthId) return;
             if (data.url) {
                 if (typeof saveGame === 'function') {
-                    try { await saveGame(); } catch (e) { console.warn("Pre-checkout save warning:", e); }
+                    try { await saveGame(true); } catch (e) { console.warn("Pre-checkout save warning:", e); }
                 }
-                window.location.href = data.url;
+                if (owner === state.userAuthId) window.location.href = data.url;
                 return;
             } else if (data.sandbox && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
                 console.warn("Stripe key not detected on backend. Running sandbox fallback for local development.");
@@ -507,6 +514,7 @@ export async function buyPack(packId) {
             }
         } else {
             const errData = await response.json().catch(() => ({}));
+            if (owner !== state.userAuthId) return;
             console.error("Stripe API Error:", errData);
             if (response.status === 401) {
                 UI.showCustomModal({
@@ -537,19 +545,18 @@ export async function buyPack(packId) {
                 });
                 return;
             }
-            if (response.status === 409) {
-                if (Array.isArray(state.verifiedPurchases) && !state.verifiedPurchases.includes(packId)) {
-                    state.verifiedPurchases.push(packId);
-                }
-                setVerifiedPurchases(state.verifiedPurchases || [packId]);
+            if (response.status === 409 && errData?.alreadyOwned === true && errData.packId === packId) {
+                setVerifiedPurchases(new Set([...(state.verifiedPurchases || []), packId]));
+                if (packId === 'vip_supporter') onVipPurchased();
                 renderStoreScreen();
-                UI.showModal("Already Owned", errData.error || `You already own ${pack.title}!`);
+                UI.showModal("Already Owned", Utils.escapeHtml(errData.error || `You already own ${pack.title}!`));
                 return;
             }
-            UI.showModal("Checkout Error", errData.error || "Failed to initiate payment session.");
+            UI.showModal("Checkout Error", Utils.escapeHtml(errData.error || "Failed to initiate payment session."));
             return;
         }
     } catch (err) {
+        if (owner !== state.userAuthId) return;
         console.error("Stripe Checkout Network Error:", err);
         if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
             console.warn("Running sandbox fallback for local dev offline test.");
@@ -577,6 +584,8 @@ function simulateSandboxPurchase(pack) {
     try {
         localStorage.setItem('life_game_purchases', JSON.stringify(localP));
     } catch (e) {}
+
+    setVerifiedPurchases(localP);
 
     const user = state.gameState?.user;
     if (user) {
@@ -645,37 +654,30 @@ function simulateSandboxPurchase(pack) {
  * Restores user purchases from database session
  */
 export async function restorePurchases() {
-    const user = state.gameState?.user;
-    if (!user) return;
-
-    try {
-        const userAuthId = state.userAuthId;
-        if (userAuthId && state.auth0Client) {
-            const authToken = await getAuthToken();
-            const response = await fetch('/api/getPurchases', {
-                headers: { 'Authorization': `Bearer ${authToken}` }
-            });
-            if (response.ok) {
-                const data = await response.json();
-                if (Array.isArray(data.purchases)) {
-                    setVerifiedPurchases(data.purchases);
-                    resolveAdState(data.purchases);
-                    saveGame();
-                    UI.showModal("Purchases Restored", `Successfully restored ${data.purchases.length} purchased pack(s).`);
-                    renderStoreScreen();
-                    return;
-                }
-            }
-        }
-    } catch (err) {
-        console.warn("API purchase restoration offline:", err);
+    const owner = state.userAuthId;
+    if (!owner || !state.auth0Client) {
+        UI.showModal("Sign In Required", "Sign in to the account you used to buy your packs.");
+        return;
     }
 
-    const count = (user.purchases || []).length;
-    UI.showModal("Purchases Restored", count > 0 
-        ? `Your active entitlements (${count} pack(s)) have been synced to your current save.`
-        : "No active purchases found for this save session."
-    );
+    try {
+        const authToken = await getAuthToken();
+        if (owner !== state.userAuthId) return;
+        if (!authToken) throw new Error('Session expired');
+        const response = await fetch('/api/getPurchases', {
+            headers: { 'Authorization': `Bearer ${authToken}` }
+        });
+        const data = response.ok ? await response.json() : null;
+        if (owner !== state.userAuthId) return;
+        if (!Array.isArray(data?.purchases)) throw new Error('Purchase list unavailable');
+        setVerifiedPurchases(data.purchases);
+        resolveAdState(data.purchases);
+        saveGame();
+        renderStoreScreen();
+        UI.showModal("Purchases Restored", `Successfully restored ${data.purchases.length} purchased pack(s).`);
+    } catch (err) {
+        if (owner !== state.userAuthId) return;
+        console.warn("Purchase restoration failed:", err);
+        UI.showModal("Restore Failed", "We couldn't verify your purchases. Please try again later.");
+    }
 }
-
-

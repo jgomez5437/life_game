@@ -519,9 +519,9 @@ describe('Part-Time Quit Modal Bugfix & Part-Time Raises', () => {
 
             // Round 2: general[1] correct answer is index 2
             document.querySelectorAll('#modal-content button[data-action="answerInterview"]')[2].click();
-            await waitForCondition(() => user.jobTitle === 'Security Guard');
+            await waitForCondition(() => state.gameState.user.jobTitle === 'Security Guard');
 
-            expect(user.jobTitle).toBe('Security Guard');
+            expect(state.gameState.user.jobTitle).toBe('Security Guard');
             expect(UI.isModalOpen()).toBe(false);
             expect(document.getElementById('modal-overlay').classList.contains('hidden')).toBe(true);
             expect(document.getElementById('modal-title').textContent).not.toBe('Not Hired');
@@ -657,6 +657,7 @@ describe('Part-Time Quit Modal Bugfix & Part-Time Raises', () => {
             // Switching directly from Part-Time -> Mafia Syndicate preserves tenure & clears stale flags
             const switcher = state.gameState.user;
             switcher.purchases = ['mafia_syndicate', 'athlete_pack'];
+            switcher.lifetimeCrimesCommitted = 3;
             switcher.yearsInCareer = 3;
             switcher.consecutivePoorYears = 1;
             switcher.raiseRequestedThisYear = true;

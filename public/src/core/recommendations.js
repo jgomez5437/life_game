@@ -21,11 +21,16 @@ export function hasFelonyRecord(user) {
     return user.criminalRecord.some(r => r.severity === 'felony' && r.verdict === 'guilty');
 }
 
+export function hasGradDegree(user, reqGrad) {
+    if (!user || !reqGrad) return false;
+    return user.gradSchoolDegree === reqGrad || (Array.isArray(user.gradSchoolDegrees) && user.gradSchoolDegrees.includes(reqGrad));
+}
+
 export function getTrackWarnings(track, user) {
     const warnings = [];
     if (hasFelonyRecord(user) && HIGH_TRUST_TRACKS.includes(track.key))
         warnings.push('Background Check Failed (Felony Record)');
-    if (track.reqGrad && user.gradSchoolDegree !== track.reqGrad)
+    if (track.reqGrad && !hasGradDegree(user, track.reqGrad))
         warnings.push(`Requires ${track.reqGrad}`);
     const hasSkillCert = GameLogic.hasCareerSkillCertification ? GameLogic.hasCareerSkillCertification(user, track.key) : null;
     if (!hasSkillCert) {
@@ -39,7 +44,7 @@ export function getTrackWarnings(track, user) {
 
 export function isTrackLocked(track, user) {
     if (hasFelonyRecord(user) && HIGH_TRUST_TRACKS.includes(track.key)) return true;
-    if (track.reqGrad && user.gradSchoolDegree !== track.reqGrad) return true;
+    if (track.reqGrad && !hasGradDegree(user, track.reqGrad)) return true;
     const hasSkillCert = GameLogic.hasCareerSkillCertification ? GameLogic.hasCareerSkillCertification(user, track.key) : null;
     if (!hasSkillCert) {
         if (track.reqDegree && !user.universityGraduated) return true;
@@ -71,7 +76,7 @@ export function isPartTimeTitle(title) {
  * @returns {Array<{key:string,label:string,icon:string,title:string,salary:number}>}
  */
 export function getEligibleCareers(user, { limit = 3, minSalary = 0 } = {}) {
-    if (!user || (user.age || 0) < 18) return [];
+    if (!user || !GameLogic.isAlive(user) || user.inPrison || (user.age || 0) < 18) return [];
     return CAREER_TRACKS
         .filter(t => t.key !== user.careerTrack && !isTrackLocked(t, user))
         .map(t => {
@@ -101,7 +106,7 @@ export function getEligibleCareers(user, { limit = 3, minSalary = 0 } = {}) {
  * @returns {Array<{title:string,icon:string,hourly:number,salary:number}>}
  */
 export function getEligiblePartTimeJobs(user, { limit = 2 } = {}) {
-    if (!user || (user.age || 0) < 15) return [];
+    if (!user || !GameLogic.isAlive(user) || user.inPrison || (user.age || 0) < 15) return [];
     const mult = GameLogic.getCityCostMultiplier(user.city);
     return PART_TIME_JOBS
         .filter(j => j.title !== user.jobTitle && !isPartTimeJobLocked(j, user))
@@ -123,7 +128,7 @@ export function countDegreeCareers() {
 // ─── ATTENTION FLAGS (mirror UI.updateBottomNav badge rules) ─────────────────
 
 export function needsWorkAttention(user) {
-    if (!user) return false;
+    if (!user || !GameLogic.isAlive(user) || user.inPrison) return false;
     return (
         Boolean(GameLogic.currentProInvite(user) || GameLogic.activityScholarships(user).length) ||
         ((user.age || 0) >= 18 && user.age < 65 && !user.isStudent && !user.universityEnrolled && !user.gradSchoolEnrolled && !user.jobTitle && !user.hasBusiness && !user.isRetired && !isWorkingCreator(user)) ||
@@ -134,6 +139,7 @@ export function needsWorkAttention(user) {
 }
 
 export function needsAssetsAttention(user) {
+    if (!user || !GameLogic.isAlive(user) || user.inPrison) return false;
     return !!pendingCreatorEvent(user) || needsPhysicalAssetAttention(user);
 }
 
@@ -152,7 +158,7 @@ function needsPhysicalAssetAttention(user) {
  */
 export function getPromotionStatus(user) {
     const empty = { state: 'none', yearsRemaining: 0, nextTitle: null, nextSalary: 0, trackLabel: null, level: 0, totalLevels: 0 };
-    if (!user || !user.careerTrack) return empty;
+    if (!user || !user.careerTrack || user.careerTrack === 'politician') return empty;
     if (user.careerTrack === 'pro_athlete') {
         const league = PRO_SPORTS_LEAGUES[user.athleteSport] || PRO_SPORTS_LEAGUES.football;
         const lvlIdx = user.careerLevel || 0;
@@ -302,7 +308,7 @@ function universityRec(user) {
  *   icon:string, title:string, subtitle?:string, action?:string, args?:Array<string|number>, actionLabel?:string, progress?:number}>}
  */
 export function buildRecommendations(user) {
-    if (!user || user.inPrison || user.lifeStatus === 'Deceased') return [];
+    if (!user || !GameLogic.isAlive(user) || user.inPrison || user.lifeStatus === 'Deceased') return [];
     const recs = [];
     const push = (r) => { if (r) recs.push(r); };
     const age = user.age || 0;

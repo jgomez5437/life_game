@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals';
 import { state, setVerifiedPurchases } from '../../public/src/core/state.js';
-import { saveGame, updateGameInfo, flushPendingSave } from '../../public/src/core/main.js';
+import { saveGame, updateGameInfo, flushPendingSave, resetGame } from '../../public/src/core/main.js';
 import { getSlotsStore, saveToSlot, migrateState } from '../../public/src/core/saveSlotManager.js';
 import { UI } from '../../public/src/ui/ui.js';
 
@@ -151,6 +151,110 @@ describe('Cloud Save Sync & Rapid Age-Up Persistence Suite', () => {
         expect(fetchSpy).toHaveBeenCalledTimes(1);
         const payload = JSON.parse(fetchSpy.mock.calls[0][1].body);
         expect(payload.game_data.user.age).toBe(15);
+    });
+
+    test('a queued flush waits for its own write even if a slot switch clears the player', async () => {
+        state.gameState = { user: { username: 'Old Life', age: 20 }, _slotId: 'slot_1' };
+        let release;
+        global.fetch = jest.fn()
+            .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+            .mockResolvedValueOnce({ ok: false, status: 503 });
+        const first = saveGame(true);
+        await jest.advanceTimersByTimeAsync(0);
+        state.gameState.user.age = 21;
+        const debounced = saveGame();
+        const manual = saveGame(true);
+        state.gameState.user.age = 22;
+        const flushed = flushPendingSave();
+        state.gameState = null;
+        const done = jest.fn();
+        manual.then(done);
+        await jest.advanceTimersByTimeAsync(0);
+        expect(done).not.toHaveBeenCalled();
+        release({ ok: true });
+        expect(await Promise.all([first, debounced, manual, flushed])).toEqual([true, false, false, false]);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        expect(JSON.parse(global.fetch.mock.calls[1][1].body).game_data.user.age).toBe(22);
+    });
+
+    test('a completed save cannot resolve a later debounce or send it under another account', async () => {
+        state.gameState = { user: { username: 'Player', age: 10 } };
+        global.fetch = jest.fn().mockResolvedValue({ ok: true });
+        const first = saveGame(true);
+        state.gameState.user.age++;
+        const next = saveGame();
+        await first;
+        state.userAuthId = 'auth0|other';
+        await jest.advanceTimersByTimeAsync(401);
+        expect(await next).toBe(false);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+    });
+
+    test('reset runs after the active request and cancels stale queued progress', async () => {
+        state.gameState = { user: { username: 'Previous Life', age: 40 } };
+        let release;
+        global.fetch = jest.fn()
+            .mockImplementationOnce(() => new Promise(resolve => { release = resolve; }))
+            .mockResolvedValue({ ok: true });
+        const first = saveGame(true);
+        await jest.advanceTimersByTimeAsync(0);
+        const stale = saveGame(true);
+        const reset = resetGame();
+        expect(await stale).toBe(false);
+        expect(global.fetch).toHaveBeenCalledTimes(1);
+        release({ ok: true });
+        await Promise.all([first, reset]);
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+        const payload = JSON.parse(global.fetch.mock.calls[1][1].body);
+        expect(payload.game_data).toEqual({ accountAchievements: expect.any(Object) });
+    });
+
+    test('cloud hydration still works if the browser denies local storage', async () => {
+        for (const method of ['getItem', 'setItem', 'removeItem']) {
+            jest.spyOn(Storage.prototype, method).mockImplementation(() => {
+                throw new DOMException('Access denied', 'SecurityError');
+            });
+        }
+        await updateGameInfo({
+            auth0_id: state.userAuthId,
+            game_data: {
+                activeSlotId: 'slot_2',
+                slots: {
+                    slot_1: { data: { user: { username: 'Other Life', age: 11 } } },
+                    slot_2: { data: { user: { username: 'Recovered', age: 33 } } }
+                }
+            }
+        });
+        expect(state.gameState.user.username).toBe('Recovered');
+        global.fetch = jest.fn().mockResolvedValue({ ok: true });
+        state.gameState.user.age++;
+        await saveGame(true);
+        const data = JSON.parse(global.fetch.mock.calls[0][1].body).game_data;
+        expect(data.activeSlotId).toBe('slot_2');
+        expect(data.slots.slot_1.data.user.username).toBe('Other Life');
+        expect(data.slots.slot_2.data.user.age).toBe(34);
+        await resetGame();
+        expect(Object.keys(getSlotsStore().slots)).toHaveLength(0);
+    });
+
+    test('large Time Machine histories fit the API limit and reload all five snapshots', async () => {
+        const { checkPayloadSize } = await import('../../api/_lib/validation.js');
+        state.gameState = {
+            user: { username: 'Traveler', age: 30 },
+            snapshots: Array.from({ length: 5 }, (_, i) => ({
+                age: 26 + i, data: {
+                    user: { username: 'Traveler', age: 26 + i },
+                    lifeLog: [{ age: 25, events: [{ msg: 'a'.repeat(60000) }] }]
+                }
+            }))
+        };
+        global.fetch = jest.fn().mockResolvedValue({ ok: true });
+        await saveGame(true);
+        const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+        expect(checkPayloadSize({ body }).ok).toBe(true);
+        localStorage.clear();
+        await updateGameInfo(body, { forceCloud: true });
+        expect(state.gameState.snapshots.map(s => s.age)).toEqual([26, 27, 28, 29, 30]);
     });
 
     test('updateGameInfo safely recovers character when slots.data is properly formed', () => {

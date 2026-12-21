@@ -200,13 +200,14 @@ function _showInterviewModal(question, jobLabel, isRetry = false) {
 
 function _hireCareer(trackKey) {
     const user = state.gameState.user;
+    const track = CAREER_TRACKS.find(t => t.key === trackKey);
+    if (!user || !track) return;
     if (user.jobTitle && (user.yearsInCareer || 0) > 0) {
         user.totalYearsWorked = (user.totalYearsWorked || 0) + (user.yearsInCareer || 0);
     }
     if (user.careerTrack) {
         user.lastCareerTrack = user.careerTrack;
     }
-    const track = CAREER_TRACKS.find(t => t.key === trackKey);
     const bonuses = GameLogic.getCareerSkillBonuses
         ? GameLogic.getCareerSkillBonuses(user, trackKey)
         : { startingLevel: 0, salaryMultiplier: 1.0, fastTracked: false, matchedSkill: null };
@@ -232,6 +233,8 @@ function _hireCareer(trackKey) {
     user.hasSeenJobSalary     = true;
     user.athleteContract      = null;
     user.athleteGamesThisYear = 0;
+    user.athleteSeasonActionsThisYear = 0;
+    user.athleteMatchesThisYear = 0;
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons   = 0;
     user.mafiaCrimesThisYear  = 0;
@@ -248,6 +251,7 @@ function _hireCareer(trackKey) {
 
 function _hirePartTime(title, salary) {
     const user = state.gameState.user;
+    if (!user) return;
     if (user.jobTitle && (user.yearsInCareer || 0) > 0) {
         user.totalYearsWorked = (user.totalYearsWorked || 0) + (user.yearsInCareer || 0);
     }
@@ -272,6 +276,8 @@ function _hirePartTime(title, salary) {
     user.hasSeenJobSalary     = true;
     user.athleteContract      = null;
     user.athleteGamesThisYear = 0;
+    user.athleteSeasonActionsThisYear = 0;
+    user.athleteMatchesThisYear = 0;
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons   = 0;
     user.mafiaCrimesThisYear  = 0;
@@ -485,9 +491,10 @@ export function renderCareerMarket() {
 // ─── APPLY FOR CAREER TRACK ──────────────────────────────────────────────────
 
 export function applyForCareerTrack(trackKey) {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user || !GameLogic.isAlive(user) || user.inPrison) return;
     const track = CAREER_TRACKS.find(t => t.key === trackKey);
-    if (!track) return;
+    if (!track || user.careerTrack === trackKey) return;
 
     if ((user.age || 0) < 18) return UI.showModal('Not Eligible', 'Full-time careers unlock at age 18.');
     if (isTrackLocked(track, user)) {
@@ -502,7 +509,8 @@ export function applyForCareerTrack(trackKey) {
 // ─── APPLY FOR PART-TIME JOB ─────────────────────────────────────────────────
 
 export function applyForJob(title) {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user || !GameLogic.isAlive(user) || user.inPrison) return;
     const jobDef = PART_TIME_JOBS.find(j => j.title === title);
     if (!jobDef) return UI.showModal('Job Unavailable', 'Please select a job from the current listings.');
     const minAge = Math.max(15, jobDef.minAge || 0);
@@ -532,11 +540,13 @@ export function answerInterview(answerIdx) {
         }
         _pendingInterview = null;
         UI.hideModal();
+        if (typeof saveGame === 'function') saveGame();
         renderActivities();
     } else {
         const courseCost = Math.min(200, Math.max(0, user.money));
         user.money -= courseCost;
         UI.updateHeader(user);
+        if (typeof saveGame === 'function') saveGame();
 
         const costNote = courseCost > 0
             ? `You spent ${Utils.formatMoney(courseCost)} on an online course to sharpen your interview skills.`
@@ -582,7 +592,8 @@ export function retryInterview() {
 // ─── JOIN SPECIAL CAREER ─────────────────────────────────────────────────────
 
 export function joinSpecialCareer(trackKey) {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user || !GameLogic.isAlive(user) || user.inPrison) return;
     if (user.careerTrack === trackKey) return;
 
     const track = SPECIAL_CAREER_TRACKS.find(t => t.key === trackKey);
@@ -614,6 +625,10 @@ export function joinSpecialCareer(trackKey) {
     }
 
     if (trackKey === 'mafia_syndicate') {
+        if ((user.age || 0) < 18) {
+            UI.showModal("Too Young for the Syndicate", "You must be at least 18 years old to join La Cosa Nostra.");
+            return;
+        }
         const crimes = user.lifetimeCrimesCommitted || 0;
         if (crimes < 3) {
             UI.showModal(
@@ -630,13 +645,14 @@ export function joinSpecialCareer(trackKey) {
     }
 
     const level = track.levels[0];
+    const scaledStart = GameLogic.calculateScaledSalary(level.salary, user.city);
     const modalHtml = `
         <div class="text-left space-y-4">
             <div class="bg-red-950/40 border border-red-800/60 p-3.5 rounded-xl flex items-center gap-3">
                 ${careerIcon(track.key)}
                 <div>
                     <h4 class="font-bold text-white text-sm">${track.label}</h4>
-                    <div class="text-xs text-red-300 font-semibold">Starting Rank: ${level.title} (${Utils.formatMoney(level.salary)}/yr)</div>
+                    <div class="text-xs text-red-300 font-semibold">Starting Rank: ${level.title} (${Utils.formatMoney(scaledStart)}/yr)</div>
                 </div>
             </div>
             <p class="text-xs text-slate-300 leading-relaxed">
@@ -659,8 +675,9 @@ export function joinSpecialCareer(trackKey) {
 export function confirmJoinSpecialCareer(trackKey) {
     // Drafts and elections have separate entry requirements and outcomes.
     if (trackKey !== 'mafia_syndicate') return;
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
     UI.hideModal();
+    if (!user || !GameLogic.isAlive(user) || user.inPrison || user.careerTrack === trackKey) return;
 
     const track = SPECIAL_CAREER_TRACKS.find(t => t.key === trackKey);
     if (!track) return;
@@ -669,6 +686,7 @@ export function confirmJoinSpecialCareer(trackKey) {
         UI.showModal("Syndicate Expansion Required", "You must unlock the Mafia Syndicate Expansion Pack in The Spot store to join organized crime.");
         return;
     }
+    if ((user.age || 0) < 18 || (user.lifetimeCrimesCommitted || 0) < 3) return;
 
     if (user.jobTitle && (user.yearsInCareer || 0) > 0) {
         user.totalYearsWorked = (user.totalYearsWorked || 0) + (user.yearsInCareer || 0);
@@ -697,6 +715,8 @@ export function confirmJoinSpecialCareer(trackKey) {
     user.mafiaCrimesThisYear = 0;
     user.athleteContract = null;
     user.athleteGamesThisYear = 0;
+    user.athleteSeasonActionsThisYear = 0;
+    user.athleteMatchesThisYear = 0;
     user.athleteEndorsementThisYear = false;
     user.athletePoorSeasons = 0;
     if (user.politicalCareer?.officeKey && typeof GameLogic.vacatePoliticalOffice === 'function') GameLogic.vacatePoliticalOffice(user);

@@ -3,10 +3,14 @@
  */
 import { jest } from '@jest/globals';
 import Stripe from 'stripe';
-import verifyHandler from '../../api/verify-checkout-session.js';
-import { clearRateLimits } from '../../api/lib/rateLimit.js';
-import { setTestAuthVerifier } from '../../api/lib/verifyAuth.js';
+
+import { clearRateLimits } from '../../api/_lib/rateLimit.js';
+import { setTestAuthVerifier } from '../../api/_lib/verifyAuth.js';
 import { Readable } from 'stream';
+
+const sql = jest.fn(async () => ({ rows: [] }));
+jest.unstable_mockModule('@vercel/postgres', () => ({ sql }));
+const { default: verifyHandler } = await import('../../api/verify-checkout-session.js');
 
 function createMockReqRes({ method = 'POST', body = null, headers = {}, ip = '127.0.0.1' } = {}) {
     const rawString = body !== null ? JSON.stringify(body) : '';
@@ -413,5 +417,97 @@ describe('Stripe verify-checkout-session Security & Anti-Hijacking', () => {
         expect(res._getStatusCode()).toBe(400);
         expect(res._getJsonBody().verified).toBe(false);
         expect(res._getJsonBody().error).toContain('Invalid payment amounts');
+    });
+
+    test('REFUND REPLAY GUARD: rejects paid session whose latest_charge was refunded', async () => {
+        mockRetrieve = async () => ({
+            id: 'cs_test_refunded_charge',
+            payment_status: 'paid',
+            amount_total: 299,
+            currency: 'usd',
+            metadata: { pack_id: 'god_mode', user_auth_id: 'auth0|alice' },
+            payment_intent: {
+                id: 'pi_test_refunded',
+                latest_charge: {
+                    id: 'ch_test_refunded',
+                    refunded: true,
+                    amount_refunded: 299,
+                    disputed: false
+                }
+            }
+        });
+
+        const { req, res } = createMockReqRes({
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer token_alice' },
+            body: { sessionId: 'cs_test_refunded_charge' }
+        });
+        await verifyHandler(req, res);
+        expect(res._getStatusCode()).toBe(400);
+        expect(res._getJsonBody().verified).toBe(false);
+        expect(res._getJsonBody().error).toContain('refunded or disputed');
+    });
+
+    test('DISPUTE REPLAY GUARD: rejects paid session whose latest_charge is disputed', async () => {
+        mockRetrieve = async () => ({
+            id: 'cs_test_disputed_charge',
+            payment_status: 'paid',
+            amount_total: 299,
+            currency: 'usd',
+            metadata: { pack_id: 'god_mode', user_auth_id: 'auth0|alice' },
+            payment_intent: {
+                id: 'pi_test_disputed',
+                latest_charge: {
+                    id: 'ch_test_disputed',
+                    refunded: false,
+                    amount_refunded: 0,
+                    disputed: true
+                }
+            }
+        });
+
+        const { req, res } = createMockReqRes({
+            method: 'POST',
+            headers: { 'Authorization': 'Bearer token_alice' },
+            body: { sessionId: 'cs_test_disputed_charge' }
+        });
+        await verifyHandler(req, res);
+        expect(res._getStatusCode()).toBe(400);
+        expect(res._getJsonBody().verified).toBe(false);
+        expect(res._getJsonBody().error).toContain('refunded or disputed');
+    });
+
+    test('partial refunds retain access unless the database recorded a revocation', async () => {
+        mockRetrieve = async () => ({
+            id: 'cs_test_partial', payment_status: 'paid', amount_total: 299, currency: 'usd',
+            metadata: { pack_id: 'god_mode', user_auth_id: 'auth0|alice' },
+            payment_intent: { latest_charge: { refunded: false, amount: 299, amount_refunded: 50 } }
+        });
+        const verify = async () => {
+            const { req, res } = createMockReqRes({
+                headers: { Authorization: 'Bearer token_alice' },
+                body: { sessionId: 'cs_test_partial' }
+            });
+            await verifyHandler(req, res);
+            return res._getJsonBody();
+        };
+        expect(await verify()).toMatchObject({ verified: true });
+        sql.mockResolvedValueOnce({ rows: [] }).mockResolvedValueOnce({ rows: [{ status: 'revoked' }] });
+        expect(await verify()).toMatchObject({ verified: false, error: expect.stringContaining('revoked') });
+    });
+
+    test('returns 500 on database failure even without environment flags', async () => {
+        sql.mockRejectedValueOnce(new Error('Database unavailable'));
+        mockRetrieve = async () => ({
+            id: 'cs_test_db_write_fail', payment_status: 'paid', amount_total: 299, currency: 'usd',
+            metadata: { pack_id: 'god_mode', user_auth_id: 'auth0|alice' }
+        });
+        const { req, res } = createMockReqRes({
+            headers: { Authorization: 'Bearer token_alice' },
+            body: { sessionId: 'cs_test_db_write_fail' }
+        });
+        await verifyHandler(req, res);
+        expect(res._getStatusCode()).toBe(500);
+        expect(res._getJsonBody().verified).toBe(false);
     });
 });

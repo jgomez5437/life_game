@@ -132,4 +132,38 @@ describe('Global Navigation Locking (Router & Modal Interception)', () => {
         // forgiveTenantRent shifts the queued tenant event; the lock would have left it untouched
         expect(state.gameState.pendingTenantEvents.length).toBe(0);
     });
+
+    test('When character is Deceased, buyPack is allowed in DEATH_ACTION_WHITELIST', async () => {
+        const { DEATH_ACTION_WHITELIST } = await import('../../public/src/core/actionRouter.js');
+        expect(DEATH_ACTION_WHITELIST.has('buyPack')).toBe(true);
+        expect(DEATH_ACTION_WHITELIST.has('restorePurchases')).toBe(true);
+    });
+
+    test('When character is incarcerated, outside actions like visitDoctor and renderAssets are blocked', async () => {
+        state.gameState.user.inPrison = true;
+        state.gameState.user.prisonSentenceRemaining = 3;
+        const { PRISON_ACTION_WHITELIST, checkNavigationLock } = await import('../../public/src/core/navigationLocks.js');
+
+        expect(PRISON_ACTION_WHITELIST.has('visitDoctor')).toBe(false);
+        expect(PRISON_ACTION_WHITELIST.has('treatDisease')).toBe(false);
+        expect(PRISON_ACTION_WHITELIST.has('generalCheckup')).toBe(false);
+        expect(PRISON_ACTION_WHITELIST.has('renderAssets')).toBe(false);
+        expect(checkNavigationLock(state.gameState, 'finishCourtSentencing')).toEqual({ allowed: true });
+        expect(PRISON_ACTION_WHITELIST.has('ageUp')).toBe(true);
+        expect(PRISON_ACTION_WHITELIST.has('handleYardWorkout')).toBe(true);
+
+        expect(checkNavigationLock(state.gameState, 'visitDoctor')).toEqual({ allowed: false, reason: 'inPrison' });
+        expect(checkNavigationLock(state.gameState, 'renderAssets')).toEqual({ allowed: false, reason: 'inPrison' });
+        expect(checkNavigationLock(state.gameState, 'ageUp')).toEqual({ allowed: true });
+    });
+
+    test('When pendingTrial is active, outside navigation is blocked', async () => {
+        state.gameState.user.pendingTrial = { crime: { name: 'Shoplifting' }, evidenceRating: 70, extraCharges: [] };
+        const { checkNavigationLock } = await import('../../public/src/core/navigationLocks.js');
+
+        expect(checkNavigationLock(state.gameState, 'renderAssets')).toEqual({ allowed: false, reason: 'pendingTrial' });
+        expect(checkNavigationLock(state.gameState, 'openBribeModal')).toEqual({ allowed: true });
+        expect(checkNavigationLock(state.gameState, 'handleArrestChoice')).toEqual({ allowed: true });
+        expect(checkNavigationLock(state.gameState, 'selectLegalCounsel')).toEqual({ allowed: true });
+    });
 });

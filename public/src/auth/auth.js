@@ -84,7 +84,7 @@ export async function login() {
     if (typeof UI !== 'undefined' && UI.renderLoadingScreen) {
         UI.renderLoadingScreen("Connecting to Auth0...", "Redirecting to secure login portal...");
     }
-    if (state.gameState && state.gameState.user) {
+    if (!state.userAuthId && state.gameState?.user) {
         console.log("Saving active guest character before login redirect...");
         Utils.guestStorage.saveGame();
     }

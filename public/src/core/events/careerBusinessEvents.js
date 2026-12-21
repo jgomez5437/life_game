@@ -10,7 +10,7 @@ export const CAREER_BUSINESS_EVENTS = {
         probability: 0.22,
         priority: 30,
         cooldownYears: 8,
-        condition: (user) => Boolean((user.jobTitle || user.careerTrack) && user.careerTrack !== 'mafia_syndicate' && user.careerTrack !== 'pro_athlete' && user.age >= 22 && user.age <= 64),
+        condition: (user) => Boolean((user.jobTitle || user.careerTrack) && user.careerTrack !== 'mafia_syndicate' && user.careerTrack !== 'pro_athlete' && user.careerTrack !== 'politician' && user.age >= 22 && user.age <= 64),
         getTargetNPC: () => null,
         render: (user) => ({
             title: "Stolen Project Credit",
@@ -106,7 +106,7 @@ export const CAREER_BUSINESS_EVENTS = {
             user.jobTitle &&
             user.careerTrack &&
             user.careerTrack !== 'mafia_syndicate' &&
-            user.careerTrack !== 'pro_athlete' &&
+            user.careerTrack !== 'pro_athlete' && user.careerTrack !== 'politician' &&
             (user.jobPerformance ?? 50) >= 80 &&
             (user.yearsInRole ?? 0) >= 1
         ),
@@ -716,7 +716,7 @@ export const CAREER_BUSINESS_EVENTS = {
         getTargetNPC: () => null,
         render: (user) => {
             const userSmarts = getUserStat(user, 'smarts', 50);
-            const hasLawEdge = user.gradSchoolDegree === 'Law School' || userSmarts >= 75;
+            const hasLawEdge = user.gradSchoolDegree === 'Law School' || (Array.isArray(user.gradSchoolDegrees) && user.gradSchoolDegrees.includes('Law School')) || userSmarts >= 75;
             const isInsider = typeof user.lifeEventFlags?.insider_trade_used === 'number';
 
             return {

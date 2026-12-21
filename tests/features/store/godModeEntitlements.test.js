@@ -225,6 +225,9 @@ describe('God Mode Entitlement Checks & Avatar Editing', () => {
         const triggered = godModeTriggerEvent('toddler_daycare_blocks');
         expect(triggered).toBe(true);
         expect(state.gameState.pendingEvents[0].eventId).toBe('toddler_daycare_blocks');
+        // Wait for the lazy event screen to render before tearing down the DOM.
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(document.querySelector('[data-action="selectLifeEventChoice"]')).not.toBeNull();
     });
 
 });

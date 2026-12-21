@@ -7,6 +7,19 @@ import { openQuickGuide, dismissOnboardingTip } from '../ui/quickGuideModal.js';
 import { loadModuleWithRecovery } from './moduleLoader.js';
 import { resetGame } from './cloudSync.js';
 import {
+    DEATH_ACTION_WHITELIST,
+    FUNERAL_ACTION_WHITELIST,
+    PENDING_TRIAL_ACTION_WHITELIST,
+    PRISON_ACTION_WHITELIST,
+    checkNavigationLock
+} from './navigationLocks.js';
+export {
+    DEATH_ACTION_WHITELIST,
+    FUNERAL_ACTION_WHITELIST,
+    PENDING_TRIAL_ACTION_WHITELIST,
+    PRISON_ACTION_WHITELIST
+};
+import {
     processQuarter, enterBusinessMode, hireEmployee, layoffEmployee, sellBusiness,
     purchaseUpgrade, setBusinessTab, selectSupplierDashboard, openHQUpgradeModal, upgradeHQTier, upgradeMarketingChannel,
     adjustRoleCount, acceptVCPitch, launchIPO, chooseEventChoice, selectIndustry,
@@ -468,50 +481,80 @@ export const routeHandlers = {
   closeAllModals: () => UI.closeAllModals()
 };
 
-export const DEATH_ACTION_WHITELIST = new Set([
-    'continueAsChild',
-    'resetGame',
-    'openTimeMachineModal',
-    'executeTimeRewind',
-    'reincarnateAncestor',
-    'renderGraveyardModal',
-    'showFullEulogy',
-    'dismissAchievementToast',
-    'hideModal',
-    'closeAllModals'
-]);
+function enforceNavigationLock(action) {
+    const lock = checkNavigationLock(state.gameState, action);
+    if (lock.allowed) return true;
 
-export const FUNERAL_ACTION_WHITELIST = new Set([
-    'chooseFuneralType',
-    'cancelFuneralPlan',
-    'confirmFuneralPlan',
-    'donateBody',
-    'lookTheOtherWay',
-    'goToFuneral',
-    'skipFuneral',
-    'respondNewTeacher',
-    'processNextTeacherReplacement',
-    'selectLifeEventChoice',
-    'finishLifeEvent',
-    'processNextLifeEvent',
-    // Property manager annual report actions
-    'dismissManagerReportAction',
-    'approveManagerRepairAction',
-    'declineManagerRepairAction',
-    'approveAllManagerRepairsAction',
-    // Tenant event popups (lease renewal, damage, overdue rent)
-    'renewLeaseSameRate',
-    'renewLeaseWithIncrease',
-    'declineLeaseRenewal',
-    'demandTenantRepairPayment',
-    'forgiveTenantDamage',
-    'demandTenantRentPayment',
-    'forgiveTenantRent',
-    'evictTenantFromEvent',
-    'dismissAchievementToast',
-    'hideModal',
-    'closeAllModals'
-]);
+    if (lock.reason === 'deceased') {
+        console.warn(`[Navigation Lock] Blocked action "${action}" for deceased character. Locking to death screen.`);
+        if (typeof renderDeathScreen === 'function') {
+            renderDeathScreen(state.gameState.user, state.gameState.user.deathCause || 'natural causes');
+        }
+        return false;
+    }
+
+    if (lock.reason === 'pendingFuneral' || lock.reason === 'pendingTeacher') {
+        console.warn(`[Navigation Lock] Blocked action "${action}" while prompt is pending.`);
+        loadModuleWithRecovery('funeral', m => {
+            if (lock.reason === 'pendingFuneral' && m && typeof m.processNextFuneral === 'function') {
+                m.processNextFuneral();
+            } else if (lock.reason === 'pendingTeacher' && m && typeof m.processNextTeacherReplacement === 'function') {
+                m.processNextTeacherReplacement();
+            }
+        });
+        return false;
+    }
+
+    if (lock.reason === 'pendingTenantEvent') {
+        console.warn(`[Navigation Lock] Blocked action "${action}" while tenant event is pending.`);
+        loadModuleWithRecovery('assets', m => {
+            if (m && typeof m.processNextTenantDefaultEvent === 'function') {
+                m.processNextTenantDefaultEvent();
+            }
+        });
+        return false;
+    }
+
+    if (lock.reason === 'pendingLifeEvent') {
+        console.warn(`[Navigation Lock] Blocked action "${action}" while life event is pending.`);
+        loadModuleWithRecovery('lifeEvents', m => {
+            if (m && typeof m.processNextLifeEvent === 'function') {
+                m.processNextLifeEvent();
+            }
+        });
+        return false;
+    }
+
+    if (lock.reason === 'pendingTrial') {
+        console.warn(`[Navigation Lock] Blocked action "${action}" while arrest/trial is pending.`);
+        const pending = state.gameState?.user?.pendingTrial;
+        loadModuleWithRecovery('crime', m => {
+            if (!m) return;
+            if ((pending?.stage === 'arraignment' || pending?.stage === 'court') && typeof m.showCourtArraignmentModal === 'function') {
+                m.showCourtArraignmentModal();
+            } else if (typeof m.showArrestModal === 'function') {
+                m.showArrestModal(pending?.crime);
+            }
+        });
+        return false;
+    }
+
+    if (lock.reason === 'inPrison') {
+        console.warn(`[Navigation Lock] Blocked action "${action}" while incarcerated.`);
+        if (typeof UI !== 'undefined' && typeof UI.isModalOpen === 'function' && UI.isModalOpen()) {
+            showActionErrorToast('That action is not available while in prison.');
+            return false;
+        }
+        loadModuleWithRecovery('prison', m => {
+            if (m && typeof m.renderPrisonDashboard === 'function') {
+                m.renderPrisonDashboard();
+            }
+        });
+        return false;
+    }
+
+    return false;
+}
 
 export function showActionErrorToast(message = 'Something went wrong while performing that action.') {
     if (typeof document === 'undefined' || !document.body) return;
@@ -573,41 +616,9 @@ document.addEventListener('click', (e) => {
             }
         }
 
-        // 2. Deceased Character Lock: If deceased, restrict actions to death screen whitelist only
-        if (state.gameState?.user?.lifeStatus === 'Deceased') {
-            if (!DEATH_ACTION_WHITELIST.has(action)) {
-                console.warn(`[Navigation Lock] Blocked action "${action}" for deceased character. Locking to death screen.`);
-                if (typeof renderDeathScreen === 'function') {
-                    renderDeathScreen(state.gameState.user, state.gameState.user.deathCause || 'natural causes');
-                }
-                return;
-            }
-        }
-
-        // 3. Pending Funerals, Teachers & Life Events Lock: Require choice before switching screens
-        const hasPendingFunerals = state.gameState?.pendingFunerals && state.gameState.pendingFunerals.length > 0;
-        const hasPendingTeachers = state.gameState?.pendingTeacherReplacements && state.gameState.pendingTeacherReplacements.length > 0;
-        const hasPendingLifeEvents = state.gameState?.pendingEvents && state.gameState.pendingEvents.length > 0;
-        if (hasPendingFunerals || hasPendingTeachers || hasPendingLifeEvents) {
-            if (!FUNERAL_ACTION_WHITELIST.has(action)) {
-                console.warn(`[Navigation Lock] Blocked action "${action}" while prompt is pending.`);
-                if (hasPendingFunerals || hasPendingTeachers) {
-                    loadModuleWithRecovery('funeral', m => {
-                        if (hasPendingFunerals && m && typeof m.processNextFuneral === 'function') {
-                            m.processNextFuneral();
-                        } else if (hasPendingTeachers && m && typeof m.processNextTeacherReplacement === 'function') {
-                            m.processNextTeacherReplacement();
-                        }
-                    });
-                } else if (hasPendingLifeEvents) {
-                    loadModuleWithRecovery('lifeEvents', m => {
-                        if (m && typeof m.processNextLifeEvent === 'function') {
-                            m.processNextLifeEvent();
-                        }
-                    });
-                }
-                return;
-            }
+        // 2-5. Deceased, Pending Prompts, Pending Trial & Prison Navigation Locks
+        if (!enforceNavigationLock(action)) {
+            return;
         }
 
         const args = parseActionArgs(actionElement.dataset.args);
@@ -632,7 +643,10 @@ document.addEventListener('click', (e) => {
 
 document.addEventListener('change', (e) => {
     if (e.target && e.target.id === 'import-save-file-input' && e.target.files?.[0]) {
-        handleImportSaveFile(e.target.files[0]);
+        const isInsideModal = Boolean(e.target.closest?.('#modal-overlay'));
+        if (isInsideModal || checkNavigationLock(state.gameState, 'handleImportSaveFile').allowed) {
+            handleImportSaveFile(e.target.files[0]);
+        }
         return;
     }
 
@@ -647,6 +661,10 @@ document.addEventListener('change', (e) => {
         }
 
         const action = actionElement.dataset.action;
+        if (!enforceNavigationLock(action)) {
+            return;
+        }
+
         const args = parseActionArgs(actionElement.dataset.args);
         if (routeHandlers[action]) {
             try {
@@ -676,8 +694,16 @@ document.addEventListener('input', (e) => {
     }
     const inputActionEl = e.target.closest('[data-action]');
     if (inputActionEl) {
+        if (typeof UI !== 'undefined' && typeof UI.isModalOpen === 'function' && UI.isModalOpen()) {
+            if (!inputActionEl.closest('#modal-overlay')) {
+                return;
+            }
+        }
         const act = inputActionEl.dataset.action;
         if ((act === 'setLifeLogSearch' || act === 'setSfxVolume' || act === 'godModeFilterEvents') && routeHandlers[act]) {
+            if (!checkNavigationLock(state.gameState, act).allowed) {
+                return;
+            }
             try {
                 routeHandlers[act](e.target.value);
             } catch (err) {
@@ -707,7 +733,8 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') {
         if (typeof UI !== 'undefined' && UI.isModalOpen?.() && isNonBlockingModalOpen()) {
             e.preventDefault();
-            UI.hideModal();
+            if (typeof UI.dismissCurrentModal === 'function') UI.dismissCurrentModal();
+            else UI.hideModal();
         } else if (typeof UI !== 'undefined' && typeof UI.hideToast === 'function') {
             UI.hideToast({ immediate: true });
         }
@@ -720,8 +747,8 @@ document.addEventListener('keydown', (e) => {
     if (typeof UI !== 'undefined' && UI.isModalOpen?.()) return;
 
     const user = state.gameState?.user;
-    if (!user || user.isAlive === false || user.lifeStatus === 'Deceased' || user.inPrison) return;
-    if ((state.gameState?.pendingFunerals?.length || 0) > 0 || (state.gameState?.pendingTeacherReplacements?.length || 0) > 0 || (state.gameState?.pendingEvents?.length || 0) > 0) return;
+    if (!user || user.isAlive === false || user.lifeStatus === 'Deceased' || user.inPrison || user.pendingTrial) return;
+    if ((state.gameState?.pendingTenantEvents?.length || 0) > 0 || (state.gameState?.pendingFunerals?.length || 0) > 0 || (state.gameState?.pendingTeacherReplacements?.length || 0) > 0 || (state.gameState?.pendingEvents?.length || 0) > 0) return;
 
     if (e.key === ' ') {
         if (!target?.closest?.('button, a, [role="button"]') && document.getElementById('life-history-card')) {

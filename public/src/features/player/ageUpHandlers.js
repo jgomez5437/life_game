@@ -516,7 +516,7 @@ export async function handleFinances(user) {
     }
 
     // 9. Rental Income & Tenant Events
-    GameLogic.processRentalIncome(user, state);
+    const rentalCollectedThisYear = GameLogic.processRentalIncome(user, state);
     GameLogic.processTenantEvents(user, state);
 
     // 10. Spousal Income Contribution
@@ -528,9 +528,16 @@ export async function handleFinances(user) {
 
     // 11. Annual Progressive Income & Property Taxes
     const jobAnnualOverride = user._taxableSalaryEarnedThisYear;
+    const ceoAnnualOverride = user._ceoWagesPaidThisYear;
     delete user._taxableSalaryEarnedThisYear;
+    delete user._ceoWagesPaidThisYear;
     if ((user.age || 0) >= 18 && typeof GameLogic.calculateAnnualTaxBreakdown === 'function') {
-        const taxInfo = GameLogic.calculateAnnualTaxBreakdown(user, { jobAnnualOverride });
+        const taxOpts = {
+            jobAnnualOverride,
+            ...(typeof ceoAnnualOverride === 'number' ? { ceoAnnualOverride } : {}),
+            ...(typeof rentalCollectedThisYear === 'number' ? { rentalAnnualOverride: rentalCollectedThisYear } : {})
+        };
+        const taxInfo = GameLogic.calculateAnnualTaxBreakdown(user, taxOpts);
         user.lastAnnualTaxPaid = taxInfo.totalAnnualTax;
         if (taxInfo.totalAnnualTax > 0) {
             user.money -= taxInfo.totalAnnualTax;
@@ -623,7 +630,7 @@ export function handleEducation(user) {
         } else {
             user.gradSchoolYear++;
             const school = GRAD_SCHOOLS.find(s => s.name === user.gradSchoolType);
-            if (GameLogic.checkSchoolGraduated(user.gradSchoolYear, school.years)) {
+            if (GameLogic.checkSchoolGraduated(user.gradSchoolYear, school?.years ?? 4)) {
                 user.gradSchoolEnrolled = false;
                 user.isStudent = false;
                 user.gradSchoolDegree = user.gradSchoolType;
@@ -666,7 +673,7 @@ export function handleMarket(user) {
     GameLogic.updateOwnedProperties(user);
     GameLogic.updateOwnedJewelry(user);
 
-    if (user.age >= 18) {
+    if (user.age >= 14) {
         GameLogic.processInvestmentsAgeUp(user);
     }
 

@@ -1,3 +1,4 @@
+import { belongsToCurrentPlayer } from './slotStorage.js';
 import { state, addLog } from './state.js';
 import { Utils } from '../ui/utils.js';
 import { SoundManager } from './soundManager.js';
@@ -20,7 +21,7 @@ export function getAccountAchievementsStorageKey(authId = state.userAuthId) {
 
 function readCachedAccountAchievements(authId = state.userAuthId) {
     const key = getAccountAchievementsStorageKey(authId);
-    if (!key || typeof localStorage === 'undefined') return {};
+    if (!key) return {};
     try {
         const raw = localStorage.getItem(key);
         if (!raw) return {};
@@ -33,7 +34,7 @@ function readCachedAccountAchievements(authId = state.userAuthId) {
 
 function writeCachedAccountAchievements(map, authId = state.userAuthId) {
     const key = getAccountAchievementsStorageKey(authId);
-    if (!key || typeof localStorage === 'undefined') return;
+    if (!key) return;
     try {
         localStorage.setItem(key, JSON.stringify(map || {}));
     } catch (e) {}
@@ -172,7 +173,7 @@ export function saveUnlockedAchievements(unlockedMap) {
             if (rawSlots) {
                 const store = JSON.parse(rawSlots);
                 const slotId = state.gameState?._slotId || store?.activeSlotId;
-                if (store?.slots && slotId && store.slots[slotId]?.data) {
+                if (belongsToCurrentPlayer(store) && store.slots && slotId && store.slots[slotId]?.data) {
                     store.slots[slotId].data.achievements = { ...persistedMap };
                     localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(store));
                 }
@@ -356,7 +357,7 @@ function hasGraduateDegree(user) {
 function isWealthySpouse(rel) {
     if (!rel || typeof rel !== 'object') return false;
     const isSpouse = rel.category === 'spouse' || ['Wife', 'Husband', 'Spouse'].includes(rel.type);
-    if (!isSpouse || rel.isDead || rel.isAlive === false) return false;
+    if (!isSpouse || rel.isDead || rel.isAlive === false || rel.lifeStatus === 'Deceased' || Boolean(rel.deathCause)) return false;
     const wealthyTier = ['ultra_wealthy', 'wealthy', 'ultra', 'high'].includes(rel.wealthTier);
     const highWorth = (rel.netWorth || rel.money || 0) >= 5000000;
     const highIncome = (rel.income || 0) >= 500000;
@@ -393,7 +394,8 @@ function getChildrenCount(user) {
 
 function getGenerationNumber(user) {
     if (!user) return 1;
-    return user.generation || (state.gameState?.pastLives?.length ? state.gameState.pastLives.length + 1 : 1);
+    const pastLives = user.pastLives || state.gameState?.pastLives;
+    return user.generation || (pastLives?.length ? pastLives.length + 1 : 1);
 }
 
 /**
@@ -552,7 +554,7 @@ export function checkPeriodicAchievements(user) {
 
     // 5. Diamond Hands (>= $10,000,000 in investments or stocks/savings)
     const totalInvestments = getInvestmentTotal(user);
-    if (totalInvestments >= 10000000 || (user.money >= 10000000 && user.hasInvested)) {
+    if (totalInvestments >= 10000000) {
         unlockAchievement('diamond_hands', user);
     }
 
@@ -667,7 +669,7 @@ export function resetAchievements() {
             if (rawSlots) {
                 const store = JSON.parse(rawSlots);
                 const slotId = state.gameState?._slotId || store?.activeSlotId;
-                if (store?.slots && slotId && store.slots[slotId]?.data) {
+                if (belongsToCurrentPlayer(store) && store.slots && slotId && store.slots[slotId]?.data) {
                     store.slots[slotId].data.achievements = {};
                     localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(store));
                 }

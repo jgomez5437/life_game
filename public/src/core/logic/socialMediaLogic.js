@@ -32,7 +32,10 @@ const handlePattern = /^[a-zA-Z0-9_]{3,20}$/;
 const audienceCap = 1000000000;
 const annualDefaults = { posts: 0, promos: 0, declined: 0, earnings: 0, warning: false, exclusive: false, event: null };
 const outcomes = ['Flop', 'Average', 'Successful', 'Viral', 'Mega viral'];
-export const rankFor = followers => ranks.findLast(([minimum]) => followers >= minimum);
+export const rankFor = followers => {
+    const safe = Number.isFinite(Number(followers)) ? Number(followers) : 0;
+    return ranks.findLast(([minimum]) => safe >= minimum) ?? ranks[0];
+};
 
 // A paid creator can also hold a job. Only use this as a fallback role.
 export function isWorkingCreator(user) {
@@ -47,11 +50,12 @@ export function pendingCreatorEvent(user) {
 }
 
 export function socialSummary(user) {
-    const accounts = Object.values(user.socialMedia?.accounts || {});
-    const total = key => accounts.reduce((sum, a) => sum + (a[key] || 0), 0);
+    if (!user) return { followers: 0, earnings: 0, lifetime: 0, verified: 0, rank: ranks[0][1] };
+    const accounts = Object.values(user.socialMedia?.accounts || {}).filter(Boolean);
+    const total = key => accounts.reduce((sum, a) => sum + (Number(a[key]) || 0), 0);
     return {
         followers: total('followers'), earnings: total('earnings'), lifetime: total('lifetime'),
-        verified: total('verified'), rank: rankFor(Math.max(0, ...accounts.map(a => a.followers)))[1]
+        verified: total('verified'), rank: rankFor(Math.max(0, ...accounts.map(a => Number(a.followers) || 0)))[1]
     };
 }
 
@@ -81,7 +85,10 @@ export function restoreSocialMedia(raw) {
 }
 
 export function accessIssue(user) {
-    if (!user || user.isAlive === false || user.isDead || user.inPrison || user.lifeStatus === 'Deceased') return 'Social media is unavailable.';
+    const health = user?.health ?? user?.stats?.health ?? 100;
+    if (!user || user.isAlive === false || user.isDead || user.inPrison || user.prison?.inPrison || user.lifeStatus === 'Deceased' || (typeof health === 'number' && health <= 0)) {
+        return 'Social media is unavailable.';
+    }
     if (!(user.age >= socialAge(user))) return `Unlocks at age ${socialAge(user)}${user.country === 'Australia' ? ' in Australia' : ''}.`;
     return '';
 }
@@ -93,6 +100,7 @@ export function createAccount(user, id, username) {
     const handle = (typeof username === 'string' ? username : '').trim().replace(/^@/, '');
     if (!handlePattern.test(handle)) return { error: 'Use 3–20 letters, numbers or underscores.' };
     user.socialMedia ??= { accounts: {} };
+    user.socialMedia.accounts ??= {};
     user.socialMedia.accounts[id] = {
         ...annualDefaults, handle, followers: 0, engagement: 5, totalPosts: 0, peak: 0,
         lifetime: 0, verified: false, monetized: false, applicationAge: 0, verificationAge: 0, history: []
@@ -168,10 +176,11 @@ export function formatBonus(user, format) {
 }
 
 function grow(a, change) {
-    const before = a.followers;
+    const before = Number(a.followers) || 0;
+    const peak = Number(a.peak) || 0;
     a.followers = clamp(before + Math.round(change), 0, audienceCap);
-    const milestone = rankFor(a.followers)[0] > rankFor(a.peak)[0] ? rankFor(a.followers) : null;
-    a.peak = Math.max(a.peak, a.followers);
+    const milestone = rankFor(a.followers)[0] > rankFor(peak)[0] ? rankFor(a.followers) : null;
+    a.peak = Math.max(peak, a.followers);
     return { change: a.followers - before, milestone };
 }
 

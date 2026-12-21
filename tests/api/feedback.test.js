@@ -3,9 +3,9 @@
  */
 import { jest } from '@jest/globals';
 import feedbackHandler, { setTestFeedbackDb, setTestFeedbackMailer } from '../../api/feedback.js';
-import { clearRateLimits } from '../../api/lib/rateLimit.js';
-import { setTestAuthVerifier } from '../../api/lib/verifyAuth.js';
-import { validateFeedbackPayload, escapeEmailHtml, isValidEmail } from '../../api/lib/validation.js';
+import { clearRateLimits } from '../../api/_lib/rateLimit.js';
+import { setTestAuthVerifier } from '../../api/_lib/verifyAuth.js';
+import { validateFeedbackPayload, escapeEmailHtml, isValidEmail } from '../../api/_lib/validation.js';
 
 function createMockReqRes({ method = 'POST', body = {}, headers = {}, ip = '127.0.0.1' } = {}) {
     const req = {

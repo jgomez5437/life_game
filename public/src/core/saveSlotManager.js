@@ -1,3 +1,4 @@
+import { readSlotStorage, writeSlotStorage } from './slotStorage.js';
 import { syncStaff } from './clubPeople.js';
 import { checkClubMembership } from './clubMembership.js';
 import { state, hasPurchasedPack } from './state.js';
@@ -27,23 +28,21 @@ export {
 
 const buyPack = async (...args) => (await import('../features/store/storeScreen.js')).buyPack(...args);
 
-const STORAGE_KEY = 'life_game_slots';
-
 /**
  * Gets slots object from localStorage (with fallback migration for single save).
  */
-export function getSlotsStore() {
+export function getSlotsStore({ includeCurrent = true } = {}) {
     let store = { activeSlotId: 'slot_1', slots: {} };
     try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-            store = sanitizeGameState(JSON.parse(raw)) || { activeSlotId: 'slot_1', slots: {} };
+        const stored = readSlotStorage();
+        if (stored) {
+            store = stored;
             
             // Clean up orphan slots or invalid/dangerous keys and migrate existing slots
             if (store.slots && typeof store.slots === 'object') {
                 let changed = false;
                 Object.keys(store.slots).forEach(key => {
-                    if (['__proto__', 'constructor', 'prototype'].includes(key) || !isValidSlotId(key) || store.slots[key]?.data === undefined) {
+                    if (['__proto__', 'constructor', 'prototype'].includes(key) || !isValidSlotId(key) || store.slots[key]?.data === undefined || (store.slots[key]?.data === null && key !== store.activeSlotId)) {
                         delete store.slots[key];
                         changed = true;
                     } else if (store.slots[key]?.data) {
@@ -68,18 +67,14 @@ export function getSlotsStore() {
             if (legacyRaw) legacySave = JSON.parse(legacyRaw);
         } catch (e) {}
 
-        const activeData = state.gameState || legacySave;
+        const activeData = (includeCurrent && state.gameState) || legacySave;
         if (activeData) {
             const migrated = migrateState(activeData);
             if (migrated) {
                 const name = migrated.user?.username || migrated.user?.name || 'Main Life';
-                store.slots['slot_1'] = {
-                    id: 'slot_1',
-                    name: name,
-                    lastSaved: Date.now(),
-                    data: deepClone(migrated)
-                };
-                store.activeSlotId = 'slot_1';
+                const id = migrated._slotId || 'slot_1';
+                store.slots[id] = { id, name, lastSaved: Date.now(), data: deepClone(migrated) };
+                store.activeSlotId = id;
                 persistSlotsStore(store);
             }
         }
@@ -103,7 +98,9 @@ export function hydrateSlotsStoreFromCloud(cloudGameData, forceCloud = false) {
         return getSlotsStore();
     }
 
-    const localStore = forceCloud ? { activeSlotId: 'slot_1', slots: {} } : getSlotsStore();
+    const localStore = forceCloud
+        ? { activeSlotId: 'slot_1', slots: {} }
+        : getSlotsStore({ includeCurrent: false });
     const cleanData = sanitizeGameState(cloudGameData);
     let store = { activeSlotId: 'slot_1', slots: {} };
     let needsCloudSync = false;
@@ -125,9 +122,13 @@ export function hydrateSlotsStoreFromCloud(cloudGameData, forceCloud = false) {
                     const localSaved = localSlot?.lastSaved || 0;
                     const localAge = localData?.user?.age ?? -1;
 
-                    // If local slot has newer progress (higher age or more recent timestamp)
-                    const isLocalNewer = !forceCloud && localData?.user &&
-                        (localAge > cloudAge || (localAge === cloudAge && localSaved > cloudSaved) || (localSaved > cloudSaved && localAge >= cloudAge));
+                    // Prefer newer timestamp so Time Machine rewinds, heir continuation, and reincarnation sync properly
+                    const hasBothTimestamps = localSaved > 0 && cloudSaved > 0;
+                    const isLocalNewer = !forceCloud && Boolean(localData?.user) && (
+                        hasBothTimestamps
+                            ? (localSaved > cloudSaved || (localSaved === cloudSaved && localAge > cloudAge))
+                            : (localAge > cloudAge || localSaved > cloudSaved)
+                    );
 
                     if (isLocalNewer) {
                         store.slots[key] = {
@@ -173,13 +174,18 @@ export function hydrateSlotsStoreFromCloud(cloudGameData, forceCloud = false) {
     if (Object.keys(store.slots).length === 0 && (cleanData.user || cleanData.stats || cleanData.name)) {
         const cloudUser = cleanData.user || cleanData;
         const cloudAge = cloudUser.age ?? -1;
+        const cloudSaved = cleanData.lastSaved || 0;
         const localSlot = localStore.slots?.['slot_1'];
         const localData = localSlot?.data;
         const localAge = localData?.user?.age ?? -1;
         const localSaved = localSlot?.lastSaved || 0;
 
-        const isLocalNewer = !forceCloud && localData?.user &&
-            (localAge > cloudAge || (localAge === cloudAge && localSaved > Date.now() - 3600000));
+        const hasBothTimestamps = localSaved > 0 && cloudSaved > 0;
+        const isLocalNewer = !forceCloud && Boolean(localData?.user) && (
+            hasBothTimestamps
+                ? (localSaved > cloudSaved || (localSaved === cloudSaved && localAge > cloudAge))
+                : (localAge > cloudAge || (localAge === cloudAge && localSaved > Date.now() - 3600000))
+        );
 
         if (isLocalNewer) {
             store.slots['slot_1'] = deepClone(localSlot);
@@ -189,7 +195,7 @@ export function hydrateSlotsStoreFromCloud(cloudGameData, forceCloud = false) {
             store.slots['slot_1'] = {
                 id: 'slot_1',
                 name: name,
-                lastSaved: Date.now(),
+                lastSaved: cloudSaved || Date.now(),
                 data: deepClone(cleanData)
             };
         }
@@ -240,22 +246,15 @@ export function buildCloudSavePayload(activeGameState = null) {
         _slotId: activeSlotId,
         activeSlotId: activeSlotId,
         slots: store.slots,
-
-        // The "Suitcase" - Contains active slot flags and top-level active character data
         user: activeUser,
-
-        // The Lists
         history: activeData.lifeLog || currentState?.lifeLog || [],
         assets: activeData.assets || activeUser.assets || [],
         achievements: state.userAuthId
             ? getUnlockedAchievements()
             : (activeData.achievements || currentState?.achievements || {}),
         ...(state.userAuthId ? { accountAchievements: getUnlockedAchievements() } : {}),
-
-        // Time Machine snapshots (paid feature data)
-        snapshots: activeData.snapshots || currentState?.snapshots || [],
-
-        // Redundant top-level helpers for easier DB queries later
+        // Snapshots live in slots[activeSlotId].data. Duplicating them here
+        // can push an otherwise valid save over the API's 512 KiB limit.
         bank: activeUser.money || 0,
         job: {
             title: activeUser.jobTitle || '',
@@ -315,31 +314,7 @@ export function showQuotaExceededAlert() {
  * Persists slots store to localStorage with automatic compaction and error recovery.
  */
 export function persistSlotsStore(store) {
-    try {
-        const sanitizedStore = sanitizeGameState(store);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizedStore));
-        return { success: true };
-    } catch (err) {
-        if (isQuotaExceededError(err)) {
-            console.warn("Storage quota exceeded. Attempting auto-compaction...");
-            const didCompact = attemptStoreCompaction(store);
-            if (didCompact) {
-                try {
-                    const sanitizedCompactedStore = sanitizeGameState(store);
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizedCompactedStore));
-                    console.log("Auto-compaction successful. Save completed.");
-                    return { success: true, compacted: true };
-                } catch (retryErr) {
-                    console.error("Save failed after compaction:", retryErr);
-                }
-            }
-            showQuotaExceededAlert();
-            return { success: false, quotaExceeded: true };
-        } else {
-            console.error("Failed to persist save slots store:", err);
-            return { success: false, error: err };
-        }
-    }
+    return writeSlotStorage(store, showQuotaExceededAlert);
 }
 
 /**
@@ -357,9 +332,9 @@ export function saveToSlot(slotId = null, customName = null) {
     syncStaff(state.gameState.user);
     checkClubMembership(state.gameState);
     const cleanState = sanitizeGameState(state.gameState);
-    state.gameState = cleanState;
-
-    const user = state.gameState.user;
+    // Persist a clean copy without detaching the player or event queues
+    // still being updated by the current action.
+    const user = cleanState.user;
     const defaultName = user?.username || user?.name || `Life (Age ${user?.age || 0})`;
     const existingName = store.slots[targetId]?.name;
     const slotName = customName || existingName || defaultName;
@@ -588,9 +563,11 @@ export function startNewLifeInNewSlot() {
         return;
     }
 
-    // 1. Save current active life first
+    // 1. Save current active life (and sync to cloud before switching activeSlotId)
     saveToSlot();
-
+    if (typeof window !== 'undefined' && typeof window.saveGame === 'function' && state.userAuthId) {
+        window.saveGame(true);
+    }
     // 2. Generate new slot ID and set active pointer
     const newSlotId = 'slot_' + Date.now();
     const freshStore = getSlotsStore();
@@ -602,11 +579,6 @@ export function startNewLifeInNewSlot() {
     };
     freshStore.activeSlotId = newSlotId;
     persistSlotsStore(freshStore);
-
-    if (typeof window !== 'undefined' && typeof window.saveGame === 'function' && state.userAuthId) {
-        window.saveGame();
-    }
-
     // 3. Clear active in-memory state and route to Character Creation
     state.gameState = null;
     UI.hideModal();

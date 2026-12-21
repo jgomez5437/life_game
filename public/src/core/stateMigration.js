@@ -11,6 +11,9 @@ import {
     sanitizeCompletedEventsHistory,
     sanitizePendingEvents,
     sanitizePoliticalCareer,
+    sanitizeYearSummary,
+    extractExtendedUserFields,
+    sanitizeTopLevelQueues,
     isValidSlotId,
     isQuotaExceededError,
     attemptStoreCompaction
@@ -181,7 +184,8 @@ export function migrateState(rawState) {
     const jobTitle = toStr(u.jobTitle || u.job_title, '');
     const jobSalary = toNum(u.jobSalary || u.job_salary, 0, 0);
     const jobPerformance = toNum(u.jobPerformance, 50, 0, 100);
-    const careerActionTaken = toNum(u.careerActionTaken || u.career_action_taken, 0, 0);
+    const careerAction = u.careerActionTaken ?? u.career_action_taken;
+    const careerActionTaken = careerAction === 1 || toBool(careerAction, false);
     const raiseRequestedThisYear = u.raiseRequestedThisYear !== undefined ? toBool(u.raiseRequestedThisYear, false) : undefined;
     const careerTrack = u.careerTrack ? toStr(u.careerTrack, null) : null;
     const careerLevel = toNum(u.careerLevel, 0, 0);
@@ -352,7 +356,14 @@ export function migrateState(rawState) {
             goodBehaviorPoints: toNum(rawPs.goodBehaviorPoints, 10, 0),
             prisonJob: toStr(rawPs.prisonJob, 'None'),
             lawStudied: toNum(rawPs.lawStudied, 0, 0),
-            contraband: toArr(rawPs.contraband, [])
+            contraband: toArr(rawPs.contraband, []),
+            cellmateTalksThisYear: toNum(rawPs.cellmateTalksThisYear, 0, 0),
+            yardWorkoutsThisYear: toNum(rawPs.yardWorkoutsThisYear, 0, 0),
+            solitaryActivitiesThisYear: toNum(rawPs.solitaryActivitiesThisYear, 0, 0),
+            gangMissionsThisYear: toNum(rawPs.gangMissionsThisYear, 0, 0),
+            snitchConfrontsThisYear: toNum(rawPs.snitchConfrontsThisYear, 0, 0),
+            snitchPacified: Boolean(rawPs.snitchPacified),
+            snitchFramed: Boolean(rawPs.snitchFramed)
         };
     }
     const cellmate = (u.cellmate && typeof u.cellmate === 'object' && !Array.isArray(u.cellmate)) ? u.cellmate : null;
@@ -464,7 +475,7 @@ export function migrateState(rawState) {
     const expectingWithId = u.expectingWithId ? toStr(u.expectingWithId, null) : null;
 
     // 9. Purchases & Lineage (authoritatively derived from server when logged in)
-    const purchases = Array.isArray(state.verifiedPurchases)
+    const purchases = Array.isArray(state.verifiedPurchases) || state.verifiedPurchases instanceof Set
         ? [...state.verifiedPurchases]
         : (Array.isArray(u.purchases) ? u.purchases.map(p => toStr(p)).filter(Boolean) : []);
     const pastLives = Array.isArray(u.pastLives) ? u.pastLives.filter(p => p && typeof p === 'object') : [];
@@ -690,7 +701,8 @@ export function migrateState(rawState) {
 
         purchases,
         pastLives,
-        generation
+        generation,
+        ...extractExtendedUserFields(u)
     };
 
     // 10. Top-Level lifeLog
@@ -699,19 +711,7 @@ export function migrateState(rawState) {
     if (Array.isArray(rawHistory)) {
         lifeLog = rawHistory.map(entry => {
             if (typeof entry === 'object' && entry !== null && Array.isArray(entry.events)) {
-                let cleanSummary = null;
-                if (entry.summary && typeof entry.summary === 'object' && !Array.isArray(entry.summary)) {
-                    cleanSummary = {
-                        cashDelta: toNum(entry.summary.cashDelta, 0),
-                        netWorthDelta: toNum(entry.summary.netWorthDelta, 0),
-                        taxPaid: toNum(entry.summary.taxPaid, 0, 0),
-                        healthDelta: toNum(entry.summary.healthDelta, 0, -100, 100),
-                        happinessDelta: toNum(entry.summary.happinessDelta, 0, -100, 100),
-                        smartsDelta: toNum(entry.summary.smartsDelta, 0, -100, 100),
-                        looksDelta: toNum(entry.summary.looksDelta, 0, -100, 100),
-                        bizDelta: toNum(entry.summary.bizDelta, 0)
-                    };
-                }
+                const cleanSummary = sanitizeYearSummary(entry.summary);
                 return {
                     age: toNum(entry.age, migratedUser.age, 0),
                     events: entry.events.map(ev => {
@@ -778,7 +778,8 @@ export function migrateState(rawState) {
         achievements,
         _slotId,
         completedEventsHistory,
-        pendingEvents
+        pendingEvents,
+        ...sanitizeTopLevelQueues(rawState)
     };
 }
 

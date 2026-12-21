@@ -1,12 +1,21 @@
 import { sql } from '@vercel/postgres';
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit } from './lib/rateLimit.js';
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
+import { getActivePurchases } from './_lib/purchasesDb.js';
 
-import { sanitizeEntitlements, injectVerifiedPurchases, sanitizeAccountAchievements } from './lib/validation.js';
+import { prepareLoadedGameData } from './_lib/validation.js';
 
 export default async function handler(request, response) {
+  if (typeof response.setHeader === 'function') {
+    response.setHeader('Cache-Control', 'no-store');
+  }
+
   if (request.method !== 'GET') {
     return response.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  if (!checkPreAuthRateLimit(request, response, 'load')) {
+    return;
   }
 
   let authUserId;
@@ -35,29 +44,9 @@ export default async function handler(request, response) {
     const userData = result.rows[0];
 
     // Authoritative entitlement enforcement from user_purchases table
-    let dbPurchases = [];
-    try {
-      const purchaseResult = await sql`
-        SELECT DISTINCT pack_id 
-        FROM user_purchases 
-        WHERE auth0_id = ${authUserId};
-      `;
-      dbPurchases = purchaseResult.rows.map(row => row.pack_id);
-    } catch (purchaseErr) {
-      if (purchaseErr?.code === '42P01') {
-        console.warn('user_purchases table does not exist yet on load.');
-      } else {
-        throw purchaseErr;
-      }
-    }
+    const dbPurchases = await getActivePurchases(authUserId);
 
-    if (userData.game_data) {
-      sanitizeEntitlements(userData.game_data);
-      injectVerifiedPurchases(userData.game_data, dbPurchases);
-      if (userData.game_data.accountAchievements) {
-        userData.game_data.accountAchievements = sanitizeAccountAchievements(userData.game_data.accountAchievements);
-      }
-    }
+    userData.game_data = prepareLoadedGameData(userData.game_data, dbPurchases);
 
     return response.status(200).json(userData);
 

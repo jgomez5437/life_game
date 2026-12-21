@@ -168,6 +168,24 @@ describe('Settings Screen & Sign Out Functionality', () => {
         }));
     });
 
+    test('a failed cloud save keeps local progress until sign-out is explicitly confirmed', async () => {
+        const originalFetch = global.fetch;
+        global.fetch = jest.fn().mockResolvedValue({ ok: false, status: 503 });
+        state.userAuthId = 'auth0|12345';
+        state.auth0Client = { logout: jest.fn() };
+        try {
+            await handleSignOut();
+            expect(state.auth0Client.logout).not.toHaveBeenCalled();
+            expect(localStorage.getItem('life_game_slots')).toContain('TestPlayer');
+            expect(document.getElementById('modal-title').textContent).toBe('Cloud Save Failed');
+            document.getElementById('modal-confirm').click();
+            expect(state.auth0Client.logout).toHaveBeenCalledTimes(1);
+            expect(localStorage.getItem('life_game_slots')).toBeNull();
+        } finally {
+            global.fetch = originalFetch;
+        }
+    });
+
     test('logout in auth.js purges local storage saves and handles null auth0Client gracefully without throwing', async () => {
         state.auth0Client = null;
         localStorage.setItem('life_game_slots', '{"some":"data"}');

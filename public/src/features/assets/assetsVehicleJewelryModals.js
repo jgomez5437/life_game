@@ -87,11 +87,11 @@ export const renderVehicleManager = (id) => {
 
                 <!-- Inline Toggle Pills -->
                 <div class="grid grid-cols-2 gap-2 pt-1">
-                    <button type="button" data-action="setPrimaryVehicle" data-args="${vehicle.id}" class="${vehicle.isPrimary ? 'bg-blue-600/20 border-blue-500 text-blue-300' : 'bg-slate-900 hover:bg-slate-700 border-slate-700 text-slate-300'} border py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-between transition">
+                    <button type="button" data-action="setPrimaryVehicle" data-args="${Utils.escapeHtml(String(vehicle.id))}" class="${vehicle.isPrimary ? 'bg-blue-600/20 border-blue-500 text-blue-300' : 'bg-slate-900 hover:bg-slate-700 border-slate-700 text-slate-300'} border py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-between transition">
                         <span><i class="fas fa-star mr-1"></i>Primary</span>
                         <span>${vehicle.isPrimary ? 'ON' : 'OFF'}</span>
                     </button>
-                    <button type="button" data-action="toggleInsureVehicle" data-args="${vehicle.id}" class="${vehicle.insured ? 'bg-teal-600/20 border-teal-500 text-teal-300' : 'bg-slate-900 hover:bg-slate-700 border-slate-700 text-slate-300'} border py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-between transition">
+                    <button type="button" data-action="toggleInsureVehicle" data-args="${Utils.escapeHtml(String(vehicle.id))}" class="${vehicle.insured ? 'bg-teal-600/20 border-teal-500 text-teal-300' : 'bg-slate-900 hover:bg-slate-700 border-slate-700 text-slate-300'} border py-2 px-2.5 rounded-lg text-xs font-bold flex items-center justify-between transition">
                         <span><i class="fas fa-shield-alt mr-1"></i>Insured</span>
                         <span>${vehicle.insured ? 'ON' : Utils.formatMoney(insuranceFee)}</span>
                     </button>
@@ -100,24 +100,24 @@ export const renderVehicleManager = (id) => {
 
             <!-- 2x2 Action Grid -->
             <div class="grid grid-cols-2 gap-2.5">
-                <button type="button" data-action="takeJoyride" data-args="${vehicle.id}" class="bg-slate-800 hover:bg-slate-700 p-3.5 rounded-xl border border-slate-700 text-left transition">
+                <button type="button" data-action="takeJoyride" data-args="${Utils.escapeHtml(String(vehicle.id))}" class="bg-slate-800 hover:bg-slate-700 p-3.5 rounded-xl border border-slate-700 text-left transition">
                     <div class="flex items-center gap-2 text-purple-400 font-bold text-sm mb-0.5"><i class="fas fa-route"></i> Joyride</div>
                     <div class="text-[11px] text-slate-400">+Happiness</div>
                 </button>
 
-                <button type="button" data-action="repairVehicle" data-args="${vehicle.id}, ${repairCost}"
+                <button type="button" data-action="repairVehicle" data-args="${Utils.escapeHtml(String(vehicle.id))}, ${repairCost}"
                     ${canRepair ? '' : 'disabled'}
                     class="${canRepair ? 'bg-slate-800 hover:bg-slate-700 border-slate-700 text-white' : 'bg-slate-800 opacity-50 cursor-not-allowed border-slate-700 text-slate-500'} p-3.5 rounded-xl border text-left transition">
                     <div class="flex items-center gap-2 text-blue-400 font-bold text-sm mb-0.5"><i class="fas fa-wrench"></i> Repair</div>
                     <div class="text-[11px] text-slate-400">${vehicle.condition >= 100 ? '100% Condition' : Utils.formatMoney(repairCost)}</div>
                 </button>
 
-                <button type="button" data-action="openGiftVehicleModal" data-args="${vehicle.id}" class="bg-slate-800 hover:bg-slate-700 p-3.5 rounded-xl border border-slate-700 text-left transition">
+                <button type="button" data-action="openGiftVehicleModal" data-args="${Utils.escapeHtml(String(vehicle.id))}" class="bg-slate-800 hover:bg-slate-700 p-3.5 rounded-xl border border-slate-700 text-left transition">
                     <div class="flex items-center gap-2 text-amber-400 font-bold text-sm mb-0.5"><i class="fas fa-gift"></i> Gift Car</div>
                     <div class="text-[11px] text-slate-400">+Relationship</div>
                 </button>
 
-                <button type="button" data-action="confirmSellVehicle" data-args="${vehicle.id}" class="bg-red-900/30 hover:bg-red-900/50 p-3.5 rounded-xl border border-red-800/50 text-left transition">
+                <button type="button" data-action="confirmSellVehicle" data-args="${Utils.escapeHtml(String(vehicle.id))}" class="bg-red-900/30 hover:bg-red-900/50 p-3.5 rounded-xl border border-red-800/50 text-left transition">
                     <div class="flex items-center gap-2 text-red-400 font-bold text-sm mb-0.5"><i class="fas fa-dollar-sign"></i> Sell</div>
                     <div class="text-[11px] text-red-300">${Utils.formatMoney(vehicle.value)}</div>
                 </button>
@@ -146,10 +146,16 @@ export const confirmSellVehicle = (id) => {
     const user = state.gameState?.user;
     const vehicle = (user?.assets || []).find(a => matchesVehicle(a, id));
     if (!vehicle) return;
+    const salePrice = Number(vehicle.value) || 0;
+    const loanPayoff = Math.max(0, Number(vehicle.loan?.remainingBalance) || 0);
+    const netProceeds = salePrice - loanPayoff;
+    const loanNote = loanPayoff > 0
+        ? `<br><span class="text-xs text-slate-400">Auto loan payoff: -${Utils.formatMoney(loanPayoff)} · Net: <strong class="${netProceeds >= 0 ? 'text-green-400' : 'text-red-400'}">${Utils.formatMoney(netProceeds)}</strong></span>`
+        : '';
 
     UI.showConfirm(
         'Sell Vehicle?',
-        `Sell <strong>${Utils.escapeHtml(vehicleLabel(vehicle))}</strong> for <span class="text-green-400 font-bold">${Utils.formatMoney(vehicle.value)}</span>?`,
+        `Sell <strong>${Utils.escapeHtml(vehicleLabel(vehicle))}</strong> for <span class="text-green-400 font-bold">${Utils.formatMoney(salePrice)}</span>?${loanNote}`,
         'Confirm Sale',
         () => sellVehicle(id),
         'Cancel'
@@ -157,17 +163,26 @@ export const confirmSellVehicle = (id) => {
 };
 
 export const sellVehicle = (id) => {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user) return;
     const index = (user.assets || []).findIndex(a => matchesVehicle(a, id));
     if (index === -1) return;
 
     const vehicle = user.assets[index];
-    const salePrice = vehicle.value;
+    const salePrice = Number(vehicle.value) || 0;
+    const loanPayoff = Math.max(0, Number(vehicle.loan?.remainingBalance) || 0);
+    const netProceeds = salePrice - loanPayoff;
 
-    user.money += salePrice;
+    if (netProceeds < 0 && (user.money || 0) < Math.abs(netProceeds)) {
+        UI.showModal("Insufficient Funds", `You need ${Utils.formatMoney(Math.abs(netProceeds))} cash to pay off the remaining auto loan balance upon selling this vehicle.`);
+        return;
+    }
+
+    user.money = (Number(user.money) || 0) + netProceeds;
     user.assets.splice(index, 1);
 
-    addLog(`Sold ${vehicle.name} for ${Utils.formatMoney(salePrice)}.`, 'good');
+    const suffix = loanPayoff > 0 ? ` (paid off ${Utils.formatMoney(loanPayoff)} loan)` : '';
+    addLog(`Sold ${vehicle.name} for ${Utils.formatMoney(salePrice)}${suffix}.`, 'good');
     saveGame();
     UI.updateHeader(user);
     renderAssets();
@@ -451,9 +466,9 @@ export const openGiftVehicleModal = (id) => {
     const vehicle = (user.assets || []).find(a => matchesVehicle(a, id));
     if (!vehicle) return;
 
-    const rels = user.relationships || [];
+    const rels = (user.relationships || []).filter(r => r && !isDeadNPC(r));
     if (rels.length === 0) {
-        UI.showModal("No Recipients", "You don't have any family or friends to gift this vehicle to!");
+        UI.showModal("No Recipients", "You don't have any living family or friends to gift this vehicle to!");
         return;
     }
 
@@ -462,7 +477,7 @@ export const openGiftVehicleModal = (id) => {
             <p class="text-xs text-slate-300">Choose who to gift your <strong class="text-white">${Utils.escapeHtml(vehicleLabel(vehicle))}</strong> to:</p>
             <div class="max-h-60 overflow-y-auto space-y-2 pr-1">
                 ${rels.map(r => `
-                    <button type="button" data-action="confirmGiftVehicle" data-args="${vehicle.id}, '${r.id}'" class="w-full flex items-center justify-between bg-slate-800 hover:bg-slate-700 p-3 rounded-xl border border-slate-700 text-left transition">
+                    <button type="button" data-action="confirmGiftVehicle" data-args="${Utils.escapeHtml(String(vehicle.id))}, '${Utils.escapeHtml(String(r.id))}'" class="w-full flex items-center justify-between bg-slate-800 hover:bg-slate-700 p-3 rounded-xl border border-slate-700 text-left transition">
                         <div>
                             <div class="font-bold text-white text-sm">${Utils.escapeHtml(r.name)}</div>
                             <div class="text-xs text-slate-400 capitalize">${Utils.escapeHtml(r.type || r.relationship)} · Status: ${r.status}%</div>
@@ -482,13 +497,21 @@ export const openGiftVehicleModal = (id) => {
 };
 
 export const confirmGiftVehicle = (vehicleId, personId) => {
-    const user = state.gameState.user;
+    const user = state.gameState?.user;
+    if (!user) return;
     const index = (user.assets || []).findIndex(a => matchesVehicle(a, vehicleId));
     if (index === -1) return;
 
     const vehicle = user.assets[index];
+    if (Math.max(0, Number(vehicle.loan?.remainingBalance) || 0) > 0) {
+        UI.showModal("Active Auto Loan", "Pay off the auto loan before gifting this vehicle.");
+        return;
+    }
     const person = (user.relationships || []).find(r => String(r.id) === String(personId));
-    if (!person) return;
+    if (!person || isDeadNPC(person)) {
+        UI.showModal("Recipient Unavailable", "You cannot gift a vehicle to a deceased person.");
+        return;
+    }
 
     const boost = Math.floor(Math.random() * 16) + 25;
     person.status = Math.min(100, (person.status || 50) + boost);

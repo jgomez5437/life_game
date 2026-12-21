@@ -113,11 +113,16 @@ export function harvestLifeProfile(user, lifeLog = [], cause = null) {
     }
     const savingsBalance = Number(user.investments?.savings) || 0;
 
-    // Estate calculation
-    const assetValue = Array.isArray(user.assets) ? user.assets.reduce((sum, a) => sum + (Number(a.value) || 0), 0) : 0;
+    // Estate calculation (deduct liabilities to match calculateEstateDistribution)
+    const assets = Array.isArray(user.assets) ? user.assets : [];
+    const assetValue = assets.reduce((sum, a) => sum + (Number(a?.value) || 0), 0);
+    const mortgageDebt = assets.reduce((sum, a) => sum + (a?.category === 'property' ? Math.max(0, Number(a.mortgage?.remainingBalance) || 0) : 0), 0);
+    const autoDebt = assets.reduce((sum, a) => sum + (a?.category === 'vehicle' ? Math.max(0, Number(a.loan?.remainingBalance) || 0) : 0), 0);
+    const studentDebt = Math.max(0, Number(user.studentLoans) || 0);
     const companyCash = (user.hasBusiness && typeof user.compCash === 'number') ? user.compCash : 0;
+    const corporateDebt = user.hasBusiness ? Math.max(0, Number(user.corporateDebt?.principal) || 0) : 0;
     const money = typeof user.money === 'number' ? user.money : 0;
-    const computedEstate = money + assetValue + companyCash + stockPortfolioValue + savingsBalance;
+    const computedEstate = money + assetValue + companyCash + stockPortfolioValue + savingsBalance - mortgageDebt - autoDebt - studentDebt - corporateDebt;
     const totalEstate = (computedEstate === 0 && typeof user.finalNetWorth === 'number') ? user.finalNetWorth : computedEstate;
 
     let wealthTier = 'modest';

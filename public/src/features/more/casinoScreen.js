@@ -590,40 +590,26 @@ export function confirmRouletteBet(type, target) {
     setTimeout(() => {
         try {
             const result = GameLogic.playRoulette(user, type, target, betAmount);
-            if (result.isWin) {
-                SoundManager.play('casinoWin');
-                GameLogic.adjustStat(user, 'happiness', result.netProfit >= 5000 ? 20 : 5);
-            } else {
-                SoundManager.play('casinoLose');
-                GameLogic.adjustStat(user, 'happiness', betAmount >= 5000 ? -10 : -3);
+            if (!result || !result.success) {
+                const closeBtn = document.getElementById('modal-close-btn');
+                if (closeBtn) closeBtn.classList.remove('hidden');
+                UI.replaceModalContent('Roulette Unavailable', `<p class="text-sm text-slate-300 text-center py-4">${Utils.escapeHtml(result?.msg || 'Bet unavailable.')}</p>`, { showCloseBtn: true });
+                return;
             }
+            if (result.isWin) { SoundManager.play('casinoWin'); GameLogic.adjustStat(user, 'happiness', result.netProfit >= 5000 ? 20 : 5); }
+            else { SoundManager.play('casinoLose'); GameLogic.adjustStat(user, 'happiness', betAmount >= 5000 ? -10 : -3); }
             saveGame();
             UI.updateHeader(user);
-
-            if (result.isWin) {
-                addLog(`Roulette Win! ${result.msg}`, 'good');
-            } else {
-                addLog(`Roulette Loss. ${result.msg}`, 'bad');
-            }
-
+            addLog(result.isWin ? `Roulette Win! ${result.msg}` : `Roulette Loss. ${result.msg}`, result.isWin ? 'good' : 'bad');
             const colorBadge = result.winningColor === 'red' ? 'bg-red-600' : result.winningColor === 'black' ? 'bg-slate-900 border border-slate-700' : 'bg-green-600';
-
-            const resultHtml = `
-                <div class="text-center py-4 space-y-4">
-                    <div class="w-20 h-20 rounded-full ${colorBadge} mx-auto flex items-center justify-center text-3xl font-extrabold text-white shadow-2xl border-4 border-amber-400">
-                        ${result.winningNumber}
-                    </div>
-                    <div>
-                        <h3 class="text-xl font-bold ${result.isWin ? 'text-emerald-400' : 'text-red-400'}">${result.isWin ? 'WINNER!' : 'NO MATCH'}</h3>
-                        <p class="text-sm text-slate-300 mt-1">${result.msg}</p>
-                    </div>
-                    <div class="flex gap-2 pt-2">
-                        <button data-action="openRouletteModal" class="flex-1 bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 rounded-xl text-xs transition">Spin Again</button>
-                        <button data-action="closeAllModals" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl text-xs transition">Exit to Casino Floor</button>
-                    </div>
+            const resultHtml = `<div class="text-center py-4 space-y-4">
+                <div class="w-20 h-20 rounded-full ${colorBadge} mx-auto flex items-center justify-center text-3xl font-extrabold text-white shadow-2xl border-4 border-amber-400">${result.winningNumber}</div>
+                <div><h3 class="text-xl font-bold ${result.isWin ? 'text-emerald-400' : 'text-red-400'}">${result.isWin ? 'WINNER!' : 'NO MATCH'}</h3><p class="text-sm text-slate-300 mt-1">${result.msg}</p></div>
+                <div class="flex gap-2 pt-2">
+                    <button data-action="openRouletteModal" class="flex-1 bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 rounded-xl text-xs transition">Spin Again</button>
+                    <button data-action="closeAllModals" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl text-xs transition">Exit to Casino Floor</button>
                 </div>
-            `;
-
+            </div>`;
             UI.replaceModalContent("Roulette Outcome", resultHtml);
         } finally {
             isRouletteSpinning = false;
@@ -631,11 +617,7 @@ export function confirmRouletteBet(type, target) {
     }, 1200);
 }
 
-
-// ==========================================
 // GAME 3: HIGH-ROLLER SLOT MACHINE
-// ==========================================
-
 export function openSlotsModal() {
     const user = state.gameState.user;
     if (user.money < 10) {
@@ -705,88 +687,50 @@ export function confirmSlotsSpin(betAmount) {
     const wager = parseInt(betAmount, 10);
     const user = state.gameState?.user;
     if (!user) return;
-
-    if (isNaN(wager) || wager < 10) {
-        UI.showModal("Invalid Bet", `Minimum slots wager is ${Utils.formatMoney(10)}.`);
-        return;
-    }
-
-    if (user.money < wager) {
-        UI.showModal("Insufficient Cash", `You need ${Utils.formatMoney(wager)} to spin.`);
-        return;
-    }
-
+    if (isNaN(wager) || wager < 10) { UI.showModal("Invalid Bet", `Minimum slots wager is ${Utils.formatMoney(10)}.`); return; }
+    if (user.money < wager) { UI.showModal("Insufficient Cash", `You need ${Utils.formatMoney(wager)} to spin.`); return; }
     isSlotsSpinning = true;
-
-    // Animated reel spin phase
-    const spinHtml = `
-        <div class="text-center py-6 space-y-4">
-            <div class="flex justify-center items-center gap-3 bg-slate-900 p-4 rounded-2xl border border-amber-500/40 shadow-inner">
-                <div class="w-16 h-20 bg-slate-800 border-2 border-slate-600 rounded-xl flex items-center justify-center text-4xl animate-bounce">🎰</div>
-                <div class="w-16 h-20 bg-slate-800 border-2 border-slate-600 rounded-xl flex items-center justify-center text-4xl animate-bounce delay-100">🎰</div>
-                <div class="w-16 h-20 bg-slate-800 border-2 border-slate-600 rounded-xl flex items-center justify-center text-4xl animate-bounce delay-200">🎰</div>
-            </div>
-            <div class="text-xs font-bold text-amber-300 uppercase tracking-widest animate-pulse">Good Luck!</div>
+    const spinHtml = `<div class="text-center py-6 space-y-4">
+        <div class="flex justify-center items-center gap-3 bg-slate-900 p-4 rounded-2xl border border-amber-500/40 shadow-inner">
+            <div class="w-16 h-20 bg-slate-800 border-2 border-slate-600 rounded-xl flex items-center justify-center text-4xl animate-bounce">🎰</div>
+            <div class="w-16 h-20 bg-slate-800 border-2 border-slate-600 rounded-xl flex items-center justify-center text-4xl animate-bounce delay-100">🎰</div>
+            <div class="w-16 h-20 bg-slate-800 border-2 border-slate-600 rounded-xl flex items-center justify-center text-4xl animate-bounce delay-200">🎰</div>
         </div>
-    `;
-
+        <div class="text-xs font-bold text-amber-300 uppercase tracking-widest animate-pulse">Good Luck!</div>
+    </div>`;
     const modalOverlay = document.getElementById('modal-overlay');
-    if (modalOverlay && !modalOverlay.classList.contains('hidden')) {
-        UI.replaceModalContent("Spinning Reels...", spinHtml);
-    } else {
-        UI.showCustomModal("Spinning Reels...", spinHtml);
-    }
+    if (modalOverlay && !modalOverlay.classList.contains('hidden')) UI.replaceModalContent("Spinning Reels...", spinHtml);
+    else UI.showCustomModal("Spinning Reels...", spinHtml);
 
     setTimeout(() => {
         try {
             const result = GameLogic.spinSlotMachine(user, wager);
-            if (result.isJackpot) {
-                SoundManager.play('jackpot');
-                unlockAchievement('mega_jackpot', user);
-            } else if (result.isWin) {
-                SoundManager.play('casinoWin');
-            } else {
-                SoundManager.play('casinoLose');
+            if (!result || !result.success) {
+                const closeBtn = document.getElementById('modal-close-btn');
+                if (closeBtn) closeBtn.classList.remove('hidden');
+                UI.replaceModalContent('Slots Unavailable', `<p class="text-sm text-slate-300 text-center py-4">${Utils.escapeHtml(result?.msg || 'Spin unavailable.')}</p>`, { showCloseBtn: true });
+                return;
             }
-            if (result.isWin) {
-                GameLogic.adjustStat(user, 'happiness', result.isJackpot ? 30 : (result.netProfit >= 5000 ? 15 : 5));
-            } else {
-                GameLogic.adjustStat(user, 'happiness', wager >= 1000 ? -8 : -2);
-            }
+            if (result.isJackpot) { SoundManager.play('jackpot'); unlockAchievement('mega_jackpot', user); }
+            else if (result.isWin) SoundManager.play('casinoWin');
+            else SoundManager.play('casinoLose');
+            GameLogic.adjustStat(user, 'happiness', result.isWin ? (result.isJackpot ? 30 : (result.netProfit >= 5000 ? 15 : 5)) : (wager >= 1000 ? -8 : -2));
             saveGame();
             UI.updateHeader(user);
-
-            if (result.isWin) {
-                addLog(`Slots Win! ${result.msg}`, 'good');
-            } else {
-                addLog(`Slots Loss. ${result.msg}`, 'bad');
-            }
-
-            const reelsHtml = result.reels.map(r => `
-                <div class="w-16 h-20 bg-slate-900 border-2 ${result.isWin ? 'border-amber-400' : 'border-slate-700'} rounded-xl flex items-center justify-center text-4xl shadow-md">
-                    ${r.icon}
+            addLog(result.isWin ? `Slots Win! ${result.msg}` : `Slots Loss. ${result.msg}`, result.isWin ? 'good' : 'bad');
+            const reelsHtml = (Array.isArray(result.reels) ? result.reels : []).map(r => `<div class="w-16 h-20 bg-slate-900 border-2 ${result.isWin ? 'border-amber-400' : 'border-slate-700'} rounded-xl flex items-center justify-center text-4xl shadow-md">${r.icon}</div>`).join('');
+            const resultHtml = `<div class="text-center py-4 space-y-4">
+                <div class="flex justify-center items-center gap-3">${reelsHtml}</div>
+                <div>
+                    <h3 class="text-xl font-bold ${result.isWin ? 'text-amber-300' : 'text-slate-400'}">${result.isJackpot ? '🎉 MEGA JACKPOT! 🎉' : result.isWin ? 'WINNER!' : 'NO MATCH'}</h3>
+                    <p class="text-sm text-slate-300 mt-1">${result.msg}</p>
                 </div>
-            `).join('');
-
-            const resultHtml = `
-                <div class="text-center py-4 space-y-4">
-                    <div class="flex justify-center items-center gap-3">
-                        ${reelsHtml}
-                    </div>
-                    <div>
-                        <h3 class="text-xl font-bold ${result.isWin ? 'text-amber-300' : 'text-slate-400'}">
-                            ${result.isJackpot ? '🎉 MEGA JACKPOT! 🎉' : result.isWin ? 'WINNER!' : 'NO MATCH'}
-                        </h3>
-                        <p class="text-sm text-slate-300 mt-1">${result.msg}</p>
-                    </div>
-                    <div class="grid grid-cols-3 gap-2 pt-2">
-                        <button data-action="confirmSlotsSpin" data-args="${wager}" class="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs transition">Spin (${Utils.formatMoney(wager)})</button>
-                        <button data-action="openSlotsModal" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl text-xs transition">Change Bet</button>
-                        <button data-action="closeAllModals" class="bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold py-2.5 rounded-xl text-xs transition">Exit Machine</button>
-                    </div>
+                <div class="grid grid-cols-3 gap-2 pt-2">
+                    <button data-action="confirmSlotsSpin" data-args="${wager}" class="bg-amber-600 hover:bg-amber-500 text-white font-bold py-2.5 rounded-xl text-xs transition">Spin (${Utils.formatMoney(wager)})</button>
+                    <button data-action="openSlotsModal" class="bg-slate-700 hover:bg-slate-600 text-white font-bold py-2.5 rounded-xl text-xs transition">Change Bet</button>
+                    <button data-action="closeAllModals" class="bg-slate-800 hover:bg-slate-750 text-slate-300 font-bold py-2.5 rounded-xl text-xs transition">Exit Machine</button>
                 </div>
-            `;
-
+            </div>`;
             UI.replaceModalContent("Slot Result", resultHtml);
         } finally {
             isSlotsSpinning = false;

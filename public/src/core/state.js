@@ -5,6 +5,7 @@ export const state = {
     auth0Client: null,
     verifiedPurchases: null,
     accountAchievements: null,
+    slotBackup: null,
 };
 
 // Global getter/setters aren't strictly necessary if we export an object (it's passed by reference),
@@ -16,12 +17,16 @@ export function setGameState(newState) {
         if (!state.gameState.completedEventsHistory) state.gameState.completedEventsHistory = [];
     }
     if (state.verifiedPurchases && state.gameState?.user) {
-        state.gameState.user.purchases = [...state.verifiedPurchases];
+        state.gameState.user.purchases = state.verifiedPurchases instanceof Set
+            ? Array.from(state.verifiedPurchases)
+            : [...state.verifiedPurchases];
     }
 }
 
 export function setVerifiedPurchases(purchases) {
-    const valid = Array.isArray(purchases) ? purchases : [];
+    const valid = Array.isArray(purchases)
+        ? purchases
+        : (purchases instanceof Set ? Array.from(purchases) : []);
     state.verifiedPurchases = [...valid];
     if (state.userAuthId) {
         try {
@@ -50,6 +55,7 @@ export function clearGameState() {
     state.userEmail = null;
     state.verifiedPurchases = null;
     state.accountAchievements = null;
+    state.slotBackup = null;
 }
 
 /**
@@ -60,9 +66,12 @@ export function clearGameState() {
 export function hasPurchasedPack(packId) {
     if (!packId) return false;
 
-    // 1. Authoritative verified purchases array in memory
+    // 1. Authoritative verified purchases array or Set in memory
     if (Array.isArray(state.verifiedPurchases)) {
         return state.verifiedPurchases.includes(packId);
+    }
+    if (state.verifiedPurchases instanceof Set) {
+        return state.verifiedPurchases.has(packId);
     }
 
     // 2. Verified user.purchases from active game state

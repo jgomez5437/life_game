@@ -51,8 +51,8 @@ export function openPlayerOverviewModal() {
     const grandchildCount = grandchildren.length;
 
     // 7. Marital / Romance Status
-    const spouse = (user.relationships || []).find(r => r.category === 'spouse' || r.type === 'Husband' || r.type === 'Wife');
-    const partner = (user.relationships || []).find(r => r.category === 'partner');
+    const spouse = (user.relationships || []).find(r => (r.category === 'spouse' || r.type === 'Husband' || r.type === 'Wife') && GameLogic.isAlive(r));
+    const partner = (user.relationships || []).find(r => r.category === 'partner' && GameLogic.isAlive(r));
     
     let romanceText = 'Single';
     let romanceIcon = 'fa-user-slash text-slate-400';
@@ -174,9 +174,11 @@ export function openPlayerOverviewModal() {
                             <span class="text-[11px] font-bold text-rose-400 uppercase tracking-wider flex items-center gap-1">
                                 <i class="fas fa-notes-medical text-[10px]"></i> Active Conditions
                             </span>
+                            ${!user.inPrison ? `
                             <button data-action="visitDoctor" class="text-[10px] font-bold px-2 py-0.5 rounded bg-red-700 hover:bg-red-600 text-white transition">
                                 Visit Doctor
                             </button>
+                            ` : ''}
                         </div>
                         <div class="flex flex-wrap gap-1.5">
                             ${user.diseases.map(d => `

@@ -66,23 +66,28 @@ export const LOTTERY_TYPES = {
 export function playLotteryTicket(ticketTypeId, user) {
     if (!user) return { success: false, message: 'Invalid user state.' };
     if (!isAlive(user)) return { success: false, message: 'Cannot perform actions while dead or at 0 HP.' };
-
+    if (user.inPrison) return { success: false, message: 'You cannot play the lottery while incarcerated.' };
     if (typeof user.age === 'number' && user.age < 18) {
         return { success: false, message: 'You must be at least 18 years old to play the lottery.' };
     }
+    const normalizedId = ticketTypeId === 'scratch_off' ? 'scratch' : ticketTypeId;
+    if (!Object.hasOwn(LOTTERY_TYPES, normalizedId)) {
+        return { success: false, message: 'Invalid lottery ticket type.' };
+    }
 
-    const type = LOTTERY_TYPES[ticketTypeId] || LOTTERY_TYPES.scratch;
+    const type = LOTTERY_TYPES[normalizedId];
     const boughtCount = user.lotteryTicketsBoughtThisYear || 0;
 
     if (boughtCount >= 10) {
         return { success: false, message: 'You have reached the annual limit of 10 lottery tickets! Age up to buy more.' };
     }
 
-    if (user.money < type.price) {
+    const money = Number(user.money);
+    if (!Number.isFinite(money) || money < type.price) {
         return { success: false, message: `Insufficient funds. A ${type.name} ticket costs $${type.price}.` };
     }
 
-    user.money -= type.price;
+    user.money = money - type.price;
     user.lotteryTicketsBoughtThisYear = boughtCount + 1;
 
     const roll = Math.random();
@@ -91,7 +96,7 @@ export function playLotteryTicket(ticketTypeId, user) {
     let actualPayout = prize.payout;
     let actualTitle = prize.title;
 
-    if (ticketTypeId === 'mega' && prize.payout > 0 && prize.minRoll >= 0.998) {
+    if (normalizedId === 'mega' && prize.payout > 0 && prize.minRoll >= 0.998) {
         actualPayout = getMegaJackpotAmount(user);
         actualTitle = `MEGA POWERBALL JACKPOT! Won ${Utils.formatMoney(actualPayout)} GRAND PRIZE!`;
         user.megaJackpotAmount = BASE_MEGA_JACKPOT; // Reset to $20M base!
@@ -183,15 +188,40 @@ export const ROULETTE_RED_NUMBERS = [1, 3, 5, 7, 9, 12, 14, 16, 18, 19, 21, 23, 
  * @returns {Object} { success, winningNumber, winningColor, isWin, multiplier, payout, netProfit, msg }
  */
 export function playRoulette(user, betType, betTarget, betAmount, injectedNumber = null) {
-    if (!isAlive(user)) {
+    if (!user || !isAlive(user)) {
         return { success: false, winningNumber: 0, winningColor: 'none', isWin: false, multiplier: 0, payout: 0, netProfit: 0, msg: 'Cannot gamble while dead or at 0 HP.' };
+    }
+    if (user.inPrison) {
+        return { success: false, winningNumber: 0, winningColor: 'none', isWin: false, multiplier: 0, payout: 0, netProfit: 0, msg: 'You cannot gamble while incarcerated.' };
+    }
+    if (typeof user.age === 'number' && user.age < 18) {
+        return { success: false, winningNumber: 0, winningColor: 'none', isWin: false, multiplier: 0, payout: 0, netProfit: 0, msg: 'You must be at least 18 years old to gamble.' };
     }
     const wager = Math.floor(Number(betAmount) || 0);
     if (wager <= 0) {
         return { success: false, msg: 'Please enter a valid bet amount.' };
     }
-    if (user.money < wager) {
+    const money = Number(user.money);
+    if (!Number.isFinite(money) || money < wager) {
         return { success: false, msg: `Insufficient funds. You need ${Utils.formatMoney(wager)} to place this bet.` };
+    }
+    if (!['color', 'parity', 'range', 'number'].includes(betType)) {
+        return { success: false, msg: 'Invalid roulette bet type.' };
+    }
+    if (betType === 'color' && !['red', 'black'].includes(betTarget)) {
+        return { success: false, msg: 'Invalid color bet target.' };
+    }
+    if (betType === 'parity' && !['even', 'odd'].includes(betTarget)) {
+        return { success: false, msg: 'Invalid parity bet target.' };
+    }
+    if (betType === 'range' && !['low', 'high'].includes(betTarget)) {
+        return { success: false, msg: 'Invalid range bet target.' };
+    }
+    if (betType === 'number') {
+        const parsedTarget = Number(betTarget);
+        if (!Number.isInteger(parsedTarget) || parsedTarget < 0 || parsedTarget > 36) {
+            return { success: false, msg: 'Please pick a valid roulette number between 0 and 36.' };
+        }
     }
 
     const winningNumber = (injectedNumber !== null && typeof injectedNumber === 'number')
@@ -228,7 +258,7 @@ export function playRoulette(user, betType, betTarget, betAmount, injectedNumber
             }
         }
     } else if (betType === 'number') {
-        const targetNum = parseInt(betTarget, 10);
+        const targetNum = Number(betTarget);
         if (targetNum === winningNumber) {
             isWin = true;
             multiplier = 35;
@@ -238,7 +268,7 @@ export function playRoulette(user, betType, betTarget, betAmount, injectedNumber
     if (isWin) {
         const netProfit = wager * multiplier;
         const totalPayout = wager + netProfit;
-        user.money += netProfit;
+        user.money = money + netProfit;
         return {
             success: true,
             winningNumber,
@@ -250,7 +280,7 @@ export function playRoulette(user, betType, betTarget, betAmount, injectedNumber
             msg: `Winning number ${winningNumber} (${winningColor.toUpperCase()})! Won ${Utils.formatMoney(totalPayout)}!`
         };
     } else {
-        user.money -= wager;
+        user.money = money - wager;
         return {
             success: true,
             winningNumber,
@@ -291,14 +321,21 @@ export function getRandomSlotSymbol() {
  * @returns {Object} { success, reels, isWin, isJackpot, multiplier, totalPayout, netProfit, msg }
  */
 export function spinSlotMachine(user, betAmount, injectedReels = null) {
-    if (!isAlive(user)) {
+    if (!user || !isAlive(user)) {
         return { success: false, reels: [], isWin: false, isJackpot: false, multiplier: 0, totalPayout: 0, netProfit: 0, msg: 'Cannot gamble while dead or at 0 HP.' };
+    }
+    if (user.inPrison) {
+        return { success: false, reels: [], isWin: false, isJackpot: false, multiplier: 0, totalPayout: 0, netProfit: 0, msg: 'You cannot gamble while incarcerated.' };
+    }
+    if (typeof user.age === 'number' && user.age < 18) {
+        return { success: false, reels: [], isWin: false, isJackpot: false, multiplier: 0, totalPayout: 0, netProfit: 0, msg: 'You must be at least 18 years old to gamble.' };
     }
     const wager = Math.floor(Number(betAmount) || 0);
     if (wager <= 0) {
         return { success: false, msg: 'Please select a valid bet amount.' };
     }
-    if (user.money < wager) {
+    const money = Number(user.money);
+    if (!Number.isFinite(money) || money < wager) {
         return { success: false, msg: `Insufficient funds. You need ${Utils.formatMoney(wager)} to spin.` };
     }
 
@@ -338,7 +375,7 @@ export function spinSlotMachine(user, betAmount, injectedReels = null) {
     if (isWin) {
         const totalPayout = Math.floor(wager * multiplier);
         const netProfit = totalPayout - wager;
-        user.money += netProfit;
+        user.money = money + netProfit;
         return {
             success: true,
             reels,
@@ -352,7 +389,7 @@ export function spinSlotMachine(user, betAmount, injectedReels = null) {
                 : `Matched ${reels.map(r => r.icon).join(' ')}! Won ${Utils.formatMoney(totalPayout)}!`
         };
     } else {
-        user.money -= wager;
+        user.money = money - wager;
         return {
             success: true,
             reels,
@@ -377,17 +414,18 @@ export function calculateTripOutcome(tier, roll = Math.random(), guarded = false
     let baseCost = 0;
     let tripName = "";
 
-    if (tier === 1) {
+    const validTier = [1, 2, 3].includes(tier) ? tier : 1;
+    if (validTier === 1) {
         baseCost = 500;
         baseHealthBoost = 5;
         baseHappinessBoost = 10;
         tripName = "Local Getaway";
-    } else if (tier === 2) {
+    } else if (validTier === 2) {
         baseCost = 2000;
         baseHealthBoost = 10;
         baseHappinessBoost = 20;
         tripName = "Cross-Country Trip";
-    } else if (tier === 3) {
+    } else {
         baseCost = 10000;
         baseHealthBoost = 15;
         baseHappinessBoost = 35;
@@ -405,7 +443,8 @@ export function calculateTripOutcome(tier, roll = Math.random(), guarded = false
         { msg: "You met a fantastic new friend who showed you around.", healthMod: 3, happinessMod: 10, moneyMod: 0 }
     ];
 
-    const eventIndex = Math.floor(roll * events.length);
+    const safeRollVal = Math.max(0, Math.min(0.999999, Number.isFinite(Number(roll)) ? Number(roll) : 0));
+    const eventIndex = Math.floor(safeRollVal * events.length);
     const selectedEvent = guarded && events[eventIndex].preventable
         ? { msg: 'Your bodyguard kept you safe on vacation.', healthMod: 0, happinessMod: 0, moneyMod: 0 }
         : events[eventIndex];

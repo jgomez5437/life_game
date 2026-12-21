@@ -58,8 +58,8 @@ export const EventManager = {
             if (history.some(h => h.eventId === evt.id)) return false;
         }
 
-        if (evt.oncePerNpc && targetNPC?.id) {
-            if (history.some(h => h.eventId === evt.id && h.npcId === targetNPC.id)) return false;
+        if (evt.oncePerNpc && targetNPC?.id != null) {
+            if (history.some(h => h.eventId === evt.id && h.npcId != null && String(h.npcId) === String(targetNPC.id))) return false;
         }
 
         if (typeof evt.cooldownYears === 'number' && evt.cooldownYears > 0) {
@@ -75,18 +75,22 @@ export const EventManager = {
 
     evaluateAgeUpEvents: (user, gameState) => {
         if (!user || !gameState) return;
+        if (user.isAlive === false || user.isDead === true || user.lifeStatus === 'Deceased') return;
+        if ((user.health ?? user.stats?.health ?? 100) <= 0 || user.inPrison) return;
         if (!gameState.pendingEvents) gameState.pendingEvents = [];
         if (!gameState.completedEventsHistory) gameState.completedEventsHistory = [];
 
         EventManager.updateHabitTrackers(user);
 
         const currentAge = user.age || 0;
+        const pendingIds = new Set(gameState.pendingEvents.map(e => e?.eventId).filter(Boolean));
 
         // Collect eligible events with resolved targetNPC
         const eligibleEntries = [];
         for (const key in LIFE_EVENTS) {
             const evt = LIFE_EVENTS[key];
 
+            if (pendingIds.has(evt.id)) continue;
             if (evt.minAge !== undefined && currentAge < evt.minAge) continue;
             if (evt.maxAge !== undefined && currentAge > evt.maxAge) continue;
             if (evt.condition && !evt.condition(user, gameState)) continue;

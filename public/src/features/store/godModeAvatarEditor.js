@@ -102,7 +102,7 @@ function renderGodModeAvatarModalContent() {
     const avatarSvg = renderAvatar(tempObj);
 
     const html = `
-        <div class="space-y-4">
+        <div id="god-mode-avatar-editor" class="space-y-4">
             <!-- Sticky Live Preview -->
             <div class="bg-slate-900/90 border border-slate-700 rounded-xl p-3 flex items-center gap-3 shadow-md">
                 <div class="w-14 h-14 rounded-full bg-slate-800 border-2 border-amber-400 overflow-hidden shrink-0 flex items-center justify-center">
@@ -149,11 +149,16 @@ function renderGodModeAvatarModalContent() {
         </div>
     `;
 
-    UI.showCustomModal({
-        title: "God Mode Avatar Editor",
-        content: html,
-        showCloseBtn: true
-    });
+    const overlay = typeof document !== 'undefined' ? document.getElementById('modal-overlay') : null;
+    if (get('god-mode-avatar-editor') && overlay && !overlay.classList.contains('hidden') && typeof UI.replaceModalContent === 'function') {
+        UI.replaceModalContent("God Mode Avatar Editor", html, { showCloseBtn: true });
+    } else {
+        UI.showCustomModal({
+            title: "God Mode Avatar Editor",
+            content: html,
+            showCloseBtn: true
+        });
+    }
 }
 
 export function updateGodModeAvatarTrait(key, value) {

@@ -1,3 +1,4 @@
+import { isDeadNPC } from '../relationships/npcStatus.js';
 import { state } from '../../core/state.js';
 import { Utils } from '../../ui/utils.js';
 import { renderAvatar } from '../../ui/avatarRenderer.js';
@@ -24,7 +25,7 @@ export function renderSolitaryContent(user, stats) {
                     </button>
                     <button data-action="handleSolitaryActivity" data-args="meditate" class="bg-slate-800 hover:bg-slate-700 text-white font-bold p-2.5 rounded-xl text-xs text-left transition border border-slate-700">
                         <div class="font-bold flex items-center gap-1.5"><i class="fas fa-brain text-cyan-400"></i> Meditate & Reflect</div>
-                        <div class="text-[10px] text-slate-400 font-normal">+5 Smarts, +1 Health</div>
+                        <div class="text-[10px] text-slate-400 font-normal">+3 Smarts, +1 Health</div>
                     </button>
                 </div>
             </div>
@@ -60,7 +61,7 @@ export function renderCellBlockContent(user, stats) {
                 </div>
                 <div class="text-right">
                     <div class="text-[10px] text-slate-400 font-bold uppercase">Relationship</div>
-                    <div class="text-sm font-black text-emerald-400">${cm.status || 50}%</div>
+                    <div class="text-sm font-black text-emerald-400">${cm.status ?? 50}%</div>
                 </div>
             </div>
 
@@ -137,7 +138,7 @@ export function renderYardContent(user, stats) {
                 </div>
                 <div class="space-y-2">
                     ${inmates.map(inmate => `
-                        <div data-action="openInmateDetailModal" data-args="${inmate.id}" class="bg-slate-800 p-3 rounded-xl border border-slate-700 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-750 hover:border-indigo-500/50 transition group">
+                        <div data-action="openInmateDetailModal" data-args="${Utils.escapeHtml(String(inmate.id))}" class="bg-slate-800 p-3 rounded-xl border border-slate-700 flex items-center justify-between gap-3 cursor-pointer hover:bg-slate-750 hover:border-indigo-500/50 transition group">
                             <div class="flex items-center gap-3 min-w-0">
                                 <div class="w-10 h-10 rounded-full bg-slate-900 border border-slate-700 overflow-hidden shrink-0 shadow-inner group-hover:border-indigo-400 transition">
                                     ${renderAvatar(inmate)}
@@ -170,7 +171,7 @@ export function renderJobsCanteenContent(user, stats) {
             <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 space-y-2 shadow">
                 <div class="text-xs font-bold text-indigo-400 uppercase tracking-wider flex items-center justify-between">
                     <span><i class="fas fa-briefcase mr-1.5"></i> Prison Job Assignment</span>
-                    <span class="text-amber-400 font-black">Active: ${stats.prisonJob || 'Unassigned'}</span>
+                    <span class="text-amber-400 font-black">Active: ${Utils.escapeHtml(stats.prisonJob || 'Unassigned')}</span>
                 </div>
                 <div class="grid grid-cols-2 gap-2 text-xs">
                     <button data-action="handleSelectPrisonJob" data-args="Kitchen Duty" class="bg-slate-700 hover:bg-slate-600 text-white font-bold p-2.5 rounded-xl text-left transition border border-slate-600">
@@ -299,7 +300,7 @@ export function renderLegalContent(user, stats) {
 }
 
 export function renderVisitingContent(user, stats) {
-    const relationships = user.relationships || [];
+    const relationships = (user.relationships || []).filter(r => r && !isDeadNPC(r));
     const isExpecting = user.isExpecting;
 
     return `
@@ -334,18 +335,18 @@ export function renderVisitingContent(user, stats) {
                                             ${Utils.escapeHtml(rel.name)}
                                             <span class="text-[9px] uppercase px-2 py-0.5 rounded-full bg-slate-800 text-slate-300 font-bold border border-slate-700">${Utils.escapeHtml(rel.type || rel.category)}</span>
                                         </div>
-                                        <div class="text-[10px] text-slate-400">Status: <strong class="text-emerald-400">${rel.status || 50}%</strong></div>
+                                        <div class="text-[10px] text-slate-400">Status: <strong class="text-emerald-400">${rel.status ?? 50}%</strong></div>
                                     </div>
                                 </div>
                                 <div class="flex flex-wrap gap-1.5 pt-1">
-                                    <button data-action="handleSendPrisonLetter" data-args="${rel.id}" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold text-[11px] py-1.5 rounded-lg transition border border-slate-600">
+                                    <button data-action="handleSendPrisonLetter" data-args="${Utils.escapeHtml(String(rel.id))}" class="flex-1 bg-slate-700 hover:bg-slate-600 text-white font-bold text-[11px] py-1.5 rounded-lg transition border border-slate-600">
                                         <i class="fas fa-envelope text-amber-400 mr-1"></i> Send Letter ($5)
                                     </button>
-                                    <button data-action="handlePrisonVisit" data-args="${rel.id}" class="flex-1 bg-pink-800 hover:bg-pink-700 text-white font-bold text-[11px] py-1.5 rounded-lg transition">
+                                    <button data-action="handlePrisonVisit" data-args="${Utils.escapeHtml(String(rel.id))}" class="flex-1 bg-pink-800 hover:bg-pink-700 text-white font-bold text-[11px] py-1.5 rounded-lg transition">
                                         <i class="fas fa-hand-holding-heart mr-1"></i> Standard Visit
                                     </button>
                                     ${isSpouseOrPartner ? `
-                                        <button data-action="handleConjugalVisit" data-args="${rel.id}" class="w-full bg-rose-900/80 hover:bg-rose-800 border border-rose-700 text-rose-100 font-bold text-[11px] py-1.5 rounded-lg transition">
+                                        <button data-action="handleConjugalVisit" data-args="${Utils.escapeHtml(String(rel.id))}" class="w-full bg-rose-900/80 hover:bg-rose-800 border border-rose-700 text-rose-100 font-bold text-[11px] py-1.5 rounded-lg transition">
                                             <i class="fas fa-heart text-rose-400 mr-1"></i> Request Conjugal Visit (Pregnancy Risk)
                                         </button>
                                     ` : ''}
@@ -378,7 +379,7 @@ export function renderEscapeContent(user, stats) {
                     </span>
                 </div>
                 <div class="text-xs text-slate-300 leading-relaxed">
-                    Must serve at least <strong>50% of sentence</strong> (${Math.ceil(total * 0.5)} yrs). Good Behavior points (${stats.goodBehaviorPoints || 0}) and Guard Favor (${stats.guardRelation || 50}%) increase approval odds.
+                    Must serve at least <strong>50% of sentence</strong> (${Math.ceil(total * 0.5)} yrs). Good Behavior points (${stats.goodBehaviorPoints || 0}) and Guard Favor (${stats.guardRelation ?? 50}%) increase approval odds.
                 </div>
                 <button data-action="handleParoleHearing" class="w-full ${isParoleEligible ? 'bg-amber-600 hover:bg-amber-500' : 'bg-slate-700 opacity-60 cursor-not-allowed'} text-white font-bold py-2.5 rounded-xl text-xs transition">
                     Submit Application to Parole Board

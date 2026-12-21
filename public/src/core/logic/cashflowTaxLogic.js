@@ -42,9 +42,13 @@ export function getMinRetireYears(userOrTrack) {
 export function calculateUserMonthlyIncome(user) {
     if (!user) return 0;
     let monthlyIncome = Math.floor(socialSummary(user).earnings / 12);
-    if (user.hasBusiness && user.ceoSalary) monthlyIncome += user.ceoSalary;
-    if (user.jobTitle && user.jobSalary) monthlyIncome += Math.floor(user.jobSalary / 12);
-    if (user.isRetired && user.retirementPension) monthlyIncome += Math.floor(user.retirementPension / 12);
+    if (user.hasBusiness && Number(user.ceoSalary) > 0) monthlyIncome += Math.round(Number(user.ceoSalary));
+    if (user.jobTitle && Number(user.jobSalary) > 0) monthlyIncome += Math.floor(Number(user.jobSalary) / 12);
+    if (user.isRetired && Number(user.retirementPension) > 0) monthlyIncome += Math.floor(Number(user.retirementPension) / 12);
+    const pol = user.politicalCareer;
+    if (pol?.retiredHeadOfState && pol?.headOfStatePensionGranted && !user.isRetired && user.careerTrack !== 'politician') {
+        monthlyIncome += Math.floor(200000 / 12);
+    }
     monthlyIncome += calculateTotalRentalIncome(user.assets, user);
     return monthlyIncome;
 }
@@ -79,11 +83,13 @@ export function calculateUserMonthlyOutflow(user) {
     // 7. Vehicle & Jewelry Insurance (monthly)
     if (Array.isArray(user.assets)) {
         user.assets.forEach(asset => {
-            if (asset.category === 'vehicle' && asset.insured) {
-                const annualFee = Math.max(20, Math.floor(asset.value * 0.008));
+            if (!asset || !asset.insured) return;
+            const val = Number(asset.value) || 0;
+            if (asset.category === 'vehicle') {
+                const annualFee = Math.max(20, Math.floor(val * 0.008));
                 monthlyOutflow += Math.round(annualFee / 12);
-            } else if (asset.category === 'jewelry' && asset.insured) {
-                const annualFee = Math.max(10, Math.floor(asset.value * 0.005));
+            } else if (asset.category === 'jewelry') {
+                const annualFee = Math.max(10, Math.floor(val * 0.005));
                 monthlyOutflow += Math.round(annualFee / 12);
             }
         });
@@ -498,7 +504,7 @@ export function calculateFinancialBreakdown(user) {
 
     // ─── 3. NET WORTH: ASSETS & LIABILITIES ───────────────────────────────────
     const { cash, properties, vehicles, jewelry, propGrossVal, propDebt, propEquity,
-        vehGrossVal, vehDebt, vehEquity, jewelryVal, businessCash, stockPortfolioVal,
+        vehGrossVal, vehDebt, vehEquity, jewelryVal, businessCash, corporateDebt, stockPortfolioVal,
         totalAssets, totalLiabilities, totalNetWorth } = balances;
     const assetItems = [
         { id: 'cash', label: 'Bank Balance (Liquid Cash)', sublabel: 'Checking Account', icon: 'fa-wallet', color: 'text-emerald-400', value: Math.max(0, cash) },
@@ -584,6 +590,16 @@ export function calculateFinancialBreakdown(user) {
             value: studentLoanBalance
         });
     }
+    if (corporateDebt > 0) {
+        liabilityItems.push({
+            id: 'corporate_debt',
+            label: 'Corporate Debt',
+            sublabel: 'Business Loan Principal',
+            icon: 'fa-building-columns',
+            color: 'text-rose-400',
+            value: corporateDebt
+        });
+    }
 
     return {
         cashflow: {
@@ -611,6 +627,7 @@ export function calculateFinancialBreakdown(user) {
             vehEquity,
             jewelryVal,
             businessCash,
+            corporateDebt,
             studentLoanBalance,
             totalAssets,
             totalLiabilities,
@@ -641,6 +658,7 @@ function balanceSheet(user, assets) {
 
     const jewelryVal = jewelry.reduce((sum, j) => sum + (Number(j.value) || 0), 0);
     const businessCash = (user.hasBusiness && Number(user.compCash) > 0) ? Number(user.compCash) : 0;
+    const corporateDebt = user.hasBusiness ? Math.max(0, Number(user.corporateDebt?.principal) || 0) : 0;
 
     let stockPortfolioVal = 0;
     if (user.investments && Array.isArray(user.investments.stockMarket) && user.investments.stocks) {
@@ -654,11 +672,11 @@ function balanceSheet(user, assets) {
     }
 
     const totalAssets = Math.max(0, cash) + savingsBalance + stockPortfolioVal + propGrossVal + vehGrossVal + jewelryVal + businessCash;
-    const totalLiabilities = (cash < 0 ? Math.abs(cash) : 0) + propDebt + vehDebt + studentLoanBalance;
+    const totalLiabilities = (cash < 0 ? Math.abs(cash) : 0) + propDebt + vehDebt + studentLoanBalance + corporateDebt;
     const totalNetWorth = totalAssets - totalLiabilities;
 
     return { savingsBalance, studentLoanBalance, cash, properties, vehicles, jewelry, propGrossVal, propDebt, propEquity,
-        vehGrossVal, vehDebt, vehEquity, jewelryVal, businessCash, stockPortfolioVal,
+        vehGrossVal, vehDebt, vehEquity, jewelryVal, businessCash, corporateDebt, stockPortfolioVal,
         totalAssets, totalLiabilities, totalNetWorth };
 }
 

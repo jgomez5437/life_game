@@ -5,7 +5,7 @@ import { COUNTRIES_DATA } from '../../../public/src/ui/utils.js';
 import { computeQuarterlyForecast } from '../../../public/src/features/business/businessTabsRenderer.js';
 import { AchievementManager, resetAchievements, isAchievementUnlocked, getSingleAchievementProgress } from '../../../public/src/core/achievementManager.js';
 import { generateProceduralEulogy, harvestLifeProfile, classifyArchetype } from '../../../public/src/core/eulogyGenerator.js';
-import { getPackById } from '../../../api/lib/validation.js';
+import { getPackById } from '../../../api/_lib/validation.js';
 import { STORE_PACKS } from '../../../public/src/features/store/storeScreen.js';
 import { openPoliticianHub, politicalFundraise, startPoliticalRun, renderPoliticianManager, politicalSetCategoryHours, politicalApplyAgendaPreset, politicalOppoResearch, politicalAttackAd, politicalPostOfficeGig } from '../../../public/src/features/career/politicianScreen.js';
 import { buildPoliticianEntryModalHtml, buildCampaignModalHtml } from '../../../public/src/features/career/politicianCampaignModal.js';

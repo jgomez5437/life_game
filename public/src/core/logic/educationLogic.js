@@ -13,6 +13,7 @@ export function checkSchoolGraduated(currentSchoolYear, enrolledSchoolYears) {
 }
 
 export function checkLifeStatus(user) {
+    if (!user) return "Unknown";
     if (user.inPrison) {
         return user.facilityName ? `Inmate (${user.facilityName})` : "Inmate";
     } else if (user.isRetired && !user.jobTitle && !user.hasBusiness) {
@@ -33,6 +34,8 @@ export function checkLifeStatus(user) {
        return "University Graduate";
     } else if (user.highSchoolGraduated) {
        return "High School Graduate";
+    } else if (user.hasGED) {
+       return "High School Graduate";
     } else if (user.age > 17 && user.highSchoolRetained) {
        return "Student (Retaking)";
     } else if (user.age > 17 && !user.jobTitle) {
@@ -46,6 +49,7 @@ export function checkLifeStatus(user) {
     } else if (user.age < 18 && user.highSchoolGraduated) {
        return "High School Graduate";
     }
+    return "Unemployed";
 }
 
 /**
@@ -210,7 +214,7 @@ export function getCurrentEducationStatus(user) {
             isEnrolled: true,
             level: 'University',
             label: 'University Student',
-            detail: user.major ? `Year ${user.universitySchoolYear || 1} • ${user.major}` : `Year ${user.universitySchoolYear || 1}`,
+            detail: user.major ? `Year ${(user.universitySchoolYear || 0) + 1} • ${user.major}` : `Year ${(user.universitySchoolYear || 0) + 1}`,
             icon: 'fa-graduation-cap',
             color: 'blue'
         };

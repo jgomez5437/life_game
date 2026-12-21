@@ -1,7 +1,7 @@
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
 import { saveGame } from '../../core/main.js';
-import { renderLifeDashboard, addLog } from '../player/mainScreen.js';
+import { renderLifeDashboard, addLog, triggerPlayerDeath } from '../player/mainScreen.js';
 import { loadModuleWithRecovery } from '../../core/moduleLoader.js';
 import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
@@ -165,7 +165,7 @@ export function openCrimeModal(crimeId) {
             <label class="block text-xs font-bold text-slate-400">Select Specific Victim / Target</label>
             <select id="crime-target-select" class="w-full bg-slate-900 border border-slate-700 rounded-lg px-3 py-2 text-sm text-white focus:outline-none focus:border-red-500">
                 <option value="">-- Random Stranger / Target --</option>
-                ${relationships.map(r => `<option value="${r.id}">${Utils.escapeHtml(r.name)} (${Utils.escapeHtml(r.type || r.category)})</option>`).join('')}
+                ${relationships.map(r => `<option value="${Utils.escapeHtml(String(r.id))}">${Utils.escapeHtml(r.name)} (${Utils.escapeHtml(r.type || r.category)})</option>`).join('')}
             </select>
         </div>
     ` : '';
@@ -337,7 +337,7 @@ export function showArrestModal(crime, extraCharges = []) {
                 <div>
                     <div class="text-xs font-extrabold uppercase tracking-wider text-red-400">POLICE APPREHENSION</div>
                     <h3 class="text-lg font-bold text-white">You Are Under Arrest!</h3>
-                    <div class="text-xs text-slate-300">Charged with: <strong>${pending.crime.name}</strong></div>
+                    <div class="text-xs text-slate-300">Charged with: <strong>${Utils.escapeHtml(pending.crime?.name || 'Unknown Offense')}</strong></div>
                 </div>
             </div>
 
@@ -346,7 +346,7 @@ export function showArrestModal(crime, extraCharges = []) {
                     <div class="text-xs font-bold text-red-400 flex items-center gap-1.5">
                         <i class="fas fa-lock text-red-400"></i> Apprehended & Handcuffed
                     </div>
-                    <div class="text-xs text-amber-300 font-semibold">Charges Added: ${pending.extraCharges.join(', ')}</div>
+                    <div class="text-xs text-amber-300 font-semibold">Charges Added: ${Utils.escapeHtml(pending.extraCharges.join(', '))}</div>
                     <p class="text-[11px] text-red-300 italic pt-0.5">Officers have physically restrained you. You cannot attempt to flee or bribe officers again.</p>
                 </div>
             ` : '<p class="text-xs text-slate-300">Choose your response to the arresting officers:</p>'}
@@ -410,7 +410,7 @@ export function openBribeModal() {
     UI.showCustomModal({
         title: "Bribe Officer",
         content: html,
-        showCloseBtn: true
+        showCloseBtn: false
     });
 }
 
@@ -425,13 +425,15 @@ export function submitBribeAction() {
     UI.updateHeader(user);
 
     if (!result.success) {
-        UI.showModal("Bribe Error", result.message);
+        UI.showModal("Bribe Error", Utils.escapeHtml(result.message));
         return;
     }
 
+    if (typeof saveGame === 'function') saveGame();
+
     if (result.outcome === 'escaped') {
         addLog(result.message, 'good');
-        UI.showModal("Escaped Custody!", result.message, () => returnFromCrimeOrArrest(user));
+        UI.showModal("Escaped Custody!", Utils.escapeHtml(result.message), () => returnFromCrimeOrArrest(user));
     } else {
         addLog(result.message, 'bad');
         showArrestModal(user.pendingTrial?.crime);
@@ -444,10 +446,18 @@ export function handleArrestChoice(choice) {
     const result = GameLogic.handleArrestAction(user, choice);
 
     UI.updateHeader(user);
+    if (typeof saveGame === 'function') saveGame();
+
+    if (result.outcome === 'flee_failed' && (user.health ?? user.stats?.health ?? 100) <= 0) {
+        user.pendingTrial = null;
+        addLog(result.message, 'bad');
+        triggerPlayerDeath(user, 'injuries sustained while fleeing police.');
+        return;
+    }
 
     if (result.outcome === 'escaped') {
         addLog(result.message, 'good');
-        UI.showModal("Escaped Custody!", result.message, () => returnFromCrimeOrArrest(user));
+        UI.showModal("Escaped Custody!", Utils.escapeHtml(result.message), () => returnFromCrimeOrArrest(user));
     } else if (result.outcome === 'flee_failed') {
         addLog(result.message, 'bad');
         showArrestModal(user.pendingTrial?.crime);
@@ -471,15 +481,15 @@ export function showCourtArraignmentModal(errorMsg = null) {
             ${errorMsg ? `
                 <div class="bg-red-950/80 border border-red-700/80 p-3 rounded-xl text-xs text-red-300 font-bold flex items-center gap-2">
                     <i class="fas fa-exclamation-circle text-red-400"></i>
-                    <span>${errorMsg}</span>
+                    <span>${Utils.escapeHtml(errorMsg)}</span>
                 </div>
             ` : ''}
 
             <div class="bg-slate-800 p-3.5 rounded-xl border border-slate-700 space-y-1">
                 <div class="text-xs font-bold uppercase tracking-wider text-indigo-400">State District Court Arraignment</div>
-                <h3 class="text-lg font-bold text-white">Pending Charge: ${pending.crime.name}</h3>
+                <h3 class="text-lg font-bold text-white">Pending Charge: ${Utils.escapeHtml(pending.crime?.name || 'Unknown Offense')}</h3>
                 <div class="text-xs text-slate-400">Prosecution Evidence Rating: <strong class="text-red-400">${pending.evidenceRating}%</strong></div>
-                ${pending.extraCharges && pending.extraCharges.length > 0 ? `<div class="text-xs text-amber-300">Added Charges: ${pending.extraCharges.join(', ')}</div>` : ''}
+                ${pending.extraCharges && pending.extraCharges.length > 0 ? `<div class="text-xs text-amber-300">Added Charges: ${Utils.escapeHtml(pending.extraCharges.join(', '))}</div>` : ''}
             </div>
 
             <p class="text-xs text-slate-300">Select your legal representation for trial:</p>

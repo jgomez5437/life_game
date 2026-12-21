@@ -38,8 +38,12 @@ export function resolveAdState(verifiedPurchases = null) {
 
     if (Array.isArray(verifiedPurchases)) {
         isVip = verifiedPurchases.includes('vip_supporter');
+    } else if (verifiedPurchases instanceof Set) {
+        isVip = verifiedPurchases.has('vip_supporter');
     } else if (Array.isArray(state.verifiedPurchases)) {
         isVip = state.verifiedPurchases.includes('vip_supporter');
+    } else if (state.verifiedPurchases instanceof Set) {
+        isVip = state.verifiedPurchases.has('vip_supporter');
     } else if (typeof hasPurchasedPack === 'function') {
         isVip = hasPurchasedPack('vip_supporter');
     }

@@ -22,6 +22,11 @@ export function sanitizeLifeEventFlags(rawFlags) {
     return Object.keys(sanitized).length > 0 ? sanitized : {};
 }
 
+function normalizeEventNpcId(id) {
+    if (Number.isFinite(id)) return String(id);
+    return typeof id === 'string' ? id.trim() || null : null;
+}
+
 export function sanitizeCompletedEventsHistory(rawHistory) {
     if (!Array.isArray(rawHistory)) return [];
     return rawHistory
@@ -29,7 +34,7 @@ export function sanitizeCompletedEventsHistory(rawHistory) {
         .map(h => ({
             eventId: h.eventId.trim(),
             age: typeof h.age === 'number' && Number.isFinite(h.age) ? Math.max(0, Math.min(150, Math.floor(h.age))) : 0,
-            npcId: typeof h.npcId === 'string' && h.npcId.trim() !== '' ? h.npcId.trim() : null
+            npcId: normalizeEventNpcId(h.npcId)
         }));
 }
 
@@ -39,7 +44,7 @@ export function sanitizePendingEvents(rawPending) {
         .filter(p => p && typeof p === 'object' && p.resolved !== true && typeof p.eventId === 'string' && p.eventId.trim() !== '')
         .map(p => ({
             eventId: p.eventId.trim(),
-            npcId: typeof p.npcId === 'string' && p.npcId.trim() !== '' ? p.npcId.trim() : null
+            npcId: normalizeEventNpcId(p.npcId)
         }));
 }
 
@@ -290,6 +295,126 @@ export function sanitizePoliticalCareer(rawPol, toNum, toStr, toBool) {
         landslideWins: toNum(rawPol.landslideWins, 0, 0, 50),
         summitsAttended: toNum(rawPol.summitsAttended, 0, 0, 100),
         headOfStateTerms: toNum(rawPol.headOfStateTerms, 0, 0, 20),
+        lastElectionWinAge: (rawPol.lastElectionWinAge !== null && rawPol.lastElectionWinAge !== undefined && Number.isFinite(Number(rawPol.lastElectionWinAge))) ? Math.floor(Number(rawPol.lastElectionWinAge)) : null,
         activeCampaign
     };
 }
+
+function _toSafeNum(val, fallback = 0, min = -Infinity, max = Infinity) {
+    const n = typeof val === 'number' ? val : Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(min, Math.min(max, n));
+}
+
+function _stripDangerousShallow(obj) {
+    if (!obj || typeof obj !== 'object' || Array.isArray(obj)) return null;
+    const cloned = deepClone(obj);
+    return cloned ? sanitizeGameState(cloned) : null;
+}
+
+export function sanitizeYearSummary(rawSummary) {
+    if (!rawSummary || typeof rawSummary !== 'object' || Array.isArray(rawSummary)) return null;
+    const rawDeltas = (rawSummary.statDeltas && typeof rawSummary.statDeltas === 'object' && !Array.isArray(rawSummary.statDeltas))
+        ? rawSummary.statDeltas
+        : null;
+    const health = _toSafeNum(rawDeltas?.health ?? rawSummary.healthDelta, 0, -100, 100);
+    const happiness = _toSafeNum(rawDeltas?.happiness ?? rawSummary.happinessDelta, 0, -100, 100);
+    const smarts = _toSafeNum(rawDeltas?.smarts ?? rawSummary.smartsDelta, 0, -100, 100);
+    const looks = _toSafeNum(rawDeltas?.looks ?? rawSummary.looksDelta, 0, -100, 100);
+    return {
+        cashDelta: _toSafeNum(rawSummary.cashDelta, 0),
+        netWorthDelta: _toSafeNum(rawSummary.netWorthDelta, 0),
+        taxPaid: _toSafeNum(rawSummary.taxPaid, 0, 0),
+        bizDelta: _toSafeNum(rawSummary.bizDelta, 0),
+        statDeltas: { health, happiness, smarts, looks }
+    };
+}
+
+export function extractExtendedUserFields(u) {
+    if (!u || typeof u !== 'object') return {};
+    const out = {};
+
+    if (Array.isArray(u.criminalRecord)) {
+        out.criminalRecord = u.criminalRecord
+            .filter(r => r && typeof r === 'object' && !Array.isArray(r))
+            .map(r => _stripDangerousShallow(r))
+            .filter(Boolean);
+    }
+    if (u.pendingTrial && typeof u.pendingTrial === 'object' && !Array.isArray(u.pendingTrial)) {
+        const trial = _stripDangerousShallow(u.pendingTrial);
+        if (trial?.crime && typeof trial.crime === 'object' && !Array.isArray(trial.crime)) {
+            trial.evidenceRating = _toSafeNum(trial.evidenceRating, 50, 0, 100);
+            trial.extraCharges = Array.isArray(trial.extraCharges)
+                ? trial.extraCharges.filter(charge => typeof charge === 'string') : [];
+            out.pendingTrial = trial;
+        } else {
+            out.pendingTrial = null;
+        }
+    } else if (u.pendingTrial === null) {
+        out.pendingTrial = null;
+    }
+    if (u.everInPrison !== undefined || u.inPrison) {
+        out.everInPrison = Boolean(u.everInPrison || u.inPrison);
+    }
+    if (Array.isArray(u.deceasedFamily)) {
+        out.deceasedFamily = u.deceasedFamily
+            .filter(r => r && typeof r === 'object' && !Array.isArray(r))
+            .map(r => _stripDangerousShallow(r))
+            .filter(Boolean);
+    }
+    if (u.lateSpouse && typeof u.lateSpouse === 'object' && !Array.isArray(u.lateSpouse)) {
+        out.lateSpouse = _stripDangerousShallow(u.lateSpouse);
+    }
+    if (typeof u.attractionPreference === 'string') {
+        const pref = u.attractionPreference.trim();
+        if (pref.length > 0 && pref.length <= 32) {
+            out.attractionPreference = pref;
+        }
+    }
+    if (typeof u.marriedAtAge === 'number' && Number.isFinite(u.marriedAtAge)) {
+        out.marriedAtAge = Math.max(0, Math.min(150, Math.floor(u.marriedAtAge)));
+    }
+    for (const numKey of ['totalYearsWorked', 'retiredCareerLevel', 'retiredYearsInCareer']) {
+        if (u[numKey] !== undefined && u[numKey] !== null && Number.isFinite(Number(u[numKey]))) {
+            out[numKey] = Math.max(0, Math.floor(Number(u[numKey])));
+        }
+    }
+    for (const strKey of ['lastCareerTrack', 'retiredCareerTrack', 'retiredJobTitle']) {
+        if (typeof u[strKey] === 'string' && u[strKey].trim() !== '') {
+            out[strKey] = u[strKey].trim();
+        }
+    }
+    for (const finKey of ['lotteryTicketsBoughtThisYear', 'megaJackpotAmount', 'socialOutingsCountThisYear', '_ceoWagesPaidThisYear']) {
+        if (u[finKey] !== undefined && u[finKey] !== null && Number.isFinite(Number(u[finKey])) && Number(u[finKey]) >= 0) {
+            out[finKey] = Math.max(0, Number(u[finKey]));
+        }
+    }
+    for (const boolKey of ['hasMetSomeoneThisYear', 'hasSpentTimeWithAll']) {
+        if (typeof u[boolKey] === 'boolean') {
+            out[boolKey] = u[boolKey];
+        }
+    }
+    return out;
+}
+
+export function sanitizeTopLevelQueues(rawState) {
+    if (!rawState || typeof rawState !== 'object') return {};
+    const out = {};
+    for (const arrKey of ['pendingFunerals', 'pendingTeacherReplacements', 'pendingTenantEvents']) {
+        if (Array.isArray(rawState[arrKey])) {
+            out[arrKey] = rawState[arrKey]
+                .filter(item => item && typeof item === 'object' && !Array.isArray(item))
+                .map(item => _stripDangerousShallow(item))
+                .filter(Boolean);
+        }
+    }
+    if (rawState.vehicleMarket && typeof rawState.vehicleMarket === 'object') {
+        const cleanedMarket = _stripDangerousShallow(rawState.vehicleMarket);
+        if (cleanedMarket) out.vehicleMarket = cleanedMarket;
+    }
+    if (typeof rawState.currentEulogy === 'string' && rawState.currentEulogy.trim() !== '') {
+        out.currentEulogy = rawState.currentEulogy;
+    }
+    return out;
+}
+

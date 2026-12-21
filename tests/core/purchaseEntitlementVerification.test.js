@@ -1,6 +1,6 @@
 import { jest } from '@jest/globals';
 import { state, hasPurchasedPack, setVerifiedPurchases } from '../../public/src/core/state.js';
-import { initGame } from '../../public/src/core/main.js';
+import { initGame, syncPurchasesFromCloud } from '../../public/src/core/main.js';
 import { logout } from '../../public/src/auth/auth.js';
 import { UI } from '../../public/src/ui/ui.js';
 
@@ -55,6 +55,32 @@ describe('Purchase Entitlement Verification & URL Parameter Security', () => {
         localStorage.clear();
         window.history.replaceState({}, '', '/');
         jest.restoreAllMocks();
+    });
+
+    test('a reset account restores purchases and trophies before character creation', async () => {
+        window.history.pushState({}, '', '/');
+        global.fetch = jest.fn().mockResolvedValue({
+            ok: true, json: async () => ({ game_data: {
+                purchases: ['god_mode'],
+                accountAchievements: { test_trophy: { unlocked: true } }
+            } })
+        });
+        await initGame();
+        expect(hasPurchasedPack('god_mode')).toBe(true);
+        expect(state.accountAchievements.test_trophy.unlocked).toBe(true);
+    });
+
+    test('purchase sync ignores a previous account response after sign-out', async () => {
+        state.userAuthId = 'alice';
+        global.fetch = jest.fn().mockResolvedValue({
+            ok: true, json: async () => {
+                state.userAuthId = null;
+                return { purchases: ['god_mode'] };
+            }
+        });
+        await syncPurchasesFromCloud();
+        expect(global.fetch).toHaveBeenCalled();
+        expect(hasPurchasedPack('god_mode')).toBe(false);
     });
 
     test('Spoofed URL parameter without session_id NEVER unlocks entitlements or writes to localStorage', async () => {

@@ -6,6 +6,7 @@ import { getRandomFirstName, getLastName } from './npcGeneratorLogic.js';
 import { calculateUserMonthlyIncome } from './cashflowTaxLogic.js';
 import { calculateCapitalGainsTax } from './taxEngineLogic.js';
 import { calculatePropertyMonthlyOutflow } from './landlordTenantLogic.js';
+import { calculateTotalAutoLoanMonthlyOutflow } from './vehiclesJewelryLogic.js';
 export * from './landlordTenantLogic.js';
 
 export { PROPERTIES_FOR_SALE, getPropertyCatalog } from '../propertyCatalog.js';
@@ -58,6 +59,15 @@ export function canAffordMortgage(user, newMonthlyPayment) {
             reason: "Cannot apply for a mortgage while dead or at 0 HP."
         };
     }
+    if (!Number.isFinite(newMonthlyPayment) || newMonthlyPayment < 0) {
+        return {
+            allowed: false,
+            ratio: 1.0,
+            currentMortgages: calculateTotalMonthlyMortgages(user),
+            monthlyIncome: calculateUserMonthlyIncome(user),
+            reason: "Invalid mortgage payment amount."
+        };
+    }
     const monthlyIncome = calculateUserMonthlyIncome(user);
     if (monthlyIncome <= 0) {
         return {
@@ -69,8 +79,9 @@ export function canAffordMortgage(user, newMonthlyPayment) {
         };
     }
     const currentMortgages = calculateTotalMonthlyMortgages(user);
-    const totalMortgagePayment = currentMortgages + newMonthlyPayment;
-    const ratio = totalMortgagePayment / monthlyIncome;
+    const currentAutoLoans = calculateTotalAutoLoanMonthlyOutflow(user.assets);
+    const totalDebtPayment = currentMortgages + currentAutoLoans + newMonthlyPayment;
+    const ratio = totalDebtPayment / monthlyIncome;
 
     if (ratio >= 0.40) {
         return {
@@ -78,7 +89,7 @@ export function canAffordMortgage(user, newMonthlyPayment) {
             ratio,
             currentMortgages,
             monthlyIncome,
-            reason: `Mortgage payments would take up ${(ratio * 100).toFixed(1)}% of your monthly income (Max: 40%).`
+            reason: `Total debt payments would take up ${(ratio * 100).toFixed(1)}% of your monthly income (Max: 40%).`
         };
     }
 
@@ -98,38 +109,44 @@ export function processMortgagePayments(user) {
     const paidOffProperties = [];
 
     user.assets.forEach(asset => {
-        if (asset.category === 'property' && asset.mortgage && asset.mortgage.remainingBalance > 0) {
-            const annualRate = asset.mortgage.annualRate || 0.065;
-            const monthlyRate = annualRate / 12;
-            let paidForThisProperty = 0;
+        if (!asset || asset.category !== 'property' || !asset.mortgage || !(asset.mortgage.remainingBalance > 0)) return;
+        const annualRate = Number.isFinite(Number(asset.mortgage.annualRate)) ? Number(asset.mortgage.annualRate) : 0.065;
+        const monthlyRate = annualRate / 12;
+        let basePayment = Number(asset.mortgage.monthlyPayment);
+        if (!Number.isFinite(basePayment) || basePayment <= 0) {
+            basePayment = Math.max(100, Math.round(asset.mortgage.remainingBalance * (monthlyRate + 0.005)));
+        }
+        let paidForThisProperty = 0;
 
-            for (let month = 0; month < 12; month++) {
-                if (asset.mortgage.remainingBalance <= 0) break;
+        for (let month = 0; month < 12; month++) {
+            if (asset.mortgage.remainingBalance <= 0) break;
 
-                const interestForMonth = asset.mortgage.remainingBalance * monthlyRate;
-                const payoffAmount = asset.mortgage.remainingBalance + interestForMonth;
-                let paymentThisMonth = asset.mortgage.monthlyPayment;
-
-                if (payoffAmount <= paymentThisMonth) {
-                    paymentThisMonth = Math.round(payoffAmount);
-                    asset.mortgage.remainingBalance = 0;
-                    paidForThisProperty += paymentThisMonth;
-                    break;
-                } else {
-                    const principalThisMonth = paymentThisMonth - interestForMonth;
-                    asset.mortgage.remainingBalance -= principalThisMonth;
-                    paidForThisProperty += paymentThisMonth;
-                }
+            const interestForMonth = asset.mortgage.remainingBalance * monthlyRate;
+            const payoffAmount = asset.mortgage.remainingBalance + interestForMonth;
+            let paymentThisMonth = basePayment;
+            if (paymentThisMonth <= interestForMonth) {
+                paymentThisMonth = Math.ceil(interestForMonth) + 1;
             }
 
-            asset.mortgage.remainingBalance = Math.max(0, Math.round(asset.mortgage.remainingBalance));
-            user.money -= Math.round(paidForThisProperty);
-            totalPaidThisYear += Math.round(paidForThisProperty);
-
-            if (asset.mortgage.remainingBalance <= 0) {
-                paidOffProperties.push(propertyLabel(asset));
-                asset.mortgage = null;
+            if (payoffAmount <= paymentThisMonth) {
+                paymentThisMonth = Math.round(payoffAmount);
+                asset.mortgage.remainingBalance = 0;
+                paidForThisProperty += paymentThisMonth;
+                break;
+            } else {
+                const principalThisMonth = paymentThisMonth - interestForMonth;
+                asset.mortgage.remainingBalance -= principalThisMonth;
+                paidForThisProperty += paymentThisMonth;
             }
+        }
+
+        asset.mortgage.remainingBalance = Math.max(0, Math.round(asset.mortgage.remainingBalance));
+        user.money = (Number(user.money) || 0) - Math.round(paidForThisProperty);
+        totalPaidThisYear += Math.round(paidForThisProperty);
+
+        if (asset.mortgage.remainingBalance <= 0) {
+            paidOffProperties.push(propertyLabel(asset));
+            asset.mortgage = null;
         }
     });
 
@@ -141,7 +158,7 @@ export function updateOwnedProperties(user) {
     if (!user || !Array.isArray(user.assets)) return;
 
     user.assets.forEach(asset => {
-        if (asset.category === 'property') {
+        if (asset && asset.category === 'property') {
             delete asset.activeOffer; // Invalidate any unaccepted buyer offers from previous years
 
             if (asset.condition === undefined) asset.condition = 100;

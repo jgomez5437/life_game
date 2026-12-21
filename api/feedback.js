@@ -1,13 +1,13 @@
 import { sql } from '@vercel/postgres';
-import { verifyAuth } from './lib/verifyAuth.js';
-import { checkRateLimit } from './lib/rateLimit.js';
+import { verifyAuth } from './_lib/verifyAuth.js';
+import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
 import {
   validateFeedbackPayload,
   escapeEmailHtml,
   isValidEmail,
   checkPayloadSize,
   MAX_FEEDBACK_PAYLOAD_BYTES
-} from './lib/validation.js';
+} from './_lib/validation.js';
 
 let testDbHandler = null;
 let testMailer = null;
@@ -173,6 +173,10 @@ async function sendFeedbackEmail({ authUserId, userEmail, category, message, app
 export default async function handler(request, response) {
   if (request.method !== 'POST') {
     return response.status(405).json({ error: 'Method Not Allowed' });
+  }
+
+  if (!checkPreAuthRateLimit(request, response, 'feedback')) {
+    return;
   }
 
   const authHeader = request.headers?.authorization || request.headers?.Authorization;

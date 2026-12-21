@@ -73,7 +73,11 @@ export function calculateChildMarriageChance(child, relationships = []) {
     const age = Number(child.age) || 0;
     if (age < 20 || age > 55) return 0;
     if (child.neverMarries === true) return 0;
-    if (child.spouseId || getSpouseOfChild(relationships, child)) return 0;
+    if (getSpouseOfChild(relationships, child)) return 0;
+    if (child.spouseId) {
+        const spouseRec = Array.isArray(relationships) ? relationships.find(r => r && r.id === child.spouseId) : null;
+        if (!spouseRec || isLivingRel(spouseRec)) return 0;
+    }
 
     if (age >= 22 && age <= 34) return 0.12;
     if ((age >= 20 && age <= 21) || (age >= 35 && age <= 44)) return 0.06;
@@ -365,7 +369,7 @@ export function mapNpcOccupationAndEducationToUser(npc) {
         careerLevel = Math.max(0, Math.min(careerLevel, track.levels.length - 1));
     }
 
-    const isUniversityStudent = occType === 'school' && occTitle.startsWith('University Student');
+    const isUniversityStudent = occTitle.startsWith('University Student') && occType !== 'job' && occType !== 'retired';
     const matchUniMajor = occTitle.match(/^University Student \((.+)\)$/);
     const resolvedMajor = (typeof npc?.schoolMajor === 'string' ? npc.schoolMajor.trim() : '')
         || (matchUniMajor ? matchUniMajor[1].trim() : '');

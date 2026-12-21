@@ -207,7 +207,7 @@ describe('Education Milestones Engine & Overview Integration', () => {
         const user = state.gameState.user;
         user.highSchoolGraduated = true;
         user.universityEnrolled = true;
-        user.universitySchoolYear = 3;
+        user.universitySchoolYear = 2;
         user.major = 'Computer Science';
 
         openPlayerOverviewModal();

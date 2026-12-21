@@ -387,7 +387,7 @@ export const LIFESTYLE_ASSET_EVENTS = {
         getTargetNPC: () => null,
         render: (user) => {
             const userSmarts = getUserStat(user, 'smarts', 50);
-            const hasLawEdge = user.gradSchoolDegree === 'Law School' || userSmarts >= 70;
+            const hasLawEdge = user.gradSchoolDegree === 'Law School' || (Array.isArray(user.gradSchoolDegrees) && user.gradSchoolDegrees.includes('Law School')) || userSmarts >= 70;
 
             return {
                 title: "Collections Notice at the Door",
@@ -468,7 +468,7 @@ export const LIFESTYLE_ASSET_EVENTS = {
         probability: 0.35,
         priority: 65,
         oncePerLife: true,
-        condition: (user) => user.careerTrack === 'medicine' || user.careerTrack === 'nursing' || user.gradSchoolDegree === 'Medical School',
+        condition: (user) => user.careerTrack === 'medicine' || user.careerTrack === 'nursing' || user.gradSchoolDegree === 'Medical School' || (Array.isArray(user.gradSchoolDegrees) && user.gradSchoolDegrees.includes('Medical School')),
         getTargetNPC: () => null,
         render: () => ({
             title: "In-Flight Medical Emergency",

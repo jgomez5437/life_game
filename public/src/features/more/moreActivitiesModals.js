@@ -1,7 +1,7 @@
 import { gymLimit, hasStaff } from '../../core/clubBenefits.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
-import { addLog, renderLifeDashboard } from '../player/mainScreen.js';
+import { addLog, renderLifeDashboard, triggerPlayerDeath } from '../player/mainScreen.js';
 import { saveGame } from '../../core/main.js';
 import { UI } from '../../ui/ui.js';
 import { Utils, COUNTRIES_DATA } from '../../ui/utils.js';
@@ -300,6 +300,10 @@ export function buyLotteryTicket(ticketTypeId) {
 export function visitDoctor() {
     const user = state.gameState?.user;
     if (!user) return;
+    if (user.inPrison) {
+        UI.showModal("Not Available in Prison", "You cannot visit an outside medical clinic while incarcerated.");
+        return;
+    }
     const activeDiseases = Array.isArray(user.diseases) ? user.diseases : [];
     if (activeDiseases.length > 0) {
         openMedicalClinicModal();
@@ -315,7 +319,7 @@ export function visitDoctor() {
     UI.showCustomModal({
         title: "Confirm Routine Checkup",
         content: `<p class="text-xs text-slate-300 leading-relaxed">A routine medical checkup costs <strong>${Utils.formatMoney(cost)}</strong> and restores <strong>+${boost} Health</strong>. Would you like to book this visit?</p>`,
-        confirmText: `Pay ${Utils.formatMoney(cost)} &amp; Visit`,
+        confirmText: `Pay ${Utils.formatMoney(cost)} & Visit`,
         cancelText: "Cancel",
         showCloseBtn: true,
         onConfirm: () => generalCheckup()
@@ -325,6 +329,10 @@ export function visitDoctor() {
 export function openMedicalClinicModal(feedbackBanner = '') {
     const user = state.gameState?.user;
     if (!user) return;
+    if (user.inPrison) {
+        UI.showModal("Not Available in Prison", "You cannot visit an outside medical clinic while incarcerated.");
+        return;
+    }
 
     UI.showCustomModal({
         title: "Medical Clinic",
@@ -400,6 +408,10 @@ function buildMedicalClinicHtml(user, feedbackBanner = '') {
 export function treatDisease(diseaseId) {
     const user = state.gameState?.user;
     if (!user) return;
+    if (user.inPrison) {
+        UI.showModal("Not Available in Prison", "You cannot visit an outside medical clinic while incarcerated.");
+        return;
+    }
 
     const res = GameLogic.treatDiseaseAtDoctor(user, diseaseId);
     if (!res.success) {
@@ -421,6 +433,10 @@ export function treatDisease(diseaseId) {
 export function generalCheckup() {
     const user = state.gameState?.user;
     if (!user) return;
+    if (user.inPrison) {
+        UI.showModal("Not Available in Prison", "You cannot visit an outside medical clinic while incarcerated.");
+        return;
+    }
     const { boost, cost: baseCost } = GameLogic.calculateMedicalVisit(user);
     const isMinor = (user.age || 0) < 18;
     const cost = isMinor ? 0 : baseCost;
@@ -483,6 +499,7 @@ export function openTravelModal() {
 
 export function bookTrip(tier) {
     const user = state.gameState.user;
+    if (!user || !GameLogic.isAlive(user) || user.inPrison) return;
     if ((user.age || 0) < 16) {
         UI.showModal("Too Young", "You must be at least 16 years old to travel.");
         return;
@@ -505,6 +522,13 @@ export function bookTrip(tier) {
     else if (outcome.healthChange === 0 && outcome.moneyChange === 0) logType = 'neutral';
     
     addLog(`You went on a ${outcome.tripName}. ${outcome.eventMessage}`, logType);
+    if (!GameLogic.isAlive(user)) {
+        UI.closeAllModals();
+        triggerPlayerDeath(user, 'fatal injuries sustained on vacation.');
+        if (typeof window.saveGame === 'function') window.saveGame();
+        else saveGame();
+        return;
+    }
     UI.updateHeader(user);
     if (typeof window.saveGame === 'function') window.saveGame();
     else saveGame();
@@ -622,21 +646,23 @@ export function confirmMoveCountry() {
 
     const check = GameLogic.canMoveCountry(user, targetCountry);
     if (!check.allowed) {
-        UI.showModal("Relocation Blocked", check.reason);
+        UI.showModal("Relocation Blocked", Utils.escapeHtml(check.reason));
         return;
     }
 
     const partner = GameLogic.getPartner(user);
 
     if (partner) {
+        const safeCountry = Utils.escapeHtml(targetCountry);
+        const safeCity = Utils.escapeHtml(targetCity);
         const html = `
             <div class="space-y-4 text-left">
-                <p class="text-xs text-slate-300">You are currently in a relationship with <strong>${Utils.escapeHtml(partner.name)}</strong> (${Utils.escapeHtml(partner.type)}). Do you want to ask them to relocate to <strong>${Utils.escapeHtml(targetCountry)}</strong> with you?</p>
+                <p class="text-xs text-slate-300">You are currently in a relationship with <strong>${Utils.escapeHtml(partner.name)}</strong> (${Utils.escapeHtml(partner.type)}). Do you want to ask them to relocate to <strong>${safeCountry}</strong> with you?</p>
                 <div class="space-y-2 pt-2 border-t border-slate-700">
-                    <button type="button" data-action="askPartnerToMove" data-args="&apos;${targetCountry}&apos;, &apos;${targetCity}&apos;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-lg text-xs transition">
+                    <button type="button" data-action="askPartnerToMove" data-args="&apos;${safeCountry}&apos;, &apos;${safeCity}&apos;" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-2.5 rounded-lg text-xs transition">
                         <i class="fas fa-heart mr-1"></i> Ask ${Utils.escapeHtml(partner.name)} to Move With You
                     </button>
-                    <button type="button" data-action="confirmMoveAlone" data-args="&apos;${targetCountry}&apos;, &apos;${targetCity}&apos;" class="w-full bg-red-900/40 hover:bg-red-800/60 border border-red-700/50 text-red-300 font-bold py-2.5 rounded-lg text-xs transition">
+                    <button type="button" data-action="confirmMoveAlone" data-args="&apos;${safeCountry}&apos;, &apos;${safeCity}&apos;" class="w-full bg-red-900/40 hover:bg-red-800/60 border border-red-700/50 text-red-300 font-bold py-2.5 rounded-lg text-xs transition">
                         <i class="fas fa-user-alt mr-1"></i> Move Alone (End Relationship)
                     </button>
                 </div>
@@ -661,19 +687,21 @@ export function askPartnerToMove(targetCountry, targetCity) {
     const accepted = GameLogic.calculatePartnerRelocateAcceptance(partner);
 
     if (accepted) {
-        partner.status = Math.min(100, (partner.status || 50) + 10);
+        partner.status = Math.min(100, (partner.status ?? 50) + 10);
         addLog(`${partner.name} agreed to move to ${targetCountry} with you!`, 'good');
         executeRelocation(user, targetCountry, targetCity, true, partner);
     } else {
+        const safeCountry = Utils.escapeHtml(targetCountry);
+        const safeCity = Utils.escapeHtml(targetCity);
         const html = `
             <div class="space-y-4 text-left">
                 <div class="bg-red-950/40 border border-red-800/60 p-3 rounded-lg text-red-300 text-xs flex items-center gap-2">
                     <i class="fas fa-heart-broken text-red-400 text-base shrink-0"></i>
-                    <span><strong>${Utils.escapeHtml(partner.name)}</strong> does not want to leave their home country and refused to relocate to <strong>${Utils.escapeHtml(targetCountry)}</strong>.</span>
+                    <span><strong>${Utils.escapeHtml(partner.name)}</strong> does not want to leave their home country and refused to relocate to <strong>${safeCountry}</strong>.</span>
                 </div>
                 <p class="text-xs text-slate-300">Would you like to end your relationship and move alone, or cancel and stay?</p>
                 <div class="space-y-2 pt-2 border-t border-slate-700">
-                    <button type="button" data-action="confirmMoveAlone" data-args="&apos;${targetCountry}&apos;, &apos;${targetCity}&apos;" class="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 rounded-lg text-xs transition">
+                    <button type="button" data-action="confirmMoveAlone" data-args="&apos;${safeCountry}&apos;, &apos;${safeCity}&apos;" class="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-2.5 rounded-lg text-xs transition">
                         Break Up &amp; Move Alone (${Utils.formatMoney(GameLogic.RELOCATION_COST)})
                     </button>
                 </div>
@@ -685,6 +713,11 @@ export function askPartnerToMove(targetCountry, targetCity) {
 
 export function confirmMoveAlone(targetCountry, targetCity) {
     const user = state.gameState.user;
+    const check = GameLogic.canMoveCountry(user, targetCountry, targetCity);
+    if (!check.allowed) {
+        UI.showModal("Relocation Blocked", Utils.escapeHtml(check.reason));
+        return;
+    }
     const partner = GameLogic.getPartner(user);
     const partnerName = partner ? partner.name : null;
 
@@ -701,7 +734,7 @@ function executeRelocation(user, targetCountry, targetCity, partnerMovedWith, pa
     const result = GameLogic.moveCountry(user, targetCountry, targetCity);
 
     if (!result.success) {
-        UI.showModal("Relocation Failed", result.message);
+        UI.showModal("Relocation Failed", Utils.escapeHtml(result.message));
         return;
     }
 

@@ -1,6 +1,7 @@
 import { state, hasPurchasedPack } from '../../core/state.js';
 import { saveGame } from '../../core/main.js';
 import { UI } from '../../ui/ui.js';
+import { Utils } from '../../ui/utils.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { buyPack } from './storeScreen.js';
 import {
@@ -36,7 +37,7 @@ function getFeedbackHtml(message = '') {
     return `
         <div id="god-mode-feedback" class="text-xs font-semibold text-emerald-300 bg-emerald-950/50 border border-emerald-500/40 rounded-xl px-3 py-2 flex items-center gap-2">
             <i class="fas fa-check-circle text-emerald-400 shrink-0"></i>
-            <span>${message}</span>
+            <span>${Utils.escapeHtml(message)}</span>
         </div>
     `;
 }
@@ -57,7 +58,7 @@ function buildStatsTabHtml(user, feedbackMessage = '') {
                         <span><i class="fas fa-heart text-emerald-400 mr-1"></i> Health</span>
                         <span id="god-health-val" class="text-emerald-400">${h}%</span>
                     </div>
-                    <input type="range" id="god-health" min="0" max="100" value="${h}" data-live-target="god-health-val" data-live-suffix="%" class="w-full accent-emerald-500">
+                    <input type="range" id="god-health" min="1" max="100" value="${h}" data-live-target="god-health-val" data-live-suffix="%" class="w-full accent-emerald-500">
                 </div>
 
                 <div>
@@ -229,7 +230,7 @@ export function maxGodModeStats() {
         return;
     }
     const user = state.gameState?.user;
-    if (!user) return;
+    if (!user || !GameLogic.isAlive(user)) return;
     GameLogic.setStat(user, 'health', 100);
     GameLogic.setStat(user, 'happiness', 100);
     GameLogic.setStat(user, 'smarts', 100);
@@ -255,13 +256,13 @@ export function applyGodModeStats() {
         return;
     }
     const user = state.gameState?.user;
-    if (!user) return;
+    if (!user || !GameLogic.isAlive(user)) return;
     const h = document.getElementById('god-health');
     const hap = document.getElementById('god-happiness');
     const sm = document.getElementById('god-smarts');
     const lk = document.getElementById('god-looks');
 
-    if (h) GameLogic.setStat(user, 'health', parseInt(h.value, 10) || 0);
+    if (h) GameLogic.setStat(user, 'health', Math.max(1, Math.min(100, parseInt(h.value, 10) || 1)));
     if (hap) GameLogic.setStat(user, 'happiness', parseInt(hap.value, 10) || 0);
     if (sm) GameLogic.setStat(user, 'smarts', parseInt(sm.value, 10) || 0);
     if (lk) GameLogic.setStat(user, 'looks', parseInt(lk.value, 10) || 0);

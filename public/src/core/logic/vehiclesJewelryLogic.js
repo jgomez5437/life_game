@@ -117,8 +117,8 @@ export function calculateAutoLoan(price, downPaymentPercent = 0.15, termYears = 
 export function calculateTotalAutoLoanMonthlyOutflow(assets) {
     if (!Array.isArray(assets)) return 0;
     return assets.reduce((sum, asset) => {
-        if (asset.category === 'vehicle' && asset.loan && asset.loan.remainingBalance > 0) {
-            return sum + (asset.loan.monthlyPayment || 0);
+        if (asset && asset.category === 'vehicle' && asset.loan && asset.loan.remainingBalance > 0) {
+            return sum + (Math.max(0, Number(asset.loan.monthlyPayment) || 0));
         }
         return sum;
     }, 0);
@@ -150,19 +150,21 @@ export function canAffordAutoLoan(user, newMonthlyPayment, options = {}) {
 }
 
 export function calculateTradeInValue(vehicle) {
-    if (!vehicle || typeof vehicle.value !== 'number' || isNaN(vehicle.value)) {
-        return { tradeInValue: 0, loanPayoff: 0, netEquity: 0 };
+    if (!vehicle || typeof vehicle.value !== 'number' || !Number.isFinite(vehicle.value)) {
+        return { tradeInValue: 0, loanPayoff: 0, netEquity: 0, shortfall: 0 };
     }
     const safeValue = Math.max(0, vehicle.value);
-    const tradeInValue = Math.max(100, Math.floor(safeValue * 0.80));
+    const tradeInValue = safeValue <= 0 ? 0 : Math.max(100, Math.floor(safeValue * 0.80));
     const loanPayoff = (vehicle.loan && typeof vehicle.loan.remainingBalance === 'number' && vehicle.loan.remainingBalance > 0)
         ? Math.round(vehicle.loan.remainingBalance)
         : 0;
     const netEquity = Math.max(0, tradeInValue - loanPayoff);
+    const shortfall = Math.max(0, loanPayoff - tradeInValue);
     return {
         tradeInValue,
         loanPayoff,
-        netEquity
+        netEquity,
+        shortfall
     };
 }
 
@@ -204,124 +206,106 @@ export function simulateVehicleMarket(options = {}) {
 }
 
 export function updateOwnedVehicles(user, marketForce) {
-    if (!user.assets || !Array.isArray(user.assets)) return;
+    if (!user?.assets || !Array.isArray(user.assets)) return;
 
     user.assets.forEach(asset => {
-        if (asset.category === 'vehicle') {
-            if (asset.name && typeof asset.name === 'string' && asset.name.startsWith('New ')) {
-                asset.name = asset.name.replace(/^New\s+/i, '');
-            }
-            if (asset.acquiredAge === undefined) {
-                asset.acquiredAge = Math.max(0, (user.age || 0) - 1);
-            }
-            const ownedYears = Math.max(0, user.age - asset.acquiredAge);
+        if (!asset || asset.category !== 'vehicle') return;
+        if (asset.name && typeof asset.name === 'string' && asset.name.startsWith('New ')) {
+            asset.name = asset.name.replace(/^New\s+/i, '');
+        }
+        if (asset.acquiredAge === undefined) {
+            asset.acquiredAge = Math.max(0, (user.age || 0) - 1);
+        }
+        const ownedYears = Math.max(0, (user.age || 0) - asset.acquiredAge);
 
-            // Condition decay based on reliability rating (1-5)
-            const reliability = asset.reliability || 3;
-            const decay = Math.max(1, Math.floor(Math.random() * (6 - reliability)) + 2);
-            asset.condition = Math.max(0, asset.condition - decay);
+        // Condition decay based on reliability rating (1-5)
+        const reliability = asset.reliability || 3;
+        const decay = Math.max(1, Math.floor(Math.random() * (6 - reliability)) + 2);
+        const curCond = Number.isFinite(Number(asset.condition)) ? Number(asset.condition) : 100;
+        asset.condition = Math.max(0, Math.min(100, curCond - decay));
 
-            // Realistic Tier-Based Depreciation / Appreciation:
-            const originalPrice = asset.purchasePrice || asset.value || 10000;
-            const valType = asset.valuationType || 'standard';
+        // Realistic Tier-Based Depreciation / Appreciation:
+        const safeCurrentVal = Number.isFinite(Number(asset.value)) ? Math.max(0, Number(asset.value)) : 10000;
+        const originalPrice = Number.isFinite(Number(asset.purchasePrice)) && Number(asset.purchasePrice) > 0
+            ? Number(asset.purchasePrice)
+            : (safeCurrentVal || 10000);
+        const valType = asset.valuationType || 'standard';
 
-            let newValue = asset.value;
+        let newValue = safeCurrentVal;
+        let valueFloor = 100;
 
-            if (valType === 'exotic') {
-                // Exotic & Hypercars:
-                // Years 1-3: minor 3-5% drop. Years 4-7: hold value. Years 8+: APPRECIATE (+2-4%/yr) as collector items!
-                if (ownedYears <= 3) {
-                    newValue = Math.floor(asset.value * 0.96);
-                } else if (ownedYears <= 7) {
-                    newValue = asset.value; // Retains value
-                } else {
-                    const appreciation = 1.03; // +3% collector appreciation
-                    newValue = Math.floor(asset.value * appreciation);
+        if (valType === 'exotic') {
+            if (ownedYears <= 3) newValue = Math.floor(safeCurrentVal * 0.96);
+            else if (ownedYears <= 7) newValue = safeCurrentVal;
+            else newValue = Math.floor(safeCurrentVal * 1.03);
+        } else if (valType === 'luxury') {
+            newValue = Math.floor(safeCurrentVal * (ownedYears <= 5 ? 0.94 : 0.97));
+            valueFloor = Math.floor(originalPrice * 0.30);
+        } else {
+            newValue = Math.floor(safeCurrentVal * (ownedYears <= 1 ? 0.88 : (ownedYears <= 6 ? 0.92 : 0.96)));
+            valueFloor = asset.condition > 15 ? Math.floor(originalPrice * 0.15) : Math.floor(originalPrice * 0.05);
+        }
+
+        if (marketForce) {
+            newValue = Math.floor(newValue * (1 + marketForce * 0.3));
+        }
+        if (asset.condition < 40) {
+            newValue = Math.floor(newValue * 0.85);
+        }
+        asset.value = Math.max(100, valueFloor, newValue);
+
+        // Auto Loan Payments
+        if (asset.loan && asset.loan.remainingBalance > 0) {
+            const annualRate = asset.loan.annualRate || 0.065;
+            const monthlyRate = annualRate / 12;
+            let loanPaid = 0;
+
+            for (let month = 0; month < 12; month++) {
+                if (asset.loan.remainingBalance <= 0) break;
+                const interest = asset.loan.remainingBalance * monthlyRate;
+                const payoff = asset.loan.remainingBalance + interest;
+                let payment = Math.max(0, Number(asset.loan.monthlyPayment) || 0);
+                if (payment <= interest) {
+                    payment = Math.ceil(interest) + 1;
                 }
-            } else if (valType === 'luxury') {
-                // Luxury & Sports cars:
-                // Years 1-5: 6% drop/yr. Years 6+: 3% drop/yr with a 30% value floor of original purchase price.
-                if (ownedYears <= 5) {
-                    newValue = Math.floor(asset.value * 0.94);
+
+                if (payoff <= payment) {
+                    payment = Math.round(payoff);
+                    asset.loan.remainingBalance = 0;
+                    loanPaid += payment;
+                    break;
                 } else {
-                    newValue = Math.floor(asset.value * 0.97);
+                    const principal = payment - interest;
+                    asset.loan.remainingBalance -= principal;
+                    loanPaid += payment;
                 }
-                const valueFloor = Math.floor(originalPrice * 0.30);
-                newValue = Math.max(valueFloor, newValue);
+            }
+
+            asset.loan.remainingBalance = Math.max(0, Math.round(asset.loan.remainingBalance));
+            user.money = (Number(user.money) || 0) - Math.round(loanPaid);
+
+            if (asset.loan.remainingBalance <= 0) {
+                addLog(`Fully paid off your auto loan for ${asset.name}!`, 'good');
+                asset.loan = null;
+            }
+        }
+
+        // Auto Insurance Policy Fee
+        if (asset.insured) {
+            if (asset.condition > 0) {
+                const insuranceFee = Math.max(20, Math.floor(asset.value * 0.008));
+                user.money = (Number(user.money) || 0) - insuranceFee;
             } else {
-                // Standard & Budget cars:
-                // Year 1: 12% drop. Years 2-6: 8% drop. Years 7+: 4% drop with a 15% value floor of original price.
-                if (ownedYears <= 1) {
-                    newValue = Math.floor(asset.value * 0.88);
-                } else if (ownedYears <= 6) {
-                    newValue = Math.floor(asset.value * 0.92);
-                } else {
-                    newValue = Math.floor(asset.value * 0.96);
-                }
-                const valueFloor = asset.condition > 15 ? Math.floor(originalPrice * 0.15) : Math.floor(originalPrice * 0.05);
-                newValue = Math.max(valueFloor, newValue);
+                asset.insured = false;
+                addLog(`Your insurance policy on the ${asset.name} was canceled because it is totaled (0% condition).`, 'bad');
             }
+        }
 
-            if (marketForce) {
-                newValue = Math.floor(newValue * (1 + marketForce * 0.3));
-            }
-
-            if (asset.condition < 40) {
-                newValue = Math.floor(newValue * 0.85);
-            }
-
-            asset.value = Math.max(100, newValue);
-
-            // Auto Loan Payments
-            if (asset.loan && asset.loan.remainingBalance > 0) {
-                const annualRate = asset.loan.annualRate || 0.065;
-                const monthlyRate = annualRate / 12;
-                let loanPaid = 0;
-
-                for (let month = 0; month < 12; month++) {
-                    if (asset.loan.remainingBalance <= 0) break;
-                    const interest = asset.loan.remainingBalance * monthlyRate;
-                    const payoff = asset.loan.remainingBalance + interest;
-                    let payment = asset.loan.monthlyPayment;
-
-                    if (payoff <= payment) {
-                        payment = Math.round(payoff);
-                        asset.loan.remainingBalance = 0;
-                        loanPaid += payment;
-                        break;
-                    } else {
-                        const principal = payment - interest;
-                        asset.loan.remainingBalance -= principal;
-                        loanPaid += payment;
-                    }
-                }
-
-                asset.loan.remainingBalance = Math.max(0, Math.round(asset.loan.remainingBalance));
-                user.money -= Math.round(loanPaid);
-
-                if (asset.loan.remainingBalance <= 0) {
-                    addLog(`Fully paid off your auto loan for ${asset.name}!`, 'good');
-                    asset.loan = null;
-                }
-            }
-
-            // Auto Insurance Policy Fee
-            if (asset.insured) {
-                if (asset.condition > 0) {
-                    const insuranceFee = Math.max(20, Math.floor(asset.value * 0.008));
-                    user.money -= insuranceFee;
-                } else {
-                    asset.insured = false;
-                    addLog(`Your insurance policy on the ${asset.name} was canceled because it is totaled (0% condition).`, 'bad');
-                }
-            }
-
-            // Warnings
-            if (asset.condition === 0) {
-                addLog(`URGENT: Your ${asset.name} has broken down completely!`, 'bad');
-            } else if (asset.condition < 20 && asset.condition + decay >= 20) {
-                addLog(`Your ${asset.name} is falling apart (${asset.condition}% condition). Repair it soon!`, 'bad');
-            }
+        // Warnings
+        if (asset.condition === 0) {
+            addLog(`URGENT: Your ${asset.name} has broken down completely!`, 'bad');
+        } else if (asset.condition < 20 && asset.condition + decay >= 20) {
+            addLog(`Your ${asset.name} is falling apart (${asset.condition}% condition). Repair it soon!`, 'bad');
         }
     });
 }
@@ -350,19 +334,20 @@ export function updateOwnedJewelry(user) {
     let totalAppreciation = 0;
 
     user.assets.forEach(asset => {
-        if (asset.category === 'jewelry') {
-            const rate = asset.appreciationRate || 0;
-            if (rate > 0) {
-                const increase = Math.floor(asset.value * rate);
-                asset.value += increase;
-                totalAppreciation += increase;
-            }
+        if (!asset || asset.category !== 'jewelry') return;
+        const safeVal = Number.isFinite(Number(asset.value)) ? Math.max(0, Number(asset.value)) : 0;
+        asset.value = safeVal;
+        const rate = Number(asset.appreciationRate) || 0;
+        if (rate > 0 && safeVal > 0) {
+            const increase = Math.floor(safeVal * rate);
+            asset.value += increase;
+            totalAppreciation += increase;
+        }
 
-            if (asset.insured) {
-                const insuranceFee = Math.max(10, Math.floor(asset.value * 0.005));
-                user.money -= insuranceFee;
-                totalInsurancePaid += insuranceFee;
-            }
+        if (asset.insured) {
+            const insuranceFee = Math.max(10, Math.floor(asset.value * 0.005));
+            user.money = (Number(user.money) || 0) - insuranceFee;
+            totalInsurancePaid += insuranceFee;
         }
     });
 

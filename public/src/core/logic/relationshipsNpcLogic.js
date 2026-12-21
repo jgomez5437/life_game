@@ -96,11 +96,13 @@ export function isHostile(person) {
  * @param {object} user
  * @returns {Array}
  */
+const isLivingNpc = (r) => Boolean(r && isAlive(r) && !r.isDead && r.lifeStatus !== 'Deceased' && !(typeof r.deathCause === 'string' && r.deathCause.trim() !== ''));
+
 export function getAvailableInteractions(person, user) {
-    if (!person || !isAlive(person) || person.isDead || person.lifeStatus === 'Deceased' || (typeof person.deathCause === 'string' && person.deathCause.trim() !== '')) {
+    if (!isLivingNpc(person)) {
         return [];
     }
-    const hasPartnerOrSpouse = (user?.relationships || []).some(r => r.category === 'partner' || r.category === 'spouse');
+    const hasPartnerOrSpouse = (user?.relationships || []).some(r => isLivingNpc(r) && (r.category === 'partner' || r.category === 'spouse'));
     return RELATIONSHIP_INTERACTIONS.filter(it => {
         if ((user.age <= 17 && person.age >= 18) || (user.age >= 18 && person.age <= 17)) {
             if (['make_a_move', 'make_love', 'ask_out', 'flirt', 'go_on_date', 'propose', 'get_married'].includes(it.key)) return false;
@@ -129,7 +131,7 @@ export function getRandomHookupScenario(name) {
 }
 
 export function calculateMakeAMoveSuccess(person, user) {
-    if (!person || !isAlive(person) || person.isDead || person.lifeStatus === 'Deceased' || (typeof person.deathCause === 'string' && person.deathCause.trim() !== '')) {
+    if (!isLivingNpc(person)) {
         return false;
     }
     const status = person.status || 0;
@@ -140,18 +142,19 @@ export function calculateMakeAMoveSuccess(person, user) {
 export function checkAgeUpInfidelityDiscovery(user) {
     if (!user || !user.relationships) return null;
 
-    const partner = user.relationships.find(r => r.category === 'spouse' || r.category === 'partner');
+    const hadHookup = Boolean(user.hadUnfaithfulHookupThisYear);
+    user.hadUnfaithfulHookupThisYear = false;
+
+    const partner = user.relationships.find(r => isLivingNpc(r) && (r.category === 'spouse' || r.category === 'partner'));
     if (!partner) return null;
 
-    const affairs = user.relationships.filter(r => r.type === 'Secret Affair');
-    if (affairs.length === 0 && !user.hadUnfaithfulHookupThisYear) return null;
+    const affairs = user.relationships.filter(r => isLivingNpc(r) && r.type === 'Secret Affair');
+    if (affairs.length === 0 && !hadHookup) return null;
 
     const discovered = Math.random() < 0.25;
     if (discovered) {
         const affairTarget = affairs.length > 0 ? affairs[Math.floor(Math.random() * affairs.length)] : null;
         const affairName = affairTarget ? affairTarget.name : "someone else";
-
-        user.hadUnfaithfulHookupThisYear = false;
 
         return {
             partnerId: partner.id,
@@ -173,7 +176,7 @@ export function checkAgeUpInfidelityDiscovery(user) {
  * @returns {{blocked: boolean, reason: string}}
  */
 export function isInteractionBlocked(interactionKey, person, user) {
-    if (!person || !isAlive(person) || person.isDead || person.lifeStatus === 'Deceased' || (typeof person.deathCause === 'string' && person.deathCause.trim() !== '')) {
+    if (!isLivingNpc(person)) {
         return { blocked: true, reason: 'Deceased' };
     }
     const it = RELATIONSHIP_INTERACTIONS.find(i => i.key === interactionKey);
@@ -215,14 +218,19 @@ export function isInteractionBlocked(interactionKey, person, user) {
     }
 
     if (interactionKey === 'try_for_baby') {
-        const femaleAge = user.gender === 'female' ? user.age : person.age;
-        const maleAge = user.gender === 'male' ? user.age : person.age;
-        if (femaleAge >= 45) {
+        if (user.gender && person.gender && user.gender === person.gender) {
             blocked = true;
-            if (!reason) reason = 'Female Too Old';
-        } else if (maleAge >= 65) {
-            blocked = true;
-            if (!reason) reason = 'Male Too Old';
+            if (!reason) reason = 'Requires Adoption or Surrogacy';
+        } else {
+            const femaleAge = user.gender === 'female' ? user.age : person.age;
+            const maleAge = user.gender === 'male' ? user.age : person.age;
+            if (femaleAge >= 45) {
+                blocked = true;
+                if (!reason) reason = 'Female Too Old';
+            } else if (maleAge >= 65) {
+                blocked = true;
+                if (!reason) reason = 'Male Too Old';
+            }
         }
     }
 
@@ -310,8 +318,8 @@ export function calculateEstateDistribution(user) {
     }
 
     const relationships = Array.isArray(user.relationships) ? user.relationships : [];
-    const children = relationships.filter(r => r.type === 'Son' || r.type === 'Daughter');
-    const spouse = relationships.find(r => r.category === 'spouse');
+    const children = relationships.filter(r => isLivingNpc(r) && (r.type === 'Son' || r.type === 'Daughter'));
+    const spouse = relationships.find(r => isLivingNpc(r) && r.category === 'spouse');
     const hasChildren = children.length > 0;
     const hasSpouse = !!spouse;
 
@@ -333,8 +341,9 @@ export function calculateEstateDistribution(user) {
     }
 
     const companyCash = (user.hasBusiness && Number(user.compCash) > 0) ? Number(user.compCash) : 0;
+    const corporateDebt = user.hasBusiness ? Math.max(0, Number(user.corporateDebt?.principal) || 0) : 0;
     const rawMoney = Number(user.money) || 0;
-    const totalEstate = rawMoney + assetValue + savingsValue + stocksValue + companyCash - mortgageDebt - autoDebt - studentDebt;
+    const totalEstate = rawMoney + assetValue + savingsValue + stocksValue + companyCash - mortgageDebt - autoDebt - studentDebt - corporateDebt;
 
     if (totalEstate <= 0) {
         return {
@@ -455,7 +464,7 @@ export function inheritFamilyRelationships(parentRelationships, selectedChildId)
     const inherited = [];
 
     parentRelationships.forEach(r => {
-        if (!r || r.id === selectedChildId) return;
+        if (!r || r.id === selectedChildId || !isLivingNpc(r)) return;
 
         let newType = null;
         let newCategory = 'family';
@@ -534,16 +543,18 @@ export const RELOCATION_COST = 2000;
 
 export function getPartner(user) {
     if (!user || !user.relationships) return null;
-    return user.relationships.find(r => 
-        r.category === 'partner' || 
-        r.category === 'spouse' || 
-        ['Girlfriend', 'Boyfriend', 'Partner', 'Fiancé', 'Fiancée', 'Fiance', 'Wife', 'Husband', 'Spouse'].includes(r.type)
+    return user.relationships.find(r =>
+        isLivingNpc(r) && (
+            r.category === 'partner' ||
+            r.category === 'spouse' ||
+            ['Girlfriend', 'Boyfriend', 'Partner', 'Fiancé', 'Fiancée', 'Fiance', 'Wife', 'Husband', 'Spouse'].includes(r.type)
+        )
     ) || null;
 }
 
 export function calculatePartnerRelocateAcceptance(partner, rollOverride = null) {
     if (!partner) return false;
-    const status = partner.status || 50;
+    const status = partner.status ?? 50;
     let baseChance = 0.50;
     if (status >= 80) baseChance = 0.85;
     else if (status >= 60) baseChance = 0.70;
@@ -556,8 +567,9 @@ export function calculatePartnerRelocateAcceptance(partner, rollOverride = null)
 
 export function breakUpWithPartner(user, partner) {
     if (!isAlive(user) || !partner) return;
+    const wasSpouse = partner.category === 'spouse' || ['Spouse', 'Husband', 'Wife'].includes(partner.type);
     partner.category = 'ex';
-    if (['Spouse', 'Husband', 'Wife'].includes(partner.type) || partner.category === 'spouse') {
+    if (wasSpouse) {
         partner.type = partner.gender === 'male' ? 'Ex-Husband' : 'Ex-Wife';
     } else if (['Fiancé', 'Fiancée', 'Fiance'].includes(partner.type)) {
         partner.type = 'Ex-Fiancé';
@@ -569,7 +581,14 @@ export function breakUpWithPartner(user, partner) {
 export function canMoveCountry(user, targetCountry, targetCity = null) {
     if (!user) return { allowed: false, reason: "No character data found." };
     if (!isAlive(user)) return { allowed: false, reason: "Cannot relocate while dead or at 0 HP." };
+    if (user.inPrison) return { allowed: false, reason: "Cannot relocate while incarcerated." };
     if ((user.age || 0) < 18) return { allowed: false, reason: "You must be at least 18 years old to relocate to a new country." };
+    if (targetCountry !== null && targetCountry !== undefined && !String(targetCountry).trim()) {
+        return { allowed: false, reason: "Please choose a valid destination country." };
+    }
+    if (targetCity !== null && targetCity !== undefined && !String(targetCity).trim()) {
+        return { allowed: false, reason: "Please choose a valid destination city." };
+    }
     if (targetCountry && user.country === targetCountry) return { allowed: false, reason: `You are already living in ${targetCountry}.` };
     if (targetCity && user.city === targetCity) return { allowed: false, reason: `You are already living in ${targetCity}.` };
     if ((user.money || 0) < RELOCATION_COST) return { allowed: false, reason: `You need at least $${RELOCATION_COST.toLocaleString()} to move to a new country.` };
@@ -578,15 +597,20 @@ export function canMoveCountry(user, targetCountry, targetCity = null) {
 
 export function moveCountry(user, targetCountry, targetCity) {
     if (!isAlive(user)) return { success: false, message: "Cannot relocate while dead or at 0 HP." };
-    const check = canMoveCountry(user, targetCountry, targetCity);
+    if (!targetCountry || !String(targetCountry).trim() || !targetCity || !String(targetCity).trim()) {
+        return { success: false, message: "Please select a valid destination country and city." };
+    }
+    const cleanCountry = String(targetCountry).trim();
+    const cleanCity = String(targetCity).trim();
+    const check = canMoveCountry(user, cleanCountry, cleanCity);
     if (!check.allowed) return { success: false, message: check.reason };
 
     const hadJob = !!user.jobTitle;
     const oldJobTitle = user.jobTitle;
 
     user.money -= RELOCATION_COST;
-    user.country = targetCountry;
-    user.city = targetCity;
+    user.country = cleanCountry;
+    user.city = cleanCity;
 
     if (hadJob) {
         user.lastJobTitle = oldJobTitle;
@@ -595,6 +619,7 @@ export function moveCountry(user, targetCountry, targetCity) {
         user.totalYearsWorked = (user.totalYearsWorked || 0) + (user.yearsInCareer || 0);
         user.jobTitle = null;
         user.jobSalary = 0;
+        user.salary = 0;
         user.jobPerformance = 50;
         user.careerActionTaken = false;
         user.raiseRequestedThisYear = false;
@@ -606,6 +631,8 @@ export function moveCountry(user, targetCountry, targetCity) {
         user.hasSeenJobSalary = false;
         user.athleteContract = null;
         user.athleteGamesThisYear = 0;
+        user.athleteSeasonActionsThisYear = 0;
+        user.athleteMatchesThisYear = 0;
         user.athleteEndorsementThisYear = false;
         user.athletePoorSeasons = 0;
         user.mafiaCrimesThisYear = 0;
@@ -618,10 +645,10 @@ export function moveCountry(user, targetCountry, targetCity) {
     return {
         success: true,
         cost: RELOCATION_COST,
-        newCountry: targetCountry,
-        newCity: targetCity,
+        newCountry: cleanCountry,
+        newCity: cleanCity,
         hadJob,
         oldJobTitle,
-        message: `Relocated to ${targetCity}, ${targetCountry} for $${RELOCATION_COST.toLocaleString()}.${jobMsg}`
+        message: `Relocated to ${cleanCity}, ${cleanCountry} for $${RELOCATION_COST.toLocaleString()}.${jobMsg}`
     };
 }
