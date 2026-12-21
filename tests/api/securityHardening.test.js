@@ -309,6 +309,15 @@ describe('Security Hardening & Production Readiness', () => {
         });
     });
 
+    test('rejects a queued cloud write after an account switch before touching the database', async () => {
+        const { req, res } = createMockReqRes({
+            method: 'POST',
+            body: { auth0_id: 'auth0|old_account', game_data: { user: { age: 42 } } }
+        });
+        await saveGameHandler(req, res);
+        expect(res._getStatusCode()).toBe(409);
+    });
+
     describe('Fail-Closed Entitlement DB Queries', () => {
         test('getPurchases returns 500 instead of empty purchases on non-42P01 DB error', async () => {
             process.env.POSTGRES_URL = 'postgres://invalid:invalid@127.0.0.1:1/nonexistent';

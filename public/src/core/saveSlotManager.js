@@ -1,3 +1,4 @@
+import { readSlotStorage, writeSlotStorage } from './slotStorage.js';
 import { syncStaff } from './clubPeople.js';
 import { checkClubMembership } from './clubMembership.js';
 import { state, hasPurchasedPack } from './state.js';
@@ -27,17 +28,15 @@ export {
 
 const buyPack = async (...args) => (await import('../features/store/storeScreen.js')).buyPack(...args);
 
-const STORAGE_KEY = 'life_game_slots';
-
 /**
  * Gets slots object from localStorage (with fallback migration for single save).
  */
-export function getSlotsStore() {
+export function getSlotsStore({ includeCurrent = true } = {}) {
     let store = { activeSlotId: 'slot_1', slots: {} };
     try {
-        const raw = localStorage.getItem(STORAGE_KEY);
-        if (raw) {
-            store = sanitizeGameState(JSON.parse(raw)) || { activeSlotId: 'slot_1', slots: {} };
+        const stored = readSlotStorage();
+        if (stored) {
+            store = stored;
             
             // Clean up orphan slots or invalid/dangerous keys and migrate existing slots
             if (store.slots && typeof store.slots === 'object') {
@@ -68,18 +67,14 @@ export function getSlotsStore() {
             if (legacyRaw) legacySave = JSON.parse(legacyRaw);
         } catch (e) {}
 
-        const activeData = state.gameState || legacySave;
+        const activeData = (includeCurrent && state.gameState) || legacySave;
         if (activeData) {
             const migrated = migrateState(activeData);
             if (migrated) {
                 const name = migrated.user?.username || migrated.user?.name || 'Main Life';
-                store.slots['slot_1'] = {
-                    id: 'slot_1',
-                    name: name,
-                    lastSaved: Date.now(),
-                    data: deepClone(migrated)
-                };
-                store.activeSlotId = 'slot_1';
+                const id = migrated._slotId || 'slot_1';
+                store.slots[id] = { id, name, lastSaved: Date.now(), data: deepClone(migrated) };
+                store.activeSlotId = id;
                 persistSlotsStore(store);
             }
         }
@@ -103,14 +98,9 @@ export function hydrateSlotsStoreFromCloud(cloudGameData, forceCloud = false) {
         return getSlotsStore();
     }
 
-    let localStore = { activeSlotId: 'slot_1', slots: {} };
-    try {
-        if (!forceCloud && (localStorage.getItem(STORAGE_KEY) || localStorage.getItem('life_game_save'))) {
-            localStore = getSlotsStore();
-        }
-    } catch (error) {
-        console.warn('Local storage unavailable, using cloud save.', error);
-    }
+    const localStore = forceCloud
+        ? { activeSlotId: 'slot_1', slots: {} }
+        : getSlotsStore({ includeCurrent: false });
     const cleanData = sanitizeGameState(cloudGameData);
     let store = { activeSlotId: 'slot_1', slots: {} };
     let needsCloudSync = false;
@@ -263,7 +253,8 @@ export function buildCloudSavePayload(activeGameState = null) {
             ? getUnlockedAchievements()
             : (activeData.achievements || currentState?.achievements || {}),
         ...(state.userAuthId ? { accountAchievements: getUnlockedAchievements() } : {}),
-        snapshots: activeData.snapshots || currentState?.snapshots || [],
+        // Snapshots live in slots[activeSlotId].data. Duplicating them here
+        // can push an otherwise valid save over the API's 512 KiB limit.
         bank: activeUser.money || 0,
         job: {
             title: activeUser.jobTitle || '',
@@ -323,31 +314,7 @@ export function showQuotaExceededAlert() {
  * Persists slots store to localStorage with automatic compaction and error recovery.
  */
 export function persistSlotsStore(store) {
-    try {
-        const sanitizedStore = sanitizeGameState(store);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizedStore));
-        return { success: true };
-    } catch (err) {
-        if (isQuotaExceededError(err)) {
-            console.warn("Storage quota exceeded. Attempting auto-compaction...");
-            const didCompact = attemptStoreCompaction(store);
-            if (didCompact) {
-                try {
-                    const sanitizedCompactedStore = sanitizeGameState(store);
-                    localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitizedCompactedStore));
-                    console.log("Auto-compaction successful. Save completed.");
-                    return { success: true, compacted: true };
-                } catch (retryErr) {
-                    console.error("Save failed after compaction:", retryErr);
-                }
-            }
-            showQuotaExceededAlert();
-            return { success: false, quotaExceeded: true };
-        } else {
-            console.error("Failed to persist save slots store:", err);
-            return { success: false, error: err };
-        }
-    }
+    return writeSlotStorage(store, showQuotaExceededAlert);
 }
 
 /**

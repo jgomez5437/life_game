@@ -534,6 +534,21 @@ export function injectVerifiedPurchases(gameData, verifiedPurchases) {
   return gameData;
 }
 
+// Login and load must apply the same rules to legacy JSON strings and to
+// reset accounts that have purchases but no current character.
+export function prepareLoadedGameData(raw, purchases) {
+  const data = (typeof raw === 'string' ? JSON.parse(raw) : raw) ?? {};
+  if (typeof data !== 'object' || Array.isArray(data)) {
+    throw new Error('Unexpected cloud save format');
+  }
+  sanitizeEntitlements(data);
+  injectVerifiedPurchases(data, purchases);
+  if (data.accountAchievements) {
+    data.accountAchievements = sanitizeAccountAchievements(data.accountAchievements);
+  }
+  return data;
+}
+
 export const MAX_ACCOUNT_ACHIEVEMENTS = 100;
 const VALID_ACHIEVEMENT_ID_RE = /^[a-z0-9_]{1,64}$/;
 const FORBIDDEN_ACHIEVEMENT_KEYS = new Set(['__proto__', 'constructor', 'prototype']);

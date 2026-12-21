@@ -1,3 +1,4 @@
+import { belongsToCurrentPlayer } from './slotStorage.js';
 import { state, addLog } from './state.js';
 import { Utils } from '../ui/utils.js';
 import { SoundManager } from './soundManager.js';
@@ -20,7 +21,7 @@ export function getAccountAchievementsStorageKey(authId = state.userAuthId) {
 
 function readCachedAccountAchievements(authId = state.userAuthId) {
     const key = getAccountAchievementsStorageKey(authId);
-    if (!key || typeof localStorage === 'undefined') return {};
+    if (!key) return {};
     try {
         const raw = localStorage.getItem(key);
         if (!raw) return {};
@@ -33,7 +34,7 @@ function readCachedAccountAchievements(authId = state.userAuthId) {
 
 function writeCachedAccountAchievements(map, authId = state.userAuthId) {
     const key = getAccountAchievementsStorageKey(authId);
-    if (!key || typeof localStorage === 'undefined') return;
+    if (!key) return;
     try {
         localStorage.setItem(key, JSON.stringify(map || {}));
     } catch (e) {}
@@ -172,7 +173,7 @@ export function saveUnlockedAchievements(unlockedMap) {
             if (rawSlots) {
                 const store = JSON.parse(rawSlots);
                 const slotId = state.gameState?._slotId || store?.activeSlotId;
-                if (store?.slots && slotId && store.slots[slotId]?.data) {
+                if (belongsToCurrentPlayer(store) && store.slots && slotId && store.slots[slotId]?.data) {
                     store.slots[slotId].data.achievements = { ...persistedMap };
                     localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(store));
                 }
@@ -668,7 +669,7 @@ export function resetAchievements() {
             if (rawSlots) {
                 const store = JSON.parse(rawSlots);
                 const slotId = state.gameState?._slotId || store?.activeSlotId;
-                if (store?.slots && slotId && store.slots[slotId]?.data) {
+                if (belongsToCurrentPlayer(store) && store.slots && slotId && store.slots[slotId]?.data) {
                     store.slots[slotId].data.achievements = {};
                     localStorage.setItem(SLOTS_STORAGE_KEY, JSON.stringify(store));
                 }

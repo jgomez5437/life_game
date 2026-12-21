@@ -263,7 +263,9 @@ export async function triggerManualSave() {
         } else {
             UI.showModal(
                 "Save Warning",
-                "Progress was saved locally, but cloud synchronization could not be confirmed. Please check your connection."
+                isCloud
+                    ? "Cloud sync failed. Try saving again before signing out."
+                    : "Your browser could not save this life. Export a backup before leaving the page."
             );
         }
     }
@@ -730,9 +732,6 @@ export async function handleImportSaveFile(fileOrJson) {
     }
     UI.closeAllModals();
     resetLifeLogView();
-    if (state.userAuthId && typeof saveGame === 'function') {
-        saveGame(true);
-    }
     if (typeof renderLifeDashboard === 'function') {
         renderLifeDashboard();
     }

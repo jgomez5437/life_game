@@ -25,8 +25,8 @@ export function captureAnnualSnapshot(gameState) {
     }
 
     // Clone state excluding snapshots to prevent recursive bloat
-    const clonedState = deepClone(sanitizeGameState(gameState));
-    delete clonedState.snapshots;
+    const { snapshots, ...life } = gameState;
+    const clonedState = deepClone(sanitizeGameState(life));
 
     const currentAge = gameState.user.age;
 
@@ -36,7 +36,7 @@ export function captureAnnualSnapshot(gameState) {
     }
     
     // Remove any existing snapshot for the exact same age
-    gameState.snapshots = gameState.snapshots.filter(s => s.age !== currentAge);
+    gameState.snapshots = snapshots.filter(s => s.age !== currentAge);
 
     // Push new annual snapshot
     gameState.snapshots.push({
@@ -116,6 +116,10 @@ export function rewindToAge(targetAge) {
         delete restoredState.user.deathAge;
         restoredState.user.lifeStatus = GameLogic?.checkLifeStatus ? GameLogic.checkLifeStatus(restoredState.user) : (restoredState.user.age < 18 ? "Student" : "Adult");
     }
+
+    // Rewinding a character cannot roll back an account's trophy collection
+    // or replace it with trophies from another player's imported backup.
+    if (state.userAuthId) restoredState.achievements = getUnlockedAchievements();
 
     // Keep snapshots up to target age
     restoredState.snapshots = currentState.snapshots.filter(s => s.age <= targetAge);

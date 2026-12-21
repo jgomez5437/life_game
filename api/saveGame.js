@@ -39,6 +39,12 @@ export default async function handler(request, response) {
 
     // 3. Grab the data sent from the frontend
     const { email, game_data, slotId: bodySlotId } = request.body || {};
+    // A different tab may have switched the Auth0 session since this save was queued.
+    // Only the verified token selects the row. Reject a stale client instead of
+    // writing the previous player's progress to the newly signed-in account.
+    if (request.body?.auth0_id != null && request.body.auth0_id !== authUserId) {
+      return response.status(409).json({ error: 'Account changed. Reload before saving.' });
+    }
     const safeEmail = (typeof email === 'string' && email.length <= 254 && !/[\r\n]/.test(email)) ? email.trim() : null;
 
     // 3. Validation: Structure & prototype pollution checks

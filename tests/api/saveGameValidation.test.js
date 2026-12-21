@@ -1,4 +1,4 @@
-import { sanitizeEntitlements, injectVerifiedPurchases, VALID_PACK_IDS, getPackById, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES } from '../../api/_lib/validation.js';
+import { prepareLoadedGameData, sanitizeEntitlements, injectVerifiedPurchases, VALID_PACK_IDS, getPackById, checkPayloadSize, MAX_SAVE_PAYLOAD_BYTES } from '../../api/_lib/validation.js';
 
 describe('Save Endpoint Entitlement Validation (C-2 Fix)', () => {
 
@@ -454,5 +454,20 @@ describe('Account-Wide Achievements Sanitization & Union Merge', () => {
         expect(merged.centenarian.unlockedAt).toBe('2025-05-01T00:00:00.000Z');
         expect(merged.mega_jackpot.unlocked).toBe(true);
         expect(merged.unicorn_tycoon.unlocked).toBe(true);
+    });
+});
+
+describe('Shared login and load normalization', () => {
+    test('a stringified legacy save gets only the current account purchases', () => {
+        const raw = JSON.stringify({ user: { username: 'Player', purchases: ['god_mode'] } });
+        expect(prepareLoadedGameData(raw, ['time_machine']).user).toEqual({
+            username: 'Player', purchases: ['time_machine']
+        });
+    });
+
+    test('empty accounts retain their packs and malformed saves fail safely', () => {
+        expect(prepareLoadedGameData(null, ['vip_supporter'])).toEqual({ purchases: ['vip_supporter'] });
+        expect(() => prepareLoadedGameData('broken JSON', [])).toThrow();
+        expect(() => prepareLoadedGameData([], [])).toThrow();
     });
 });

@@ -3,7 +3,7 @@ import { verifyAuth } from './_lib/verifyAuth.js';
 import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
 import { getActivePurchases } from './_lib/purchasesDb.js';
 
-import { sanitizeEntitlements, injectVerifiedPurchases, sanitizeAccountAchievements } from './_lib/validation.js';
+import { prepareLoadedGameData } from './_lib/validation.js';
 
 export default async function handler(request, response) {
   if (typeof response.setHeader === 'function') {
@@ -46,13 +46,7 @@ export default async function handler(request, response) {
     // Authoritative entitlement enforcement from user_purchases table
     const dbPurchases = await getActivePurchases(authUserId);
 
-    if (userData.game_data) {
-      sanitizeEntitlements(userData.game_data);
-      injectVerifiedPurchases(userData.game_data, dbPurchases);
-      if (userData.game_data.accountAchievements) {
-        userData.game_data.accountAchievements = sanitizeAccountAchievements(userData.game_data.accountAchievements);
-      }
-    }
+    userData.game_data = prepareLoadedGameData(userData.game_data, dbPurchases);
 
     return response.status(200).json(userData);
 

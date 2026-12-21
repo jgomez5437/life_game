@@ -217,9 +217,44 @@ describe('Cloud Save Sync & Rapid Age-Up Persistence Suite', () => {
         }
         await updateGameInfo({
             auth0_id: state.userAuthId,
-            game_data: { user: { username: 'Recovered', age: 33 } }
+            game_data: {
+                activeSlotId: 'slot_2',
+                slots: {
+                    slot_1: { data: { user: { username: 'Other Life', age: 11 } } },
+                    slot_2: { data: { user: { username: 'Recovered', age: 33 } } }
+                }
+            }
         });
         expect(state.gameState.user.username).toBe('Recovered');
+        global.fetch = jest.fn().mockResolvedValue({ ok: true });
+        state.gameState.user.age++;
+        await saveGame(true);
+        const data = JSON.parse(global.fetch.mock.calls[0][1].body).game_data;
+        expect(data.activeSlotId).toBe('slot_2');
+        expect(data.slots.slot_1.data.user.username).toBe('Other Life');
+        expect(data.slots.slot_2.data.user.age).toBe(34);
+        await resetGame();
+        expect(Object.keys(getSlotsStore().slots)).toHaveLength(0);
+    });
+
+    test('large Time Machine histories fit the API limit and reload all five snapshots', async () => {
+        const { checkPayloadSize } = await import('../../api/_lib/validation.js');
+        state.gameState = {
+            user: { username: 'Traveler', age: 30 },
+            snapshots: Array.from({ length: 5 }, (_, i) => ({
+                age: 26 + i, data: {
+                    user: { username: 'Traveler', age: 26 + i },
+                    lifeLog: [{ age: 25, events: [{ msg: 'a'.repeat(60000) }] }]
+                }
+            }))
+        };
+        global.fetch = jest.fn().mockResolvedValue({ ok: true });
+        await saveGame(true);
+        const body = JSON.parse(global.fetch.mock.calls[0][1].body);
+        expect(checkPayloadSize({ body }).ok).toBe(true);
+        localStorage.clear();
+        await updateGameInfo(body, { forceCloud: true });
+        expect(state.gameState.snapshots.map(s => s.age)).toEqual([26, 27, 28, 29, 30]);
     });
 
     test('updateGameInfo safely recovers character when slots.data is properly formed', () => {

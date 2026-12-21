@@ -4,8 +4,7 @@ import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
 import { getActivePurchases } from './_lib/purchasesDb.js';
 
 import {
-    sanitizeEntitlements,
-    injectVerifiedPurchases,
+    prepareLoadedGameData,
     checkPayloadSize,
     validateInitialUserPayload
 } from './_lib/validation.js';
@@ -119,28 +118,21 @@ export default async function handler(request, response) {
         if (checkResult.rows.length > 0) {
             const existingUser = checkResult.rows[0];
             console.log('Returning player found:', auth0_id);
-            if (existingUser.game_data) {
-                sanitizeEntitlements(existingUser.game_data);
-                injectVerifiedPurchases(existingUser.game_data, dbPurchases);
-            }
+            existingUser.game_data = prepareLoadedGameData(existingUser.game_data, dbPurchases);
             return response.status(200).json(existingUser);
         } 
         
         // 2. If new, create them with the JSONB structure
-        sanitizeEntitlements(initialGameData);
-        injectVerifiedPurchases(initialGameData, dbPurchases);
+        const prepared = prepareLoadedGameData(initialGameData, dbPurchases);
         const insertResult = await sql`
             INSERT INTO users (auth0_id, email, game_data, last_played_at)
-            VALUES (${auth0_id}, ${email}, ${initialGameData}, NOW())
+            VALUES (${auth0_id}, ${email}, ${prepared}, NOW())
             RETURNING *;
         `;
 
         console.log('New Player created:', username);
         const createdUser = insertResult.rows[0];
-        if (createdUser && createdUser.game_data) {
-            sanitizeEntitlements(createdUser.game_data);
-            injectVerifiedPurchases(createdUser.game_data, dbPurchases);
-        }
+        createdUser.game_data = prepareLoadedGameData(createdUser.game_data, dbPurchases);
         return response.status(200).json(createdUser);
 
     } catch (error) {

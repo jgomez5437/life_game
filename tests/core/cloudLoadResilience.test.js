@@ -94,6 +94,21 @@ describe('Cloud Load Resilience & Failure Safety Test Suite', () => {
         expect(modalArgs.title).toBe('Unable to Load Cloud Save');
     });
 
+    test('a 404 after token refresh is still a legitimate new account', async () => {
+        global.fetch = jest.fn().mockResolvedValueOnce({ status: 401 }).mockResolvedValueOnce({ status: 404 });
+        expect(await fetchCloudSave(await mockAuth0Client.getUser())).toEqual({ status: 'no_save' });
+        expect(global.fetch).toHaveBeenCalledTimes(2);
+    });
+
+    test.each([
+        [{ game_data: 'bad JSON' }, 'network_error'],
+        [{ game_data: [] }, 'network_error'],
+        [{ auth0_id: 'auth0|different', game_data: {} }, 'auth_error']
+    ])('rejects an unexpected cloud response without starting a new life: %p', async (data, status) => {
+        global.fetch = jest.fn().mockResolvedValue({ ok: true, json: async () => data });
+        expect(await fetchCloudSave(await mockAuth0Client.getUser())).toMatchObject({ status });
+    });
+
     test('401 Unauthorized -> Forces token refresh -> Successful retry -> Character loads normally', async () => {
         let requestCount = 0;
         global.fetch = jest.fn().mockImplementation(async (url, options) => {

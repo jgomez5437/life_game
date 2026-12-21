@@ -7,7 +7,8 @@ import { buyPack, restorePurchases } from '../../../public/src/features/store/st
 describe('Auth0 Token Lifecycle & Checkout Authentication Resilience', () => {
 
     beforeEach(() => {
-        jest.clearAllMocks();
+        jest.restoreAllMocks();
+        state.verifiedPurchases = [];
         state.gameState = {
             user: {
                 username: 'TestPlayer',
@@ -186,6 +187,34 @@ describe('Auth0 Token Lifecycle & Checkout Authentication Resilience', () => {
     });
 
     describe('restorePurchases State Synchronization', () => {
+        test.each(['restore', 'checkout'])('ignores a late %s response after switching accounts', async operation => {
+            state.auth0Client = { getIdTokenClaims: async () => ({ __raw: 'token', exp: Date.now() }) };
+            const modal = jest.spyOn(UI, 'showModal').mockImplementation(() => {});
+            global.fetch.mockResolvedValue({
+                status: operation === 'restore' ? 200 : 409,
+                ok: operation === 'restore',
+                json: async () => {
+                    state.userAuthId = 'auth0|another';
+                    return { alreadyOwned: true, packId: 'god_mode', purchases: ['god_mode'] };
+                }
+            });
+            if (operation === 'restore') await restorePurchases();
+            else await buyPack('god_mode');
+            expect(global.fetch).toHaveBeenCalledTimes(1);
+            expect(state.verifiedPurchases).toEqual([]);
+            expect(modal).not.toHaveBeenCalled();
+        });
+
+        test('an unavailable store preserves current access and reports failed restore', async () => {
+            state.verifiedPurchases = ['god_mode'];
+            state.auth0Client = { getIdTokenClaims: async () => ({ __raw: 'token', exp: Date.now() }) };
+            const modal = jest.spyOn(UI, 'showModal').mockImplementation(() => {});
+            global.fetch.mockResolvedValue({ ok: false, status: 503 });
+            await restorePurchases();
+            expect(state.verifiedPurchases).toEqual(['god_mode']);
+            expect(modal).toHaveBeenCalledWith('Restore Failed', expect.any(String));
+        });
+
         test('updates state.verifiedPurchases and game state when /api/getPurchases returns packs', async () => {
             state.userAuthId = 'auth0|test_user';
             state.auth0Client = {
