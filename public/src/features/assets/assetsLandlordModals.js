@@ -1,3 +1,4 @@
+import { capturePreAgeSnapshot, includeYearOutcome } from '../player/lifeLogRenderer.js';
 import { propertyLabel } from '../../core/propertyCatalog.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
@@ -252,7 +253,7 @@ export const processNextTenantDefaultEvent = () => {
             </div>
 
             <div class="space-y-2">
-                <button type="button" data-action="demandTenantRentPayment" data-args="${safeEventPropId}, '${safeEventTenantId}', ${event.missedAmount}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                <button type="button" data-action="demandTenantRentPayment" data-args="${safeEventPropId}, '${safeEventTenantId}'" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                     <span><i class="fas fa-hand-holding-usd mr-1.5"></i>Ask to Pay Overdue Rent</span>
                     <span class="text-[11px] text-blue-200">Attempt Recovery</span>
                 </button>
@@ -312,16 +313,23 @@ export const forgiveTenantDamage = (propertyId, tenantId) => {
     processNextTenantDefaultEvent();
 };
 
-export const demandTenantRentPayment = (propertyId, tenantId, missedAmount) => {
+export const demandTenantRentPayment = (propertyId, tenantId) => {
     const user = state.gameState.user;
     const queue = state.gameState.pendingTenantEvents || [];
-    const event = queue.shift();
+    const event = queue[0];
+    if (event?.eventType !== 'overdue' || String(event.propertyId) !== String(propertyId)
+        || String(event.tenantId) !== String(tenantId)) return;
+    const missedAmount = Number(event.missedAmount);
+    if (!Number.isFinite(missedAmount) || missedAmount <= 0) return;
+    queue.shift();
 
     const roll = Math.random();
     UI.closeAllModals();
     if (roll < 0.70) {
+        const before = capturePreAgeSnapshot(user);
         user.money += missedAmount;
         addLog(`Demanded overdue rent from ${event ? event.tenantName : 'tenant'}. They paid back ${Utils.formatMoney(missedAmount)}!`, 'good');
+        includeYearOutcome(state.gameState, before);
         UI.updateHeader(user);
         if (typeof saveGame === 'function') saveGame();
         UI.showModal("Rent Recovered!", `Tenant ${event ? Utils.escapeHtml(event.tenantName) : ''} apologized and paid the full ${Utils.formatMoney(missedAmount)} in overdue rent.`, () => processNextTenantDefaultEvent());
@@ -623,11 +631,13 @@ export const viewLastManagerReport = () => {
 export const approveManagerRepairAction = (repairId) => {
     const user = state.gameState?.user;
     if (!user) return;
+    const before = capturePreAgeSnapshot(user);
     const result = GameLogic.resolveManagerRepair(user, repairId, true);
     if (!result.success) {
         UI.showModal("Repair Failed", result.reason);
         return;
     }
+    includeYearOutcome(state.gameState, before);
     captureAnnualSnapshot(state.gameState);
     saveGame();
     UI.updateHeader(user);
@@ -654,6 +664,7 @@ export const approveAllManagerRepairsAction = () => {
     const pending = GameLogic.getPendingManagerRepairs(user);
     if (pending.length === 0) return;
 
+    const before = capturePreAgeSnapshot(user);
     let approvedCount = 0;
     for (const r of pending) {
         const res = GameLogic.resolveManagerRepair(user, r.id, true);
@@ -664,6 +675,7 @@ export const approveAllManagerRepairsAction = () => {
         }
     }
     if (approvedCount > 0) {
+        includeYearOutcome(state.gameState, before);
         captureAnnualSnapshot(state.gameState);
         saveGame();
         UI.updateHeader(user);

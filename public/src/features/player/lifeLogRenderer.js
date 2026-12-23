@@ -143,7 +143,8 @@ function formatSummaryPills(summary, city) {
             ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/30'
             : 'bg-rose-950/60 text-rose-300 border-rose-500/30';
         pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold ${cls}">Net ${Utils.escapeHtml(fmtDelta(summary.netWorthDelta))}</span>`);
-    } else if (summary.cashDelta && summary.cashDelta !== 0) {
+    }
+    if (summary.cashDelta && summary.cashDelta !== summary.netWorthDelta) {
         const cls = summary.cashDelta > 0
             ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/30'
             : 'bg-rose-950/60 text-rose-300 border-rose-500/30';

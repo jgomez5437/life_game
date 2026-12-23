@@ -505,6 +505,8 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
 };
 
 export function renderLifeDashboard(maybeGameState) {
+    // A lazy navigation request can finish after a rewind or slot switch.
+    if (maybeGameState && maybeGameState !== state.gameState) return;
     const currentState = maybeGameState || state.gameState;
     if (!state || !currentState || !currentState.user) {
         console.warn("renderLifeDashboard called before game state existed.");

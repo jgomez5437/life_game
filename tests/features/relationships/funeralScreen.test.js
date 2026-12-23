@@ -15,7 +15,7 @@ jest.unstable_mockModule('../../../public/src/ui/avatarRenderer.js', () => ({
 
 const { state } = await import('../../../public/src/core/state.js');
 const { UI } = await import('../../../public/src/ui/ui.js');
-const { processNextFuneral } = await import('../../../public/src/features/relationships/funeralScreen.js');
+const { processNextFuneral, confirmFuneralPlan, skipFuneral } = await import('../../../public/src/features/relationships/funeralScreen.js');
 
 describe('Funeral Screen Minor vs Adult Logic', () => {
     beforeEach(() => {
@@ -128,5 +128,24 @@ describe('Funeral Screen Minor vs Adult Logic', () => {
         expect(renderedHtml).toContain('$119,000');
         expect(renderedHtml).toContain('Attend Funeral');
         expect(renderedHtml).toContain('Not Attend Funeral');
+    });
+
+    test('funeral expenses, inheritance and capped grief reconcile across the queue', () => {
+        const summary = { cashDelta: 200, netWorthDelta: 400, statDeltas: { happiness: 2 } };
+        state.gameState = {
+            user: { age: 31, money: 6000, happiness: 28, assets: [] },
+            lifeLog: [{ age: 31, events: [], summary }],
+            pendingFunerals: [
+                { name: 'Alex', type: 'Father', category: 'family', inheritanceAmt: 12000 },
+                { name: 'Sam', type: 'Friend', category: 'friend' }
+            ]
+        };
+        jest.spyOn(UI, 'renderScreen').mockImplementation(() => {});
+        confirmFuneralPlan(0);
+        expect(summary).toMatchObject({ cashDelta: 7200, netWorthDelta: 7400, statDeltas: { happiness: -13 } });
+        skipFuneral();
+        skipFuneral();
+        expect(state.gameState.user.money).toBe(13000);
+        expect(summary.statDeltas.happiness).toBe(-26);
     });
 });

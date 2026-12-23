@@ -6,7 +6,7 @@ import { renderAvatar } from '../../public/src/ui/avatarRenderer.js';
 import { renderDesktopPanels } from '../../public/src/features/player/desktopPanels.js';
 import { renderStockSparkline } from '../../public/src/features/assets/investmentsScreen.js';
 import { occupationLogType } from '../../public/src/features/player/ageUpLifeHandlers.js';
-import { capturePreAgeSnapshot, attachYearSummary, includeYearOutcome } from '../../public/src/features/player/lifeLogRenderer.js';
+import { capturePreAgeSnapshot, attachYearSummary, includeYearOutcome, renderLifeLogEntriesHtml } from '../../public/src/features/player/lifeLogRenderer.js';
 import { treatDiseaseAtDoctor } from '../../public/src/core/logic/diseasesLogic.js';
 import { loadAndRenderGame } from '../../public/src/core/cloudSync.js';
 import { migrateState } from '../../public/src/core/stateMigration.js';
@@ -92,4 +92,25 @@ test('year summary includes payout and capped flu recovery once each', () => {
     expect(summary.cashDelta).toBe(250);
     expect(summary.netWorthDelta).toBe(250);
     expect(summary.statDeltas).toMatchObject({ health: 0, happiness: 0 });
+});
+
+test('cash stays visible when asset changes make the net worth delta different', () => {
+    const summary = { netWorthDelta: 300, cashDelta: -500 };
+    const entries = [{ age: 20, events: [], summary }];
+    const render = () => renderLifeLogEntriesHtml(entries, { age: 20, city: 'New York' });
+    expect(render()).toContain('Net +$300');
+    expect(render()).toContain('Cash -$500');
+    summary.cashDelta = 300;
+    expect(render()).not.toContain('Cash +$300');
+});
+
+test('a delayed dashboard from a previous life leaves the active search alone', async () => {
+    const { renderLifeDashboard } = await import('../../public/src/features/player/mainScreen.js');
+    const previous = { user: { name: 'Past', age: 30, health: 80 }, lifeLog: [] };
+    state.gameState = { user: { name: 'Active', age: 19 }, lifeLog: [] };
+    document.body.innerHTML = '<main id="game-container"><input id="life-log-search-input"></main>';
+    const search = document.querySelector('input');
+    search.focus();
+    renderLifeDashboard(previous);
+    expect(document.activeElement).toBe(search);
 });

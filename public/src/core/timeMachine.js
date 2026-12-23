@@ -132,6 +132,9 @@ export function rewindToAge(targetAge) {
     state.gameState._slotId = currentSlotId;
     resetLifeLogView();
 
+    // Delayed imports must not overwrite a newer life or its focused controls.
+    const loadedGame = state.gameState;
+
     // Immediately update Header and Avatar DOM
     if (UI && typeof UI.updateHeader === 'function') {
         UI.updateHeader(state.gameState.user);
@@ -139,6 +142,7 @@ export function rewindToAge(targetAge) {
     const avatarElem = document.getElementById('avatar-container');
     if (avatarElem) {
         import('../ui/avatarRenderer.js').then(m => {
+            if (state.gameState !== loadedGame) return;
             if (typeof m.renderAvatar === 'function') {
                 avatarElem.innerHTML = m.renderAvatar(state.gameState.user);
             }
@@ -153,6 +157,7 @@ export function rewindToAge(targetAge) {
         window.renderLifeDashboard(state.gameState);
     } else {
         import('../features/player/mainScreen.js').then(m => {
+            if (state.gameState !== loadedGame) return;
             if (typeof m.renderLifeDashboard === 'function') {
                 m.renderLifeDashboard(state.gameState);
             }

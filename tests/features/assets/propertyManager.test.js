@@ -14,6 +14,7 @@ import {
     dismissManagerReportAction,
     getAnnualManagerReportHtml,
     processNextTenantDefaultEvent,
+    demandTenantRentPayment,
     renderAssets,
     openBulkPropertyMaintenanceModal,
     confirmBulkPropertyMaintenance
@@ -110,6 +111,26 @@ describe('Feature: Property Manager', () => {
             lifeLog: [],
             pendingTenantEvents: []
         };
+    });
+
+    test('a restored overdue payment can be collected once without consuming the next event', () => {
+        const game = state.gameState;
+        game.lifeLog.push({ age: 35, events: [], summary: { cashDelta: -500, netWorthDelta: 100 } });
+        game.pendingTenantEvents.push(
+            { eventType: 'overdue', propertyId: 'prop_rented_1', tenantId: 'tenant_1', missedAmount: 1800 },
+            { eventType: 'manager_report' }
+        );
+        state.gameState = migrateState(JSON.parse(JSON.stringify(game)));
+        const roll = jest.spyOn(Math, 'random').mockReturnValue(0.1);
+        try {
+            demandTenantRentPayment('prop_rented_1', 'tenant_1');
+            demandTenantRentPayment('prop_rented_1', 'tenant_1');
+        } finally {
+            roll.mockRestore();
+        }
+        expect(state.gameState.user.money).toBe(51800);
+        expect(state.gameState.pendingTenantEvents).toEqual([{ eventType: 'manager_report' }]);
+        expect(state.gameState.lifeLog[0].summary).toMatchObject({ cashDelta: 1300, netWorthDelta: 1900 });
     });
 
     test('Candidate generator creates candidate with avatar appearance and 10% fee', () => {
@@ -572,6 +593,8 @@ describe('Feature: Property Manager', () => {
             }
         ];
 
+        const summary = { cashDelta: 0, netWorthDelta: 0 };
+        state.gameState.lifeLog.push({ age: mockUser.age, events: [], summary });
         approveManagerRepairAction('r_log_1');
         declineManagerRepairAction('r_log_2');
         approveAllManagerRepairsAction();
@@ -580,7 +603,8 @@ describe('Feature: Property Manager', () => {
         expect(savedRepairs[0].status).toBe('approved');
         expect(savedRepairs[1].status).toBe('declined');
         expect(savedRepairs[2].status).toBe('approved');
-        expect(state.gameState.lifeLog.length).toBe(0);
+        expect(summary.cashDelta).toBe(-1100);
+        expect(state.gameState.lifeLog[0].events).toEqual([]);
     });
 
     test('renderAssets shows Repair & Maintain All Properties button when properties need work and disables when pristine', () => {
