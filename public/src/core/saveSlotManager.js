@@ -432,6 +432,9 @@ export function loadSlot(slotId) {
 
     resetLifeLogView();
 
+    // Delayed imports must not overwrite a newer life or its focused controls.
+    const loadedGame = state.gameState;
+
     // Immediately update Header bar and Avatar DOM
     if (UI && typeof UI.updateHeader === 'function' && state.gameState?.user) {
         UI.updateHeader(state.gameState.user);
@@ -439,6 +442,7 @@ export function loadSlot(slotId) {
     const avatarElem = document.getElementById('avatar-container');
     if (avatarElem && state.gameState?.user) {
         import('../ui/avatarRenderer.js').then(m => {
+            if (state.gameState !== loadedGame) return;
             if (typeof m.renderAvatar === 'function') {
                 avatarElem.innerHTML = m.renderAvatar(state.gameState.user);
             }
@@ -454,6 +458,7 @@ export function loadSlot(slotId) {
     // Re-render main dashboard or death screen
     if (state.gameState?.user?.lifeStatus === "Deceased") {
         import('../features/player/mainScreen.js').then(m => {
+            if (state.gameState !== loadedGame) return;
             if (typeof m.renderDeathScreen === 'function') {
                 m.renderDeathScreen(state.gameState.user, state.gameState.user.deathCause || "natural causes");
             }
@@ -462,6 +467,7 @@ export function loadSlot(slotId) {
         window.renderLifeDashboard(state.gameState);
     } else {
         import('../features/player/mainScreen.js').then(m => {
+            if (state.gameState !== loadedGame) return;
             if (typeof m.renderLifeDashboard === 'function') {
                 m.renderLifeDashboard(state.gameState);
             }

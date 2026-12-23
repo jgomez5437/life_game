@@ -11,15 +11,15 @@ const get = id => document.getElementById(id);
 let activeTab = 'stocks'; // 'stocks' | 'portfolio' | 'savings' | 'blogs'
 let stockFilter = 'all'; // 'all' | 'owned'
 
-export function renderStockSparkline(history, width = 120, height = 36, showDots = false) {
+export function renderStockSparkline(history, width = 120, height = 36, showDots = false, change = null) {
     if (!history || history.length === 0) return '';
     const points = history.length === 1 ? [history[0], history[0]] : history;
     const minP = Math.min(...points);
     const maxP = Math.max(...points);
     const range = (maxP - minP) || (minP * 0.05) || 1;
 
-    const isUp = points[points.length - 1] >= points[0];
-    const strokeColor = isUp ? '#10b981' : '#f43f5e';
+    const delta = change ?? (points[points.length - 1] - points[0]);
+    const strokeColor = delta === 0 ? '#94a3b8' : delta > 0 ? '#10b981' : '#f43f5e';
     const gradId = `spark-${Math.random().toString(36).substr(2, 6)}`;
 
     const padX = 4;
@@ -276,6 +276,14 @@ const SECTORS_ORDER = [
     { name: 'Entertainment', icon: 'fa-gamepad', color: 'text-pink-400' }
 ];
 
+function annualPriceChange(stock) {
+    const previous = stock.prevPrice || stock.basePrice || stock.price;
+    const delta = stock.price - previous;
+    const percent = previous > 0 ? (100 * delta / previous).toFixed(1) : '0.0';
+    const color = delta === 0 ? 'text-slate-400' : delta > 0 ? 'text-emerald-400' : 'text-red-400';
+    return { delta, color, label: `${delta > 0 ? '+' : ''}${percent}%` };
+}
+
 function renderStockMarketSection(user) {
     const market = user.investments.stockMarket || [];
 
@@ -286,10 +294,7 @@ function renderStockMarketSection(user) {
         const stocksHtml = sectorStocks.map(stock => {
             const holding = user.investments.stocks[stock.symbol] || { shares: 0, totalCost: 0 };
             const ownedShares = holding.shares;
-            const prev = stock.prevPrice || stock.basePrice || stock.price;
-            const changeAmt = stock.price - prev;
-            const changePct = prev > 0 ? ((changeAmt / prev) * 100).toFixed(1) : '0.0';
-            const isUp = changeAmt >= 0;
+            const annual = annualPriceChange(stock);
             const safeSymbol = Utils.escapeHtml(stock.symbol);
             const safeName = Utils.escapeHtml(stock.name);
             const safeIcon = Utils.escapeHtml(stock.icon);
@@ -314,14 +319,14 @@ function renderStockMarketSection(user) {
                     </div>
 
                     <div class="w-14 h-7 hidden sm:block shrink-0 px-1">
-                        ${renderStockSparkline(stock.priceHistory || [stock.price], 56, 26, false)}
+                        ${renderStockSparkline(stock.priceHistory || [stock.price], 56, 26, false, annual.delta)}
                     </div>
 
                     <div class="flex items-center gap-2 shrink-0">
                         <div class="text-right min-w-[68px]">
                             <div class="text-white font-extrabold text-xs">${Utils.formatMoney(stock.price)}</div>
-                            <div class="text-[10px] font-bold ${isUp ? 'text-emerald-400' : 'text-red-400'}">
-                                ${isUp ? '+' : ''}${changePct}%
+                            <div title="Annual change" class="text-[10px] font-bold ${annual.color}">
+                                ${annual.label}
                             </div>
                         </div>
                         <i class="fas fa-chevron-right text-slate-500 text-xs"></i>
@@ -435,7 +440,8 @@ export function openStockDetailsModal(symbol) {
     const firstP = history[0];
     const lastP = history[history.length - 1];
     const overallChangePct = firstP > 0 ? (((lastP - firstP) / firstP) * 100).toFixed(1) : '0.0';
-    const isOverallUp = lastP >= firstP;
+    const isOverallUp = lastP > firstP;
+    const annual = annualPriceChange(stock);
 
     const holding = (user.investments.stocks || {})[symbol] || { shares: 0, totalCost: 0 };
 
@@ -448,8 +454,8 @@ export function openStockDetailsModal(symbol) {
                 <div class="flex-1 min-w-0">
                     <div class="flex items-center justify-between gap-2">
                         <h3 class="font-bold text-white text-base truncate">${safeName} (${safeSymbol})</h3>
-                        <span class="text-xs font-extrabold px-2 py-0.5 rounded-full shrink-0 ${isOverallUp ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-700' : 'bg-red-900/60 text-red-300 border border-red-700'}">
-                            ${isOverallUp ? '+' : ''}${overallChangePct}%
+                        <span class="text-xs font-extrabold px-2 py-0.5 rounded-full shrink-0 ${lastP === firstP ? 'bg-slate-800 text-slate-300' : isOverallUp ? 'bg-emerald-900/60 text-emerald-300 border border-emerald-700' : 'bg-red-900/60 text-red-300 border border-red-700'}">
+                            ${isOverallUp ? '+' : ''}${overallChangePct}% overall
                         </span>
                     </div>
                     <div class="text-xs text-slate-400">${safeSector} · ${stock.dividendYield > 0 ? (stock.dividendYield * 100).toFixed(1) + '% Dividend' : 'No Dividend'}</div>
@@ -460,7 +466,8 @@ export function openStockDetailsModal(symbol) {
 
             <div class="bg-slate-900 p-3.5 rounded-xl border border-slate-700 space-y-2">
                 <div class="flex justify-between items-center text-xs font-bold text-slate-400 uppercase tracking-wider">
-                    <span>Price Trend</span>
+                    <span>Price history</span>
+                    <span class="${annual.color}">Year ${annual.label}</span>
                     <span class="text-white font-extrabold text-sm">${Utils.formatMoney(stock.price)}</span>
                 </div>
                 <div class="w-full h-20">${renderStockSparkline(history, 300, 72, true)}</div>

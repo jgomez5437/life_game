@@ -1,3 +1,4 @@
+import { capturePreAgeSnapshot, includeYearOutcome } from '../player/lifeLogRenderer.js';
 import { gymLimit, hasStaff } from '../../core/clubBenefits.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state } from '../../core/state.js';
@@ -318,7 +319,7 @@ export function visitDoctor() {
     const { boost, cost } = GameLogic.calculateMedicalVisit(user);
     UI.showCustomModal({
         title: "Confirm Routine Checkup",
-        content: `<p class="text-xs text-slate-300 leading-relaxed">A routine medical checkup costs <strong>${Utils.formatMoney(cost)}</strong> and restores <strong>+${boost} Health</strong>. Would you like to book this visit?</p>`,
+        content: `<p class="text-xs text-slate-300 leading-relaxed">A routine medical checkup costs <strong>${Utils.formatMoney(cost)}</strong> and restores up to <strong>+${boost} Health</strong>. Would you like to book this visit?</p>`,
         confirmText: `Pay ${Utils.formatMoney(cost)} & Visit`,
         cancelText: "Cancel",
         showCloseBtn: true,
@@ -344,8 +345,10 @@ export function openMedicalClinicModal(feedbackBanner = '') {
 function buildMedicalClinicHtml(user, feedbackBanner = '') {
     const activeDiseases = Array.isArray(user.diseases) ? user.diseases : [];
     const isMinor = (user.age || 0) < 18;
-    const visitCost = isMinor ? 0 : GameLogic.calculateMedicalVisit(user).cost;
-    const costLabel = isMinor ? 'Free (Parents)' : Utils.formatMoney(visitCost);
+    const { cost, boost } = GameLogic.calculateMedicalVisit(user);
+    const visitCost = isMinor ? 0 : cost;
+    const checkupGain = Math.min(boost, 100 - (user.health ?? user.stats?.health ?? 100));
+    const costLabel = isMinor ? 'Free' : Utils.formatMoney(visitCost);
 
     const feedbackHtml = feedbackBanner ? `
         <div class="bg-emerald-950/60 border border-emerald-500/50 rounded-xl px-3 py-2 text-xs text-emerald-200 font-semibold flex items-center gap-2 text-left">
@@ -364,7 +367,7 @@ function buildMedicalClinicHtml(user, feedbackBanner = '') {
         const btnDisabled = d.treatedThisYear || (!isMinor && (user.money || 0) < visitCost);
         const btnText = d.treatedThisYear
             ? 'Treated This Year'
-            : (d.curable ? `Treat (${costLabel})` : `Manage (${costLabel})`);
+            : (d.curable ? `Treat · ${costLabel}` : `Manage · ${costLabel}`);
 
         return `
             <div class="bg-slate-900 border border-slate-700 rounded-xl p-3 space-y-2 text-left">
@@ -392,13 +395,14 @@ function buildMedicalClinicHtml(user, feedbackBanner = '') {
             ${feedbackHtml}
             <div class="text-xs text-slate-300 text-left">
                 Select a condition to consult a doctor. Treatments have a chance to cure curable conditions or help manage lifelong ones.
+                ${isMinor ? 'Your parents cover the cost.' : ''}
             </div>
             <div class="space-y-2 max-h-72 overflow-y-auto pr-1">
                 ${conditionsHtml}
             </div>
             <div class="pt-2 border-t border-slate-700/60">
                 <button type="button" data-action="generalCheckup" class="w-full bg-emerald-700 hover:bg-emerald-600 text-white font-bold py-2.5 rounded-xl text-xs transition flex items-center justify-center gap-2">
-                    <i class="fas fa-stethoscope"></i> Routine Checkup (+10 Health · ${costLabel})
+                    <i class="fas fa-stethoscope"></i> Routine Checkup · +${checkupGain} Health · ${costLabel}
                 </button>
             </div>
         </div>
@@ -413,6 +417,7 @@ export function treatDisease(diseaseId) {
         return;
     }
 
+    const beforeVisit = capturePreAgeSnapshot(user);
     const res = GameLogic.treatDiseaseAtDoctor(user, diseaseId);
     if (!res.success) {
         UI.showModal("Medical Clinic", `<p class="text-slate-300 text-sm">${Utils.escapeHtml(res.message)}</p>`);
@@ -420,8 +425,10 @@ export function treatDisease(diseaseId) {
     }
 
     addLog(res.message, res.cured ? 'good' : 'neutral');
+    includeYearOutcome(state.gameState, beforeVisit);
     UI.updateHeader(user);
     if (typeof window.saveGame === 'function') window.saveGame();
+    else saveGame();
     UI.closeAllModals();
     UI.showModal(
         res.cured ? "Condition Cured" : (res.managed ? "Care Plan Set" : "Treatment Update"),
@@ -442,23 +449,24 @@ export function generalCheckup() {
     const cost = isMinor ? 0 : baseCost;
 
     if (cost <= 0 || (user.money || 0) >= cost) {
+        const beforeVisit = capturePreAgeSnapshot(user);
         if (cost > 0) user.money -= cost;
-        GameLogic.adjustStat(user, 'health', boost);
-        const msg = isMinor
-            ? "You visited the doctor for a checkup (covered by your parents) and feel healthier."
-            : "You visited the doctor and feel much healthier.";
-        addLog(msg, 'good');
+        const gained = GameLogic.adjustStat(user, 'health', boost);
+        const visit = isMinor ? 'Your checkup was covered by your parents.' : 'You visited the doctor for a checkup.';
+        const msg = gained > 0 ? `${visit} (+${gained} Health)` : `${visit} Your health is already at its maximum.`;
+        addLog(msg, gained > 0 ? 'good' : 'neutral');
+        includeYearOutcome(state.gameState, beforeVisit);
         UI.updateHeader(user);
         if (typeof window.saveGame === 'function') window.saveGame();
         else saveGame();
 
         const isInlineOpen = Boolean(document.getElementById('clinic-modal-body'));
         if (isInlineOpen && typeof UI.replaceModalContent === 'function') {
-            UI.replaceModalContent("Medical Clinic", buildMedicalClinicHtml(user, `${msg} (+${boost} Health)`), { showCloseBtn: true });
+            UI.replaceModalContent("Medical Clinic", buildMedicalClinicHtml(user, msg), { showCloseBtn: true });
             refreshActiveHealthScreen();
         } else {
             UI.closeAllModals();
-            UI.showModal("Medical Checkup", `<p class="text-slate-300 text-sm">${Utils.escapeHtml(msg)} (+${boost} Health)</p>`);
+            UI.showModal("Medical Checkup", `<p class="text-slate-300 text-sm">${Utils.escapeHtml(msg)}</p>`);
             refreshActiveHealthScreen();
         }
     } else {

@@ -658,34 +658,34 @@ export function treatDiseaseAtDoctor(user, diseaseId, roll = Math.random()) {
         const cureChance = typeof disease.cureChance === 'number' ? disease.cureChance : 0.7;
         if (roll < cureChance) {
             diseases.splice(idx, 1);
-            adjustStat(user, 'health', 6);
-            adjustStat(user, 'happiness', 5);
+            const healthGain = adjustStat(user, 'health', 6);
+            const happinessGain = adjustStat(user, 'happiness', 5);
             syncDiseaseFlags(user);
             return {
                 success: true,
                 cured: true,
                 cost,
                 disease,
-                message: `Treatment worked! Your ${disease.name} is cured. (+6 Health, +5 Happiness)`
+                message: `Treatment worked! Your ${disease.name} is cured. (+${healthGain} Health, +${happinessGain} Happiness)`
             };
         }
 
         disease.treatedThisYear = true;
-        adjustStat(user, 'health', 2);
+        const healthGain = adjustStat(user, 'health', 2);
         syncDiseaseFlags(user);
         return {
             success: true,
             cured: false,
             cost,
             disease,
-            message: `The treatment didn't cure your ${disease.name} this time, though your symptoms eased for now. (+2 Health)`
+            message: `The treatment didn't cure your ${disease.name} this time, though your symptoms eased for now. (+${healthGain} Health)`
         };
     }
 
     // Chronic / lifelong condition: symptom management
     disease.treatedThisYear = true;
-    adjustStat(user, 'health', 4);
-    adjustStat(user, 'happiness', 2);
+    const healthGain = adjustStat(user, 'health', 4);
+    const happinessGain = adjustStat(user, 'happiness', 2);
     syncDiseaseFlags(user);
     return {
         success: true,
@@ -693,6 +693,6 @@ export function treatDiseaseAtDoctor(user, diseaseId, roll = Math.random()) {
         managed: true,
         cost,
         disease,
-        message: `The doctor prescribed ongoing care to manage your ${disease.name} for the year. (+4 Health, +2 Happiness)`
+        message: `The doctor prescribed ongoing care to manage your ${disease.name} for the year. (+${healthGain} Health, +${happinessGain} Happiness)`
     };
 }

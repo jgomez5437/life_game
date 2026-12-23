@@ -71,6 +71,22 @@ export function buildYearSummary(preSnap, user) {
     };
 }
 
+// Include only the action just resolved. Prior years and unrelated spending stay unchanged.
+export function includeYearOutcome(game, before) {
+    const user = game?.user;
+    const summary = game?.lifeLog?.find(entry => entry.age === user?.age)?.summary;
+    if (!summary || !before || !user) return;
+    const change = buildYearSummary(before, user);
+    for (const key of ['cashDelta', 'netWorthDelta', 'bizDelta']) {
+        summary[key] = (summary[key] ?? 0) + change[key];
+    }
+    summary.statDeltas ??= {};
+    for (const [stat, delta] of Object.entries(change.statDeltas)) {
+        summary.statDeltas[stat] = (summary.statDeltas[stat] ?? 0) + delta;
+    }
+    if (game === state.gameState) updateLifeHistoryDomInPlace({ preserveScroll: true });
+}
+
 export function attachYearSummary(gameState, age, preSnap, user) {
     if (!gameState || !Array.isArray(gameState.lifeLog) || !preSnap || !user) return null;
     const entry = gameState.lifeLog.find(l => l.age === age);
@@ -127,7 +143,8 @@ function formatSummaryPills(summary, city) {
             ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/30'
             : 'bg-rose-950/60 text-rose-300 border-rose-500/30';
         pills.push(`<span class="inline-flex items-center px-1.5 py-0.5 rounded border text-[9px] font-mono font-bold ${cls}">Net ${Utils.escapeHtml(fmtDelta(summary.netWorthDelta))}</span>`);
-    } else if (summary.cashDelta && summary.cashDelta !== 0) {
+    }
+    if (summary.cashDelta && summary.cashDelta !== summary.netWorthDelta) {
         const cls = summary.cashDelta > 0
             ? 'bg-emerald-950/60 text-emerald-300 border-emerald-500/30'
             : 'bg-rose-950/60 text-rose-300 border-rose-500/30';

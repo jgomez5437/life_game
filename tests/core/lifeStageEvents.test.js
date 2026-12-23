@@ -95,7 +95,8 @@ test('a completed choice survives reload without paying twice or losing the foll
     const next = { eventId: 'flu_season', npcId: null };
     state.gameState = {
         user: { ...employee, name: 'Alex', relationships: [], health: 85, assets: [] },
-        pendingEvents: [{ eventId: finance.id, npcId: null }, next], lifeLog: []
+        pendingEvents: [{ eventId: finance.id, npcId: null }, next],
+        lifeLog: [{ age: employee.age, events: [], summary: { cashDelta: 200, netWorthDelta: 200 } }]
     };
     processNextLifeEvent();
     selectLifeEventChoice(retirement.id, 'consult', null);
@@ -106,6 +107,7 @@ test('a completed choice survives reload without paying twice or losing the foll
     const restored = migrateState(JSON.parse(JSON.stringify(state.gameState)));
     expect(restored.user.money).toBe(1000);
     expect(restored.user.investments.savings).toBe(1000);
+    expect(restored.lifeLog[0].summary.cashDelta).toBe(-800);
     expect(restored.pendingEvents).toEqual([next]);
     expect(restored.lifeLog[0].events).toHaveLength(1);
 });

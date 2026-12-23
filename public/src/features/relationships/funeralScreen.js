@@ -1,3 +1,4 @@
+import { capturePreAgeSnapshot, includeYearOutcome } from '../player/lifeLogRenderer.js';
 import { state } from '../../core/state.js';
 import { renderLifeDashboard, addLog } from '../player/mainScreen.js';
 import { Utils } from '../../ui/utils.js';
@@ -309,7 +310,8 @@ export const cancelFuneralPlan = () => {
 };
 
 export const confirmFuneralPlan = (index) => {
-    const deceased = state.gameState.pendingFunerals[0];
+    const deceased = state.gameState.pendingFunerals?.[0];
+    if (!deceased) return;
     const user = state.gameState.user;
     
     const options = [
@@ -321,48 +323,49 @@ export const confirmFuneralPlan = (index) => {
     
     const opt = options[index];
     if (!opt || (user.money || 0) < opt.cost) return;
-    user.money -= opt.cost;
     
     addLog(`You chose to ${opt.name.toLowerCase()} ${deceased.name} for ${Utils.formatMoney(opt.cost)}.`, 'neutral');
     
-    finishFuneralAndNext(deceased);
+    finishFuneralAndNext(deceased, { cost: opt.cost });
 };
 
 export const donateBody = () => {
-    const deceased = state.gameState.pendingFunerals[0];
+    const deceased = state.gameState.pendingFunerals?.[0];
+    if (!deceased) return;
     addLog(`You donated ${deceased.name}'s body to science.`, 'neutral');
     finishFuneralAndNext(deceased);
 };
 
 export const lookTheOtherWay = () => {
-    const deceased = state.gameState.pendingFunerals[0];
-    const user = state.gameState.user;
-    GameLogic.adjustStat(user, 'happiness', -10);
-    addLog(`You ignored the responsibility of ${deceased.name}'s remains. The state handled it. (-10 Happiness)`, 'bad');
+    const deceased = state.gameState.pendingFunerals?.[0];
+    if (!deceased) return;
+    addLog(`You ignored the responsibility of ${deceased.name}'s remains. The state handled it.`, 'bad');
     UI.showModal("Shameful", `You turned a blind eye to your own ${Utils.escapeHtml(deceased.type)}'s remains. The city handled a pauper's grave for them.`);
-    finishFuneralAndNext(deceased);
+    finishFuneralAndNext(deceased, { penalty: 10 });
 };
 
 export const goToFuneral = () => {
-    const deceased = state.gameState.pendingFunerals[0];
+    const deceased = state.gameState.pendingFunerals?.[0];
+    if (!deceased) return;
     addLog(`You attended ${deceased.name}'s funeral and paid your respects.`, 'neutral');
     finishFuneralAndNext(deceased);
 };
 
 export const skipFuneral = () => {
-    const deceased = state.gameState.pendingFunerals[0];
-    const user = state.gameState.user;
-    GameLogic.adjustStat(user, 'happiness', -5);
+    const deceased = state.gameState.pendingFunerals?.[0];
+    if (!deceased) return;
     addLog(`You skipped ${deceased.name}'s funeral.`, 'neutral');
-    finishFuneralAndNext(deceased);
+    finishFuneralAndNext(deceased, { penalty: 5 });
 };
 
-const finishFuneralAndNext = (deceased) => {
+const finishFuneralAndNext = (deceased, { cost = 0, penalty = 0 } = {}) => {
     const user = state.gameState.user;
+    const before = capturePreAgeSnapshot(user);
+    if (cost) user.money -= cost;
     
     // Grief deduction based on relationship closeness
     const griefDeduction = ['spouse', 'child'].includes(deceased.category) ? -25 : (['family', 'partner'].includes(deceased.category) ? -15 : -10);
-    GameLogic.adjustStat(user, 'happiness', griefDeduction);
+    GameLogic.adjustStat(user, 'happiness', griefDeduction - penalty);
 
     // Process inheritance
     if (deceased.inheritanceAmt > 0) {
@@ -394,6 +397,7 @@ const finishFuneralAndNext = (deceased) => {
         });
     }
 
+    includeYearOutcome(state.gameState, before);
     UI.updateHeader(user);
 
     // Remove from queue
