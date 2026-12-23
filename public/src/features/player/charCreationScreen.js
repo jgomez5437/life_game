@@ -184,6 +184,7 @@ export function cyclePreviewAge() {
 export function pickTraitOption(key, value) {
     if (!draftAppearance) return;
     draftAppearance[key] = value;
+    if (key === 'glassesStyle') draftAppearance.randomGlasses = false;
     updateAvatarPreview();
     renderAppearancePanels();
 }
@@ -204,6 +205,7 @@ export function cycleTrait(key, direction) {
     const idx = options.indexOf(draftAppearance[key]);
     const next = (idx + direction + options.length) % options.length;
     draftAppearance[key] = options[next];
+    if (key === 'glassesStyle') draftAppearance.randomGlasses = false;
     updateAvatarPreview();
     renderAppearancePanels();
 }
@@ -223,6 +225,8 @@ export function randomizeSection(identifier) {
         } else if ((f.key === 'lipstickColor' || f.key === 'blushColor') && selectedGender === 'male') {
             options = ['none'];
         }
+        if (f.key === 'hairColorBase') options = options.filter(color => color !== 'gray');
+        if (f.key === 'glassesStyle') draftAppearance.randomGlasses = true;
         draftAppearance[f.key] = options[Math.floor(Math.random() * options.length)];
     });
     updateAvatarPreview();

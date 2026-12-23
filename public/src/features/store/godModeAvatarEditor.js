@@ -170,6 +170,7 @@ export function updateGodModeAvatarTrait(key, value) {
     if (resolvedVal === undefined) return;
 
     editorDraftAppearance[key] = resolvedVal;
+    if (key === 'glassesStyle') editorDraftAppearance.randomGlasses = false;
     renderGodModeAvatarModalContent();
 }
 

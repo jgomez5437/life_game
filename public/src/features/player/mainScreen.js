@@ -1,3 +1,4 @@
+import { occupationLogType } from './ageUpLifeHandlers.js';
 import { navigationIcon } from '../../ui/navigationIcons.js';
 import { checkClubMembership, finishStaffYear } from '../../core/clubMembership.js';
 import { closeSocialYear, socialSummary } from '../../core/logic/socialMediaLogic.js';
@@ -195,7 +196,7 @@ export async function ageUp() {
         (user.relationships || []).forEach(rel => {
             if (rel && rel.age === 18 && rel.occupation === 'High School Graduate' && !pendingMajorNpcIds.has(rel.id)) {
                 const msg = GameLogic.progressNPCOccupation(rel, user.age, user.city || null);
-                if (msg) addLog(msg, 'good');
+                if (msg) addLog(msg, occupationLogType(rel));
             }
         });
         const infidelityDiscovery = GameLogic.checkAgeUpInfidelityDiscovery(user);

@@ -20,7 +20,7 @@ export function handleRelationships(user) {
         const deferAge18Child = (rel.category === 'child' || rel.type === 'Son' || rel.type === 'Daughter') && rel.age === 18 && !rel.majorConsulted && user.age >= 30 && user.age <= 120 && !(state.gameState?.completedEventsHistory || []).some(h => h.eventId === 'child_major_approval' && h.npcId === rel.id);
         const milestoneMsg = GameLogic.progressNPCOccupation(rel, user.age, user.city || null, Math.random, { deferAge18Child });
         if (milestoneMsg) {
-            addLog(milestoneMsg, 'good');
+            addLog(milestoneMsg, occupationLogType(rel));
         }
         
         // Check Mortality
@@ -160,4 +160,10 @@ export function handleAppearanceAging(user) {
     (user.relationships || []).forEach(rel => {
         rel.avatarVersion = (rel.avatarVersion || 0) + 1;
     });
+}
+
+export function occupationLogType(person) {
+    if (person.occupationType === 'unemployed') return 'bad';
+    if (person.occupationType === 'retired') return 'neutral';
+    return 'good';
 }

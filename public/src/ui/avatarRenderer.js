@@ -644,7 +644,7 @@ function buildSvg(appearance, age, idSeed) {
             philtrum(skinHex, m),
             mouth('none', m, skinHex),
             hairFront(appearance.hairStyle, hairPaint, m, sid, headClipId),
-            glasses(appearance.glassesStyle, glassesHex, m)
+            appearance.randomGlasses ? '' : glasses(appearance.glassesStyle, glassesHex, m)
         ].join('');
     } else {
         const facialHairHex = resolveFacialHairColor(appearance, age);
@@ -659,7 +659,7 @@ function buildSvg(appearance, age, idSeed) {
             nose(noseShape, skinHex, m),
             philtrum(skinHex, m),
             mouth(appearance.lipstickColor, m, skinHex),
-            facialHair(appearance.facialHairStyle, facialHairHex, m, headClipId),
+            age < 18 ? '' : facialHair(appearance.facialHairStyle, facialHairHex, m, headClipId),
             wrinkles(wrinkleOpacity, m, skinHex, headClipId),
             hairFront(appearance.hairStyle, hairPaint, m, sid, headClipId),
             glasses(appearance.glassesStyle, glassesHex, m)

@@ -1,6 +1,6 @@
 import { getAuthToken } from '../auth/auth.js';
 import { renderLoginScreen } from '../auth/loginScreen.js';
-import { state, setVerifiedPurchases } from './state.js';
+import { state, setVerifiedPurchases, addLog } from './state.js';
 import { GameLogic } from './gameLogic.js';
 import { Utils } from '../ui/utils.js';
 import { UI } from '../ui/ui.js';
@@ -10,8 +10,7 @@ import { resolveAdState, onVipPurchased } from './adManager.js';
 import {
     renderDeathScreen,
     renderLifeDashboard,
-    renderCharCreation,
-    addLog
+    renderCharCreation
 } from './lazyActions.js';
 
 state.gameState = null;
@@ -103,14 +102,13 @@ export async function updateGameInfo(dbUser, options = {}) {
 //Loads and renders the game
 export const loadAndRenderGame = (userData) => {
     console.log("Loading game for:", userData.username || userData.name);
-    state.gameState = migrateState({ user: userData });
+    state.gameState = migrateState({ user: userData }, { newLife: true });
     if (state.gameState && state.userAuthId) {
         state.gameState.achievements = getUnlockedAchievements();
     }
     if (state.gameState?.user) {
         GameLogic.backfillRelationshipGender(state.gameState.user.relationships);
     }
-    //.addLog function contains the renderLifeDashboard call
     addLog(`Born in ${state.gameState.user.city}. Welcome to the world!`, 'good');
 };
 

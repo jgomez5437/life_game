@@ -71,6 +71,22 @@ export function buildYearSummary(preSnap, user) {
     };
 }
 
+// Include only the action just resolved. Prior years and unrelated spending stay unchanged.
+export function includeYearOutcome(game, before) {
+    const user = game?.user;
+    const summary = game?.lifeLog?.find(entry => entry.age === user?.age)?.summary;
+    if (!summary || !before || !user) return;
+    const change = buildYearSummary(before, user);
+    for (const key of ['cashDelta', 'netWorthDelta', 'bizDelta']) {
+        summary[key] = (summary[key] ?? 0) + change[key];
+    }
+    summary.statDeltas ??= {};
+    for (const [stat, delta] of Object.entries(change.statDeltas)) {
+        summary.statDeltas[stat] = (summary.statDeltas[stat] ?? 0) + delta;
+    }
+    if (game === state.gameState) updateLifeHistoryDomInPlace({ preserveScroll: true });
+}
+
 export function attachYearSummary(gameState, age, preSnap, user) {
     if (!gameState || !Array.isArray(gameState.lifeLog) || !preSnap || !user) return null;
     const entry = gameState.lifeLog.find(l => l.age === age);

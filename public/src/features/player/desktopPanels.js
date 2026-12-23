@@ -289,6 +289,9 @@ export function renderActionPanel(user, activeTab = 'home') {
 
 // ─── DOM MOUNTING ────────────────────────────────────────────────────────────
 
+// Keep focused or pressed buttons attached across redundant header refreshes.
+const actionMarkup = new WeakMap();
+
 /**
  * Renders both desktop side columns into their <aside> containers.
  * @param {Object} user
@@ -302,7 +305,13 @@ export function renderDesktopPanels(user, activeTab = 'home') {
         return;
     }
     if (left) left.innerHTML = renderProfilePanel(user);
-    if (right) right.innerHTML = renderActionPanel(user, activeTab);
+    if (right) {
+        const html = renderActionPanel(user, activeTab);
+        if (!right.firstElementChild || actionMarkup.get(right) !== html) {
+            right.innerHTML = html;
+            actionMarkup.set(right, html);
+        }
+    }
 }
 
 export function clearDesktopPanels() {

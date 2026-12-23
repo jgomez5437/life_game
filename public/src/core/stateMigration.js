@@ -38,7 +38,7 @@ export {
  * @param {object} rawState - Any raw save state payload
  * @returns {object|null} Well-formed gameState object, or null if unrecoverable
  */
-export function migrateState(rawState) {
+export function migrateState(rawState, { newLife = false } = {}) {
     if (!rawState || typeof rawState !== 'object') return null;
 
     const origUser = (rawState.user && typeof rawState.user === 'object' && !Array.isArray(rawState.user))
@@ -732,7 +732,7 @@ export function migrateState(rawState) {
             return null;
         }).filter(Boolean);
     }
-    if (lifeLog.length === 0) {
+    if (!newLife && lifeLog.length === 0) {
         lifeLog = [{ age: migratedUser.age, events: [{ msg: "Game Loaded.", color: "text-white" }] }];
     }
 

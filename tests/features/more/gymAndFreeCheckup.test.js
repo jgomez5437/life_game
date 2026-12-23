@@ -9,6 +9,8 @@ import {
     cancelGymMembership,
     visitGymOneTime,
     selectDiet,
+    openMedicalClinicModal,
+    treatDisease,
     generalCheckup
 } from '../../../public/src/features/more/moreActivitiesModals.js';
 
@@ -86,6 +88,24 @@ describe('Gym Membership Cancellation & Free Actions When In Debt', () => {
 
         renderMoreDashboard();
         expect(document.getElementById('game-container').innerHTML).toContain('Gym Options');
+    });
+
+    test('minor clinic labels and current year reflect the actual cure gains', () => {
+        const { user, lifeLog } = state.gameState;
+        Object.assign(user, { age: 14, health: 98, happiness: 99, diseases: [
+            { id: 'seasonal_flu', name: 'Flu', curable: true, cureChance: 1 }
+        ] });
+        lifeLog.unshift({ age: 14, events: [], summary: { statDeltas: { health: -2, happiness: -1 } } });
+        openMedicalClinicModal();
+        const clinic = document.getElementById('clinic-modal-body').textContent;
+        expect(clinic).toContain('Treat · Free');
+        expect(clinic).toContain('Routine Checkup · +2 Health · Free');
+        expect(clinic).toContain('Your parents cover the cost.');
+        treatDisease('seasonal_flu');
+        expect(lifeLog[0].summary.statDeltas).toMatchObject({ health: 0, happiness: 0 });
+        expect(lifeLog[0].events[0].msg).toContain('+2 Health, +1 Happiness');
+        expect(user.money).toBe(1000);
+        UI.closeAllModals();
     });
 
     test('Free medical checkup succeeds for minors in debt (negative bank balance) while paid adult checkup checks funds', () => {

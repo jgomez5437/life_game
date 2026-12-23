@@ -1,3 +1,4 @@
+import { capturePreAgeSnapshot, includeYearOutcome } from '../player/lifeLogRenderer.js';
 import { state } from '../../core/state.js';
 import { renderLifeDashboard, addLog, triggerPlayerDeath } from '../player/mainScreen.js';
 import { Utils } from '../../ui/utils.js';
@@ -272,6 +273,7 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
         }
     }
 
+    const beforeChoice = capturePreAgeSnapshot(user);
     const beforeSnapshot = captureOutcomeSnapshot(user, targetNPC);
     const context = selectedValue ? { selectedValue, selectedMajor: selectedValue } : undefined;
     const result = evt.resolve(user, targetNPC, choiceId, context);
@@ -282,6 +284,7 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
         addLog(result.log, result.logType || 'neutral');
     }
 
+    includeYearOutcome(state.gameState, beforeChoice);
     checkPeriodicAchievements(user);
     UI.updateHeader(user);
 
