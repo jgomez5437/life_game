@@ -122,6 +122,8 @@ export const EventManager = {
             for (const { evt, targetNPC } of shuffled) {
                 const roll = Math.random();
                 if (roll <= (evt.probability ?? 0.25)) {
+                    // Persist random details of the chosen event before the birthday snapshot.
+                    evt.prepareTarget?.(targetNPC);
                     gameState.pendingEvents.push({
                         eventId: evt.id,
                         npcId: targetNPC ? targetNPC.id : null

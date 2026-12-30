@@ -69,6 +69,7 @@ test('the annual snapshot and reload keep both choices with a single discovery p
     await finishLifeEvent();
     expect(title()).toBe('Cheating Discovered!');
     const { happiness, money } = user;
+    const { cashDelta, netWorthDelta, statDeltas } = game.lifeLog.find(entry => entry.age === user.age).summary;
     UI.closeAllModals();
     state.gameState = saved();
     await renderLifeDashboard();
@@ -87,10 +88,36 @@ test('the annual snapshot and reload keep both choices with a single discovery p
     expect(title()).toContain('Gift Accepted');
     expect(saved().user.money).toBe(money - 5000);
     expect(saved().user.happiness).toBe(happiness - 10);
+    expect(saved().lifeLog.find(entry => entry.age === user.age).summary).toMatchObject({
+        cashDelta: cashDelta - 5000,
+        netWorthDelta: netWorthDelta - 5000,
+        statDeltas: { happiness: statDeltas.happiness - 10 }
+    });
     expect(saved().user.relationships[0].status).toBe(45);
     expect(saved().pendingEvents).toEqual([]);
     document.getElementById('modal-btn').click();
     expect(UI.isModalOpen()).toBe(false);
+});
+
+test('a child with ID zero waits for the queued university decision across a reload', async () => {
+    const child = { id: 0, name: 'Max', type: 'Son', category: 'child', age: 17, status: 90,
+        occupation: 'High School Student', occupationType: 'school', health: 100 };
+    user.relationships = [child];
+    user.age = 42;
+    await ageUp();
+    expect(title()).toBe('University Major Consultation');
+    expect(child.occupation).toBe('High School Graduate');
+    expect(child.proposedMajor).toBeTruthy();
+    expect(saved().snapshots[0].data.user.relationships[0].proposedMajor).toBe(child.proposedMajor);
+    Math.random.mockReturnValue(0.25);
+    UI.closeAllModals();
+    state.gameState = saved();
+    await renderLifeDashboard();
+    expect(title()).toBe('University Major Consultation');
+    expect(state.gameState.user.relationships[0].proposedMajor).toBe(child.proposedMajor);
+    selectLifeEventChoice('child_major_approval', 'approve_dream', '0');
+    expect(saved().user.relationships[0].majorConsulted).toBe(true);
+    expect(saved().user.relationships[0].occupation).toMatch(/^University Student/);
 });
 
 test('a funeral payout and teacher replacement survive a reload before confrontation', async () => {

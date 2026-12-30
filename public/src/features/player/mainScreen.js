@@ -216,11 +216,11 @@ export async function ageUp() {
         EventManager.evaluateAgeUpEvents(user, currentState, { infidelityDiscovered: Boolean(discovery) });
         const pendingMajorNpcIds = new Set(
             (currentState.pendingEvents || [])
-                .filter(p => p.eventId === 'child_major_approval' && p.npcId)
-                .map(p => p.npcId)
+                .filter(p => p.eventId === 'child_major_approval' && p.npcId != null)
+                .map(p => String(p.npcId))
         );
         (user.relationships || []).forEach(rel => {
-            if (rel && !GameLogic.hasDeathRecord(rel) && rel.age === 18 && rel.occupation === 'High School Graduate' && !pendingMajorNpcIds.has(rel.id)) {
+            if (rel && !GameLogic.hasDeathRecord(rel) && rel.age === 18 && rel.occupation === 'High School Graduate' && !pendingMajorNpcIds.has(String(rel.id))) {
                 const msg = GameLogic.progressNPCOccupation(rel, user.age, user.city || null);
                 if (msg) addLog(msg, occupationLogType(rel));
             }

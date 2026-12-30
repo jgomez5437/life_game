@@ -9,6 +9,11 @@ export function isDirectChildRel(r) {
     return r.category === 'child' || ['Son', 'Daughter', 'Child'].includes(r.type);
 }
 
+export function needsMajorConsultation(rel, history = []) {
+    return isDirectChildRel(rel) && isLivingRel(rel) && rel.age === 18 && !rel.majorConsulted &&
+        !history.some(h => h.eventId === 'child_major_approval' && h.npcId != null && String(h.npcId) === String(rel.id));
+}
+
 export function isSpouseRel(r) {
     return Boolean(r && r.category !== 'ex' && !String(r.type).startsWith('Ex-') &&
         (r.category === 'spouse' || ['Husband', 'Wife', 'Spouse'].includes(r.type)));

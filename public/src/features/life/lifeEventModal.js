@@ -191,7 +191,7 @@ export const processNextLifeEvent = () => {
 
         const iconHtml = opt.icon ? `<i class="fas ${Utils.escapeHtml(opt.icon)} text-lg sm:text-xl"></i>` : '';
         const disabledAttr = isDisabled ? 'disabled aria-disabled="true"' : '';
-        const npcArg = targetNPC && targetNPC.id ? `'${Utils.escapeHtml(targetNPC.id)}'` : 'null';
+        const npcArg = targetNPC?.id != null ? `'${Utils.escapeHtml(targetNPC.id)}'` : 'null';
         const cleanTitle = (opt.title || '').replace(/^[\p{Extended_Pictographic}\u200d\uFE0F\s]+/u, '').trim() || opt.title;
         const badgePillHtml = opt.badge
             ? `<span class="choice-requirement font-bold px-2 py-0.5 rounded-full ${isDisabled ? 'bg-slate-700/80 text-slate-400 border border-slate-600' : 'bg-black/25 text-white border border-white/20'}">${Utils.escapeHtml(opt.badge)}</span>`

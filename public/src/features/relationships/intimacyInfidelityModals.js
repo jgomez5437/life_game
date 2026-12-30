@@ -1,3 +1,4 @@
+import { capturePreAgeSnapshot, includeYearOutcome } from '../player/lifeLogRenderer.js';
 import { discoveryIsNext, discoveryPartner, queueDiscovery } from '../../core/logic/infidelityLogic.js';
 import { saveGame } from '../../core/main.js';
 import { jewelryIcon } from '../../ui/jewelryIcons.js';
@@ -453,6 +454,7 @@ export const handleCheatingConfrontationChoice = (choice) => {
         return;
     }
 
+    const before = capturePreAgeSnapshot(user);
     // Consume the decision before applying any costs, rolls or callbacks.
     game.pendingEvents.shift();
     UI.closeAllModals();
@@ -507,6 +509,7 @@ export const handleCheatingConfrontationChoice = (choice) => {
         GameLogic.breakUpWithPartner(user, partner);
     }
 
+    includeYearOutcome(game, before);
     UI.updateHeader(user);
     saveGame(true);
     if (!game.pendingEvents.length) renderRelationships();

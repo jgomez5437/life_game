@@ -1,3 +1,4 @@
+import { isDirectChildRel, isSpouseRel, needsMajorConsultation } from '../../core/logic/familyEligibility.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { state, addLog } from '../../core/state.js';
 import { AvatarLogic } from '../../core/avatarLogic.js';
@@ -18,7 +19,8 @@ export function handleRelationships(user) {
         rel.age++;
         
         // Progress NPC Occupation and check for milestones (defer 18yo child awaiting major consultation)
-        const deferAge18Child = (rel.category === 'child' || rel.type === 'Son' || rel.type === 'Daughter') && rel.age === 18 && !rel.majorConsulted && user.age >= 30 && user.age <= 120 && !(state.gameState?.completedEventsHistory || []).some(h => h.eventId === 'child_major_approval' && h.npcId === rel.id);
+        const deferAge18Child = user.age >= 30 && user.age <= 120 &&
+            needsMajorConsultation(rel, state.gameState?.completedEventsHistory);
         const milestoneMsg = GameLogic.progressNPCOccupation(rel, user.age, user.city || null, Math.random, { deferAge18Child });
         if (milestoneMsg) {
             addLog(milestoneMsg, occupationLogType(rel));
@@ -30,8 +32,7 @@ export function handleRelationships(user) {
             rel.deathCause = deathCheck.cause;
             rel.yearDied = user.age;
 
-            const isSpouseRel = rel.category === 'spouse' || ['Wife', 'Husband', 'Spouse'].includes(rel.type);
-            if (isSpouseRel) {
+            if (isSpouseRel(rel)) {
                 const marriedAge = typeof rel.marriedAtAge === 'number'
                     ? rel.marriedAtAge
                     : (typeof user.marriedAtAge === 'number' ? user.marriedAtAge : null);
@@ -57,15 +58,15 @@ export function handleRelationships(user) {
                 });
             }
 
-            if (rel.spouseOfChildId) {
-                const linkedChild = user.relationships.find(c => c && c.id === rel.spouseOfChildId);
+            if (rel.spouseOfChildId != null) {
+                const linkedChild = user.relationships.find(c => c && String(c.id) === String(rel.spouseOfChildId));
                 if (linkedChild) {
                     linkedChild.spouseId = null;
                     linkedChild.isWidowed = true;
                 }
             }
 
-            if (rel.category === 'child' || rel.type === 'Son' || rel.type === 'Daughter') {
+            if (isDirectChildRel(rel)) {
                 user.relationships.forEach(other => {
                     if (!other || other.id === rel.id) return;
                     if (other.spouseOfChildId === rel.id) {
