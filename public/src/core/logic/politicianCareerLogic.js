@@ -711,6 +711,7 @@ export function processPoliticalAgeUp(user, rng = Math.random, onServiceYear) {
     if (!user || !isAlive(user)) return { logs: [], impeached: false, termLimited: false, reelectionDue: false };
     const pol = ensurePoliticalCareer(user);
     const logs = [];
+    let stipendPaid = 0;
     pol.actionsThisYear = 0;
     pol.speakingToursThisYear = 0;
     pol.postOfficeGigsThisYear = 0;
@@ -718,10 +719,11 @@ export function processPoliticalAgeUp(user, rng = Math.random, onServiceYear) {
     if (pol.retiredHeadOfState && !user.isRetired && pol.headOfStatePensionGranted && user.careerTrack !== 'politician') {
         const pensionAmount = getPoliticalOfficeByKey('head_of_state')?.pension || 200000;
         user.money += pensionAmount;
+        stipendPaid = pensionAmount;
         logs.push({ msg: `Received your $${pensionAmount.toLocaleString()} former Head of State stipend.`, type: 'good' });
     }
     if (user.careerTrack !== 'politician' || !pol.officeKey) {
-        return { logs, impeached: false, termLimited: false, reelectionDue: false };
+        return { logs, stipendPaid, impeached: false, termLimited: false, reelectionDue: false };
     }
     if (pol.officeCountry && user.country && pol.officeCountry !== user.country) {
         const oldTitle = pol.officeTitle || 'Public Official';
@@ -759,7 +761,7 @@ export function processPoliticalAgeUp(user, rng = Math.random, onServiceYear) {
         const imp = triggerImpeachmentCheck(user, rng);
         if (imp.impeached) {
             logs.push({ msg: imp.message, type: 'bad' });
-            return { logs, impeached: true, termLimited: false, reelectionDue: false };
+            return { logs, salaryPaid: salary, impeached: true, termLimited: false, reelectionDue: false };
         }
         logs.push({ msg: `Whispers of corruption swirl around your office (Scandal Heat: ${pol.scandalHeat}%). Impeachment hearings loom!`, type: 'bad' });
     }
@@ -770,14 +772,14 @@ export function processPoliticalAgeUp(user, rng = Math.random, onServiceYear) {
             const formerTitle = pol.officeTitle || getLocalizedOfficeTitle('head_of_state', user.country);
             vacatePoliticalOffice(user, { clearCampaign: true, resetConsecutive: true, clearJobFields: true, grantRetirementIfHead: true });
             logs.push({ msg: `Completed your 2nd and final term as ${formerTitle}! Entered honorable retirement with a $200,000/yr lifetime pension.`, type: 'major' });
-            return { logs, impeached: false, termLimited: true, reelectionDue: false };
+            return { logs, salaryPaid: salary, impeached: false, termLimited: true, reelectionDue: false };
         }
         pol.reelectionDue = true;
         pol.reelectionOfficeKey = pol.officeKey;
         logs.push({ msg: `Your ${pol.officeTitle} term is up! Launch a re-election campaign, run for higher office, or step down in Career.`, type: 'major' });
-        return { logs, impeached: false, termLimited: false, reelectionDue: true };
+        return { logs, salaryPaid: salary, impeached: false, termLimited: false, reelectionDue: true };
     }
-    return { logs, impeached: false, termLimited: false, reelectionDue: false };
+    return { logs, salaryPaid: salary, impeached: false, termLimited: false, reelectionDue: false };
 }
 
 export { POLITICAL_OFFICES, POLITICAL_PARTIES, POLITICAL_BILLS, DEBATE_QUESTIONS, DIPLOMATIC_SUMMITS, giveRetiredSpeakingTour };

@@ -508,7 +508,8 @@ describe('AchievementManager Core Engine', () => {
         unlockAchievement('unicorn_tycoon', state.gameState.user);
         expect(getAchievementProgress().unlockedCount).toBe(2);
 
-        continueAsChild(0, 50000);
+        state.gameState.user.lifeStatus = 'Deceased';
+        continueAsChild(0);
 
         expect(state.gameState.user.username).toBe('Richard Johnson');
         expect(state.gameState.user.generation).toBe(3);
@@ -594,7 +595,8 @@ describe('AchievementManager Core Engine', () => {
         expect(getAchievementProgress().unlockedCount).toBe(2);
 
         // 1. Continue as child: parent achievements remain unlocked for signed-in account
-        continueAsChild(0, 10000);
+        state.gameState.user.lifeStatus = 'Deceased';
+        continueAsChild(0);
         expect(state.gameState.user.username).toBe('Heir Child');
         expect(isAchievementUnlocked('centenarian')).toBe(true);
         expect(isAchievementUnlocked('unicorn_tycoon')).toBe(true);

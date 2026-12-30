@@ -1,3 +1,4 @@
+import { saveWarning } from './saveSession.js';
 import { readSlotStorage, writeSlotStorage } from './slotStorage.js';
 import { syncStaff } from './clubPeople.js';
 import { checkClubMembership } from './clubMembership.js';
@@ -52,6 +53,15 @@ export function getSlotsStore({ includeCurrent = true } = {}) {
                         }
                     }
                 });
+                // Old versions persisted empty draft slots before submission.
+                if (!store.slots[store.activeSlotId]?.data) {
+                    const previous = Object.keys(store.slots).find(id => store.slots[id]?.data?.user);
+                    if (previous) {
+                        if (store.slots[store.activeSlotId]?.data === null) delete store.slots[store.activeSlotId];
+                        store.activeSlotId = previous;
+                        changed = true;
+                    }
+                }
                 if (changed) persistSlotsStore(store);
             }
         }
@@ -63,7 +73,7 @@ export function getSlotsStore({ includeCurrent = true } = {}) {
     if (!store.slots || Object.keys(store.slots).length === 0) {
         let legacySave = null;
         try {
-            const legacyRaw = localStorage.getItem('life_game_save');
+            const legacyRaw = !state.userAuthId && localStorage.getItem('life_game_save');
             if (legacyRaw) legacySave = JSON.parse(legacyRaw);
         } catch (e) {}
 
@@ -98,9 +108,15 @@ export function hydrateSlotsStoreFromCloud(cloudGameData, forceCloud = false) {
         return getSlotsStore();
     }
 
-    const localStore = forceCloud
+    let localStore = forceCloud
         ? { activeSlotId: 'slot_1', slots: {} }
         : getSlotsStore({ includeCurrent: false });
+    // Timestamps only order edits made against the same server revision.
+    // A stale cache may have a later wall clock even after a rejected save.
+    const localRevision = Object.hasOwn(localStore, 'cloudRevision') ? localStore.cloudRevision : 'legacy';
+    if (localRevision !== (cloudGameData._saveRevision ?? 'legacy')) {
+        localStore = { activeSlotId: 'slot_1', slots: {} };
+    }
     const cleanData = sanitizeGameState(cloudGameData);
     let store = { activeSlotId: 'slot_1', slots: {} };
     let needsCloudSync = false;
@@ -279,6 +295,10 @@ export function showQuotaExceededAlert() {
     const now = Date.now();
     if (now - lastQuotaAlertTime < 60000) return; // Throttle to max 1 alert per minute
     lastQuotaAlertTime = now;
+    if (state.userAuthId) {
+        UI.showModal("Browser Storage Full", "Local backup failed. Check cloud sync or export your life before leaving.");
+        return;
+    }
 
     if (typeof UI !== 'undefined' && typeof UI.showCustomModal === 'function') {
         UI.showCustomModal({
@@ -349,28 +369,12 @@ export function saveToSlot(slotId = null, customName = null) {
     store.activeSlotId = targetId;
     const persistResult = persistSlotsStore(store);
 
-    // Also update legacy and guest keys for backward compatibility if primary save succeeded
-    if (persistResult?.success) {
-        if (!state.userAuthId) {
-            // Guest mode: mirror save into legacy and guest storage keys
+    // Only conflict resolution or a confirmed migration may discard a guest.
+    if (persistResult?.success && !state.userAuthId) {
+        for (const key of ['life_game_save', Utils.guestStorage?.SAVE_KEY].filter(Boolean)) {
             try {
-                localStorage.setItem('life_game_save', JSON.stringify(cleanState));
-            } catch (e) {}
-            try {
-                if (Utils && Utils.guestStorage && Utils.guestStorage.SAVE_KEY) {
-                    localStorage.setItem(Utils.guestStorage.SAVE_KEY, JSON.stringify(cleanState));
-                }
-            } catch (e) {}
-        } else {
-            // Authenticated mode: purge guest storage keys so they never trigger false conflict modals
-            try {
-                localStorage.removeItem('life_game_save');
-            } catch (e) {}
-            try {
-                if (Utils && Utils.guestStorage && typeof Utils.guestStorage.clearSave === 'function') {
-                    Utils.guestStorage.clearSave();
-                }
-            } catch (e) {}
+                localStorage.setItem(key, JSON.stringify(cleanState));
+            } catch {}
         }
     }
 
@@ -394,15 +398,14 @@ export function loadSlot(slotId) {
         return;
     }
 
-    // Set active slot pointer and restore state with strict _slotId binding
-    store.activeSlotId = slotId;
-    persistSlotsStore(store);
-    
     const restoredState = migrateState(slot.data);
     if (!restoredState || !restoredState.user) {
         UI.showModal("Load Error", "Selected save slot contains invalid data.");
         return;
     }
+    store.activeSlotId = slotId;
+    if (persistSlotsStore(store)?.conflict) return;
+    state.pendingNewSlotId = null;
     restoredState._slotId = slotId;
 
     // Check if slot has higher recorded annual snapshot to recover past age (only if character is alive)
@@ -479,6 +482,12 @@ export function loadSlot(slotId) {
 
 export const MAX_SLOTS = 10;
 
+function nextSlotId(store) {
+    let id = Date.now();
+    while (store.slots[`slot_${id}`]) id++;
+    return `slot_${id}`;
+}
+
 /**
  * Branches current state into a new save slot (Paid Perk check).
  */
@@ -518,11 +527,11 @@ export function branchCurrentSave(customName = null) {
         return;
     }
 
-    const newSlotId = `slot_${Date.now()}`;
+    const newSlotId = nextSlotId(store);
     const user = state.gameState?.user;
     const defaultName = customName || (user ? `${user.username || 'Life'} - Branch` : `Branch Save`);
 
-    saveToSlot(newSlotId, defaultName);
+    if (saveToSlot(newSlotId, defaultName)?.conflict) return;
     renderSaveSlotManagerModal();
     if (typeof window !== 'undefined' && typeof window.saveGame === 'function' && state.userAuthId) {
         window.saveGame();
@@ -569,23 +578,14 @@ export function startNewLifeInNewSlot() {
         return;
     }
 
-    // 1. Save current active life (and sync to cloud before switching activeSlotId)
-    saveToSlot();
+    // A draft must not change the persisted active slot. Back and refresh
+    // should both return to the previous life until the player submits.
+    const saved = saveToSlot();
+    if (saved?.conflict || (!state.userAuthId && !saved?.success)) return;
     if (typeof window !== 'undefined' && typeof window.saveGame === 'function' && state.userAuthId) {
         window.saveGame(true);
     }
-    // 2. Generate new slot ID and set active pointer
-    const newSlotId = 'slot_' + Date.now();
-    const freshStore = getSlotsStore();
-    freshStore.slots[newSlotId] = {
-        id: newSlotId,
-        name: "New Life",
-        lastSaved: Date.now(),
-        data: null
-    };
-    freshStore.activeSlotId = newSlotId;
-    persistSlotsStore(freshStore);
-    // 3. Clear active in-memory state and route to Character Creation
+    state.pendingNewSlotId = nextSlotId(store);
     state.gameState = null;
     UI.hideModal();
 
@@ -621,11 +621,7 @@ export function deleteSlot(slotId, skipConfirm = false) {
             store.activeSlotId = Object.keys(store.slots)[0];
             needsToLoadNewSlot = true;
         }
-        // Sync in-memory _slotId so saveToSlot() doesn't re-create the deleted slot
-        if (state.gameState && state.gameState._slotId === slotId) {
-            state.gameState._slotId = store.activeSlotId;
-        }
-        persistSlotsStore(store);
+        if (persistSlotsStore(store)?.conflict) return;
 
         if (needsToLoadNewSlot) {
             loadSlot(store.activeSlotId);
@@ -658,7 +654,8 @@ export function deleteSlot(slotId, skipConfirm = false) {
  * Renders the Save & Load Slot Manager Modal.
  */
 export function renderSaveSlotManagerModal() {
-    saveToSlot(); // Ensure current state is updated in active slot
+    if (saveToSlot()?.conflict) return;
+    const warning = saveWarning();
 
     const store = getSlotsStore();
     const isOwned = hasPurchasedPack('time_machine');
@@ -731,8 +728,13 @@ export function renderSaveSlotManagerModal() {
                 </div>
             </div>
 
+            ${warning ? `<p role="status" class="text-xs text-amber-400">${Utils.escapeHtml(warning)}</p>` : ''}
             <div class="space-y-2 max-h-64 overflow-y-auto pr-1">
                 ${slotsHTML}
+            </div>
+            <div class="flex gap-3 text-xs text-cyan-400">
+                <button data-action="exportSaveJson">Export Active Life</button>
+                ${state.userAuthId ? '<button data-action="triggerManualSave">Save Now</button>' : ''}
             </div>
 
             ${!isOwned ? `

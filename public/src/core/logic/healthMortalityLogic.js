@@ -1,3 +1,4 @@
+import { isDirectChildRel, isLivingRel } from './familyEligibility.js';
 import { getDiseaseDefinition } from './diseasesLogic.js';
 export { calculateMedicalVisit } from './diseasesLogic.js';
 
@@ -183,12 +184,13 @@ export function calculateActiveHealthCosts(hasGymArg, dietArg) {
  * @param {Array} relationships - Array of user relationships.
  * @returns {number} Monthly outflow in dollars.
  */
+export function isDependentChild(r) {
+    return isDirectChildRel(r) && isLivingRel(r) && typeof r.age === 'number' && r.age >= 0 && r.age < 21;
+}
+
 export function calculateChildMonthlyOutflow(relationships) {
-    if (!relationships || !Array.isArray(relationships)) return 0;
-    const childrenUnder21 = relationships.filter(r => 
-        (r.category === 'child' || r.type === 'Son' || r.type === 'Daughter') && typeof r.age === 'number' && r.age < 21
-    );
-    return childrenUnder21.length * 500;
+    if (!Array.isArray(relationships)) return 0;
+    return relationships.filter(isDependentChild).length * 500;
 }
 
 /**

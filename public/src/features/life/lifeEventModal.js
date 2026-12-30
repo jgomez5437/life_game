@@ -1,4 +1,6 @@
 import { capturePreAgeSnapshot, includeYearOutcome } from '../player/lifeLogRenderer.js';
+import { discoveryIsNext, discoveryPartner, INFIDELITY_EVENT } from '../../core/logic/infidelityLogic.js';
+import { loadModuleWithRecovery } from '../../core/moduleLoader.js';
 import { state } from '../../core/state.js';
 import { renderLifeDashboard, addLog, triggerPlayerDeath } from '../player/mainScreen.js';
 import { Utils } from '../../ui/utils.js';
@@ -108,6 +110,12 @@ function buildOutcomeBadges(before, user, targetNPC, customBadges = []) {
     return badges;
 }
 
+function staleTarget(item, user, npc) {
+    if (item.npcId != null && !npc) return true;
+    if (npc && !GameLogic.isAlive(npc)) return true;
+    return item.eventId === 'spouse_surprise_getaway' && (!npc || npc !== GameLogic.getPartner(user));
+}
+
 export const processNextLifeEvent = () => {
     const user = state.gameState?.user;
     if (!user || user.lifeStatus === 'Deceased' || user.isAlive === false) return;
@@ -123,39 +131,43 @@ export const processNextLifeEvent = () => {
     }
 
     const item = queue[0];
-    const evt = LIFE_EVENTS[item.eventId];
-
-    if (item.resolved || !Object.hasOwn(LIFE_EVENTS, item.eventId)) {
-        // Skip retired events and choices already applied before a reload.
-        queue.shift();
-        if ((user.health ?? user.stats?.health ?? 100) <= 0) {
-            triggerPlayerDeath(user, 'health failure.');
-            return;
-        }
-        processNextLifeEvent();
-        return;
-    }
-
     if ((user.health ?? user.stats?.health ?? 100) <= 0) {
         triggerPlayerDeath(user, 'health failure.');
         return;
     }
 
+    if (!item.resolved && item.eventId === INFIDELITY_EVENT) {
+        const game = state.gameState;
+        if (!discoveryIsNext(game)) return renderLifeDashboard(game);
+        return loadModuleWithRecovery('relationships', m => {
+            if (state.gameState !== game || game.pendingEvents?.[0] !== item || !discoveryIsNext(game)) return;
+            if (!discoveryPartner(game, item.npcId)) {
+                queue.shift();
+                saveGame();
+                return processNextLifeEvent();
+            }
+            m.renderAgeUpCheatingDiscoveredModal(item);
+        });
+    }
+
+    if (item.resolved || !Object.hasOwn(LIFE_EVENTS, item.eventId)) {
+        // Skip retired events and choices already applied before a reload.
+        queue.shift();
+        return processNextLifeEvent();
+    }
+    const evt = LIFE_EVENTS[item.eventId];
+
     // Resolve target NPC if applicable
     let targetNPC = null;
     if (item.npcId != null && user.relationships) {
-        targetNPC = user.relationships.find(r => String(r.id) === String(item.npcId)) || null;
+        targetNPC = user.relationships.find(r => r && String(r.id) === String(item.npcId)) || null;
     } else if (evt.getTargetNPC) {
         targetNPC = evt.getTargetNPC(user, state.gameState);
     }
 
-    const isTargetDead = Boolean(
-        targetNPC && (targetNPC.isDead || targetNPC.isAlive === false || targetNPC.lifeStatus === 'Deceased' || Boolean(targetNPC.deathCause))
-    );
-    if (!item.forced && (isTargetDead || (item.npcId != null && !targetNPC))) {
+    if (!item.forced && staleTarget(item, user, targetNPC)) {
         queue.shift();
-        processNextLifeEvent();
-        return;
+        return processNextLifeEvent();
     }
 
     const renderData = evt.render(user, targetNPC);
@@ -257,9 +269,16 @@ export const selectLifeEventChoice = (eventId, choiceId, targetNpcId, selectElem
 
     let targetNPC = null;
     if (npcId != null && user.relationships) {
-        targetNPC = user.relationships.find(r => String(r.id) === String(npcId)) || null;
+        targetNPC = user.relationships.find(r => r && String(r.id) === String(npcId)) || null;
     } else if (evt.getTargetNPC) {
         targetNPC = evt.getTargetNPC(user, state.gameState);
+    }
+
+    if (!item.forced && staleTarget(item, user, targetNPC)) {
+        queue.shift();
+        UI.closeAllModals();
+        saveGame();
+        return processNextLifeEvent();
     }
 
     const choice = evt.render(user, targetNPC).options.find(option => option.id === choiceId);
@@ -350,5 +369,5 @@ export const finishLifeEvent = () => {
         triggerPlayerDeath(user, 'health failure.');
         return;
     }
-    processNextLifeEvent();
+    return processNextLifeEvent();
 };

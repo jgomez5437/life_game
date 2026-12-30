@@ -355,19 +355,8 @@ export const FAMILY_RELATIONSHIP_EVENTS = {
         probability: 0.24,
         priority: 30,
         cooldownYears: 6,
-        condition: (user) => {
-            return (user.relationships || []).some(r =>
-                (r.type === 'Wife' || r.type === 'Husband' || r.type === 'Partner' || r.category === 'spouse' || r.category === 'partner') &&
-                isLivingNPC(r)
-            );
-        },
-        getTargetNPC: (user) => {
-            const partners = (user.relationships || []).filter(r =>
-                (r.type === 'Wife' || r.type === 'Husband' || r.type === 'Partner' || r.category === 'spouse' || r.category === 'partner') &&
-                isLivingNPC(r)
-            );
-            return partners[Math.floor(Math.random() * partners.length)] || null;
-        },
+        condition: (user) => Boolean(GameLogic.getPartner(user)),
+        getTargetNPC: (user) => GameLogic.getPartner(user),
         render: (user, targetNPC) => {
             const userMoney = user.money ?? 0;
             const partnerName = targetNPC ? `${targetNPC.type} (${targetNPC.name})` : "Your partner";

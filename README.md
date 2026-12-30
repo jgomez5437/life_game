@@ -73,7 +73,7 @@ Players guide a procedurally generated character from birth to death—making pi
 - Commit offenses ranging from shoplifting and pickpocketing to grand theft auto, bank heists, and contract hits.
 - Dynamic risk calculations factor in player stats and police response.
 - Stand trial with public defenders or expensive private defense attorneys.
-- **Prison System**: Serve sentences, manage prison gang reputations, interact with wardens, work prison jobs, incite riots, or plan daring escapes.
+- **Prison System**: Serve sentences, manage prison gang reputations, interact with wardens, work prison jobs, incite riots, or plan daring escapes. Mortgage, auto loan and eligible student loan payments continue through the release year. Business quarters and staff contracts pause until the next year outside prison.
 
 ### 💍 Relationships, Romance & Family
 - Meet partners via organic encounters or matchmaking.
@@ -84,7 +84,7 @@ Players guide a procedurally generated character from birth to death—making pi
 ### 🪦 Mortality, Wills & Gemini AI Eulogies
 - Realistic actuarial mortality engine factoring in age, health, lifestyle, and random life events.
 - **Google Gemini 2.5 Flash Integration**: Serverless AI generation of rich, darkly humorous, and personalized biographical eulogies reflecting exact life milestones.
-- **Graveyard & Will System**: Record past lives, pass down accumulated fortunes to heirs, and view family lineages across generations.
+- **Graveyard & Will System**: Record past lives and continue as a living child. Debts reduce the estate and never pass to heirs. A surviving spouse receives half when there are children, or the entire estate otherwise. Living children split the remaining cash equally, with leftover dollars assigned in family list order.
 
 ### ⏳ Time Machine, Save Slots & God Mode
 - **Time Machine**: Rewind aging and reverse catastrophic life mistakes.
@@ -296,7 +296,10 @@ The central dispatcher in `public/src/core/main.js` captures bubbled clicks, par
 
 ### 3. Dual Persistence (Guest & Cloud)
 - **Guest Mode**: All progress is automatically serialized to browser `localStorage` with multi-slot support via `public/src/core/saveSlotManager.js`.
-- **Cloud Mode**: Authenticated users enjoy seamless background cloud sync to Vercel PostgreSQL with full cross-device resume capabilities.
+- **Cloud Mode**: Signed-in players can resume an account-owned cache offline. Sync resumes on a successful reload. A guest and an existing cloud life require an explicit choice, even after death.
+- **Starting over** keeps the original character until the replacement is submitted. Other slots remain available from the death screen.
+- **Large saves** use the same 512 KiB request budget. The client omits duplicate active-life fields when needed, then sends base64-encoded gzip in `game_data_gzip` if the JSON still exceeds the budget. The API expands at most 3 MiB, validates the game and stores ordinary JSON. If the save still cannot fit, the player can export lives individually from the slot manager. The upload never drops slots or rewind history to fit.
+- **Cloud save revisions** prevent stale tabs from overwriting progress. Send the loaded `game_data._saveRevision` as `baseRevision` on each save. Use `"legacy"` for an existing unversioned row and `null` only after a 404. Each successful write returns a fresh `revision`. HTTP 409 indicates a conflict and HTTP 428 requires an updated client. Reload before writing again. Deploy the client and API together. No database schema change is required.
 
 ---
 

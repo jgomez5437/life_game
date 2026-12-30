@@ -31,18 +31,10 @@ export function openPlayerOverviewModal() {
     const cash = user.money || 0;
     const properties = (user.assets || []).filter(a => a.category === 'property');
     const vehicles = (user.assets || []).filter(a => a.category === 'vehicle');
-    const breakdown = typeof GameLogic.calculateFinancialBreakdown === 'function'
-        ? GameLogic.calculateFinancialBreakdown(user)
-        : null;
-    const netWorth = breakdown ? breakdown.netWorth.netWorth : cash;
+    const { netWorth: balances, cashflow } = GameLogic.calculateFinancialBreakdown(user);
+    const netWorth = balances.netWorth;
     const netWorthClass = netWorth >= 0 ? 'text-emerald-400' : 'text-red-400';
-
-    // 4. Income Calculation
-    const monthlyIncome = GameLogic.calculateUserMonthlyIncome(user);
-    const totalAnnualIncome = monthlyIncome * 12;
-
-    // 5. Monthly Outflow Calculation
-    const totalMonthlyOutflow = GameLogic.calculateUserMonthlyOutflow(user);
+    const { monthlyIncome, annualIncome: totalAnnualIncome, monthlyOutflow: totalMonthlyOutflow } = cashflow;
 
     // 6. Children & Grandchildren Count
     const children = (user.relationships || []).filter(r => r.category === 'child' || r.type === 'Son' || r.type === 'Daughter');
@@ -220,7 +212,7 @@ export function openPlayerOverviewModal() {
                         <i class="fas fa-arrow-up text-rose-400"></i> Outflow
                     </div>
                     <div class="text-sm font-bold text-rose-400">-${Utils.formatMoney(totalMonthlyOutflow)}<span class="text-[9px] text-slate-400 font-normal">/mo</span></div>
-                    <div class="text-[10px] text-slate-400 mt-0.5">${Utils.formatMoney(totalMonthlyOutflow * 12)}<span class="text-[9px] text-slate-500">/yr</span></div>
+                    <div class="text-[10px] text-slate-400 mt-0.5">${Utils.formatMoney(cashflow.annualOutflow)}<span class="text-[9px] text-slate-500">/yr</span></div>
                 </div>
             </div>
 
@@ -535,7 +527,7 @@ function buildCashflowModalHtml(user, activeTab) {
                         ${netMonthlySign}${Utils.formatMoney(cashflow.netMonthly)}<span class="text-xs font-normal text-slate-400">/mo</span>
                     </div>
                     <div class="text-[10px] text-slate-400 mt-0.5 font-mono">
-                        ${netMonthlySign}${Utils.formatMoney(cashflow.netAnnual)}/yr
+                        ${cashflow.netAnnual > 0 ? '+' : ''}${Utils.formatMoney(cashflow.netAnnual)}/yr
                     </div>
                 </div>
             </div>

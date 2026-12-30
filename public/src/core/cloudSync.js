@@ -1,5 +1,8 @@
+import { canonicalPackId, uniquePackIds } from '../../../shared/purchaseIds.js';
+import { checkNavigationLock } from './navigationLocks.js';
+import { prepareSaveRequest, SIZE_WARNING } from './saveTransport.js';
 import { getAuthToken } from '../auth/auth.js';
-import { renderLoginScreen } from '../auth/loginScreen.js';
+import { acknowledgeRevision, beginSaveSession, blockConflictingSave, currentSession, loadRevision } from './saveSession.js';
 import { state, setVerifiedPurchases, addLog } from './state.js';
 import { GameLogic } from './gameLogic.js';
 import { Utils } from '../ui/utils.js';
@@ -14,7 +17,6 @@ import {
 } from './lazyActions.js';
 
 state.gameState = null;
-const API_URL = '/api'
 let debounceTimer = null;
 let debouncedSave = null;
 let saving = false;
@@ -41,10 +43,13 @@ export async function updateGameInfo(dbUser, options = {}) {
     state.userAuthId = dbUser.auth0_id ?? state.userAuthId;
     state.userEmail = dbUser.email ?? state.userEmail;
 
+    const session = options.session || beginSaveSession();
+    loadRevision(session, rawData);
     restoreAccountPurchases(rawData, verifiedPacks);
 
     // Hydrate all slots into localStorage store from cloud payload
     const store = hydrateSlotsStoreFromCloud(rawData, forceCloud);
+    session.hydrating = false;
 
     // Extract active slot data
     const activeSlotId = store.activeSlotId || rawData.activeSlotId || rawData._slotId || 'slot_1';
@@ -66,13 +71,6 @@ export async function updateGameInfo(dbUser, options = {}) {
         if (state.gameState?.user) {
             GameLogic.backfillRelationshipGender(state.gameState.user.relationships);
         }
-        // Clean up stale guest save on successful authenticated session
-        if (Utils && Utils.guestStorage && typeof Utils.guestStorage.clearSave === 'function') {
-            Utils.guestStorage.clearSave();
-        }
-        try {
-            localStorage.removeItem('life_game_save');
-        } catch (e) {}
         // If local progress was newer than cloud data, sync to cloud immediately (unless forceCloud was specified)
         if (!forceCloud && store?._needsCloudSync && state.gameState.user) {
             console.log("Local progress is newer than cloud database. Synchronizing to cloud...");
@@ -114,6 +112,56 @@ export const loadAndRenderGame = (userData) => {
 
 const isTestEnv = typeof process !== 'undefined' && (process.env.NODE_ENV === 'test' || process.env.JEST_WORKER_ID !== undefined);
 
+function warnSaveSize(session, warning) {
+    if (session && session !== currentSession()) return false;
+    if (!session || session.sizeWarning !== warning) {
+        UI.showToast({ text: warning, tone: 'bad', durationMs: 10000 });
+    }
+    if (session) session.sizeWarning = warning;
+    return false;
+}
+
+async function sendBatch({ owner, session, payload }) {
+    const token = await getAuthToken();
+    if (state.userAuthId !== owner || session !== currentSession()) return false;
+    if (session && session.status !== 'ready') return false;
+
+    // The preceding request can advance the revision while this one waits.
+    // A missing session can only attempt an insert, never an update.
+    const { body, bytes, warning } = await prepareSaveRequest({ ...payload, baseRevision: session?.revision ?? null });
+    // Compression can yield while the player signs out or another tab saves.
+    if (state.userAuthId !== owner || session !== currentSession() || (session && session.status !== 'ready')) return false;
+    if (warning) return warnSaveSize(session, warning);
+    const response = await fetch('/api/saveGame', {
+        method: 'POST',
+        keepalive: bytes <= 60000,
+        headers: {
+            'Content-Type': 'application/json',
+            'Authorization': `Bearer ${token}`
+        },
+        body
+    });
+    if (!response.ok) {
+        if (response.status === 413) return warnSaveSize(session, SIZE_WARNING);
+        if (response.status === 409 || response.status === 428) {
+            // Character creation may already have cleared the active life.
+            blockConflictingSave(session, payload.game_data.slots?.[payload.slotId]?.data);
+        }
+        console.error('Cloud save failed:', response.status);
+        return false;
+    }
+
+    if (session) {
+        const receipt = await response.json?.();
+        if (currentSession() !== session) return false;
+        delete session.sizeWarning;
+        if (receipt?.revision) acknowledgeRevision(session, receipt.revision);
+        session.onSaved?.();
+        delete session.onSaved;
+    }
+    return true;
+}
+
 // Serialize writes so an earlier request can never finish over newer progress.
 // A queued batch owns its payload even if character creation clears gameState.
 async function drainSaves() {
@@ -122,35 +170,18 @@ async function drainSaves() {
     while (queuedSave) {
         const batch = queuedSave;
         queuedSave = null;
-        let success = false;
         try {
-            const token = await getAuthToken();
-            if (state.userAuthId === batch.owner) {
-                const bytes = typeof TextEncoder !== 'undefined'
-                    ? new TextEncoder().encode(batch.body).length
-                    : new Blob([batch.body]).size;
-                const response = await fetch('/api/saveGame', {
-                    method: 'POST',
-                    keepalive: bytes <= 60000,
-                    headers: {
-                        'Content-Type': 'application/json',
-                        'Authorization': `Bearer ${token}`
-                    },
-                    body: batch.body
-                });
-                success = response.ok;
-                if (!success) console.error('Cloud save failed:', response.status);
-            }
+            batch.resolve(await sendBatch(batch));
         } catch (error) {
             console.error('Cloud save failed:', error);
+            batch.resolve(false);
         }
-        batch.resolve(success);
     }
     saving = false;
 }
 
-function createSaveBatch(owner, body) {
-    const batch = { owner, body };
+function createSaveBatch(owner, payload) {
+    const batch = { owner, payload, session: currentSession() };
     batch.promise = new Promise(resolve => { batch.resolve = resolve; });
     return batch;
 }
@@ -159,30 +190,30 @@ function enqueueCloudSave() {
     const owner = state.userAuthId;
     if (!owner || !state.gameState?.user) return Promise.resolve(false);
 
-    let body;
+    let payload;
     try {
         const data = buildCloudSavePayload(state.gameState);
-        body = JSON.stringify({
+        payload = {
             auth0_id: owner,
             email: state.userEmail,
             slotId: data.activeSlotId,
             game_data: data
-        });
+        };
     } catch (error) {
         console.error('Unable to prepare cloud save:', error);
         return Promise.resolve(false);
     }
 
-    return queueWrite(owner, body);
+    return queueWrite(owner, payload);
 }
 
-function queueWrite(owner, body) {
-    if (queuedSave?.owner === owner) {
-        queuedSave.body = body;
+function queueWrite(owner, payload) {
+    if (queuedSave?.owner === owner && queuedSave.session === currentSession()) {
+        queuedSave.payload = payload;
         return queuedSave.promise;
     }
     if (queuedSave) queuedSave.resolve(false);
-    const batch = createSaveBatch(owner, body);
+    const batch = createSaveBatch(owner, payload);
     queuedSave = batch;
     drainSaves();
     return batch.promise;
@@ -193,7 +224,7 @@ function sendPendingSave() {
     const pending = debouncedSave;
     debouncedSave = null;
     const result = enqueueCloudSave();
-    if (pending) pending.resolve(pending.owner === state.userAuthId ? result : false);
+    if (pending) pending.resolve(pending.owner === state.userAuthId && pending.session === currentSession() ? result : false);
     return result;
 }
 
@@ -209,6 +240,8 @@ export async function saveGame(immediate = false, slotName = null) {
     if (!state.gameState?.user) return false;
     const local = saveToSlot(null, slotName);
     if (!state.userAuthId) return local?.success === true;
+    const session = currentSession();
+    if (local?.conflict || (session && session.status !== 'ready')) return false;
 
     // In test environment, skip cloud network unless fetch is explicitly mocked
     if (isTestEnv && !(typeof globalThis.fetch === 'function' && (globalThis.fetch._isMockFunction || globalThis.fetch.mock !== undefined))) {
@@ -218,12 +251,12 @@ export async function saveGame(immediate = false, slotName = null) {
     if (immediate) return sendPendingSave();
 
     clearTimeout(debounceTimer);
-    if (debouncedSave?.owner !== state.userAuthId) {
+    if (debouncedSave?.owner !== state.userAuthId || debouncedSave.session !== session) {
         debouncedSave?.resolve(false);
         debouncedSave = createSaveBatch(state.userAuthId);
     }
     debounceTimer = setTimeout(() => {
-        if (debouncedSave.owner === state.userAuthId) {
+        if (debouncedSave.owner === state.userAuthId && debouncedSave.session === currentSession()) {
             sendPendingSave();
         } else {
             debouncedSave.resolve(false);
@@ -262,54 +295,85 @@ export async function syncPurchasesFromCloud(expectedPackId = null, showNotifica
     if (!state.userAuthId || !state.auth0Client) return;
 
     const owner = state.userAuthId;
-    const maxRetries = expectedPackId ? 4 : 1;
-    const retryDelay = 2500; // ms between retries
+    const session = state.saveSession;
+    const previous = state.verifiedPurchases;
+    // A manual restore or confirmed purchase supersedes an older background read.
+    const isCurrent = () => state.userAuthId === owner && state.saveSession === session &&
+        state.verifiedPurchases === previous;
+    const expected = canonicalPackId(expectedPackId);
+    const before = new Set(previous || []);
+    const maxRetries = expected ? 4 : 1;
 
+    let ids = null;
     for (let attempt = 1; attempt <= maxRetries; attempt++) {
+        if (!isCurrent()) return;
         try {
             const authToken = await getAuthToken();
-            if (state.userAuthId !== owner) return;
+            if (!isCurrent() || !authToken) return;
             const response = await fetch('/api/getPurchases', {
                 headers: { 'Authorization': `Bearer ${authToken}` }
             });
-
-            if (response.ok) {
-                const data = await response.json();
-                if (state.userAuthId !== owner) return;
-                if (!Array.isArray(data?.purchases)) return;
-                const serverPurchases = data.purchases;
-                const verifiedPurchases = (expectedPackId && !serverPurchases.includes(expectedPackId))
-                    ? [...serverPurchases, expectedPackId]
-                    : serverPurchases;
-                const before = (state.verifiedPurchases || []).length;
-                setVerifiedPurchases(verifiedPurchases);
-                resolveAdState(verifiedPurchases);
-                const newCount = verifiedPurchases.length - before;
-
-                // If we're waiting for a specific pack and it's now present on the server, or we're not waiting for anything
-                if (!expectedPackId || serverPurchases.includes(expectedPackId)) {
-                    if (newCount > 0 && showNotification) {
-                        UI.showModal("Purchase Activated!", `${newCount} new pack(s) have been unlocked and synced to your account.`);
-                    }
-                    console.log(`Purchase sync complete (attempt ${attempt}): ${verifiedPurchases.length} total packs.`);
-                    return;
-                }
+            const data = response.ok ? await response.json() : null;
+            if (!isCurrent()) return;
+            if (Array.isArray(data?.purchases)) {
+                ids = uniquePackIds(data.purchases);
+                if (!expected || ids.includes(expected)) break;
             }
         } catch (err) {
             console.warn(`Purchase sync attempt ${attempt} failed:`, err);
         }
-
-        // If we're waiting for a specific pack and haven't found it, wait and retry
-        if (attempt < maxRetries && expectedPackId) {
-            console.log(`Pack "${expectedPackId}" not found yet. Retrying in ${retryDelay}ms (attempt ${attempt}/${maxRetries})...`);
-            await new Promise(resolve => setTimeout(resolve, retryDelay));
+        if (attempt < maxRetries && isCurrent()) {
+            await new Promise(resolve => setTimeout(resolve, 2500));
         }
     }
 
-    // Final fallback: even if the expected pack wasn't found
-    if (expectedPackId && showNotification) {
-        UI.showModal("Purchase Processing", "Your payment was received! If your pack isn't active yet, use 'Restore Purchases' in the Store in a moment.");
+    if (!isCurrent()) return;
+    const pending = expected && !ids?.includes(expected);
+    if (ids) {
+        // A polling target alone is never proof of ownership.
+        if (pending && before.has(expected)) ids.push(expected);
+        setVerifiedPurchases(ids);
+        resolveAdState(ids);
+        if (typeof document !== 'undefined' && document.getElementById('store-tab-nav')) {
+            const { renderStoreScreen } = await import('../features/store/storeScreen.js');
+            if (state.saveSession !== session || state.userAuthId !== owner) return;
+            if (document.getElementById('store-tab-nav')) renderStoreScreen();
+        }
     }
+
+    if (!showNotification) return;
+    const newCount = ids?.filter(id => !before.has(id)).length;
+    if (pending) {
+        UI.showModal("Purchase Processing", "We couldn't confirm this pack yet. Try Restore Purchases in the Store in a moment.");
+    } else if (newCount) {
+        UI.showModal("Purchase Activated!", `${newCount} new pack(s) have been unlocked and synced to your account.`);
+    }
+}
+
+function purchaseActionButton(packId) {
+    if (!state.gameState?.user) return '';
+    const actions = {
+        instant_diplomas: ['renderInstantDiplomaHub', 'Open Instant Diploma Hub', 'fa-graduation-cap', 'bg-blue-600 hover:bg-blue-500 text-white'],
+        vip_supporter: ['renderVipLoungeModal', 'Open VIP Lounge', 'fa-crown', 'bg-amber-400 hover:bg-amber-300 text-slate-950'],
+        god_mode: ['openGodModeHubModal', 'Open God Mode Editor', 'fa-bolt', 'bg-amber-500 hover:bg-amber-400 text-slate-950'],
+        time_machine: ['openSaveSlotManager', 'Open Time Machine Slots', 'fa-hourglass-half', 'bg-cyan-600 hover:bg-cyan-500 text-white'],
+        mafia_syndicate: ['renderActivities', 'Open Work Hub', 'fa-briefcase', 'bg-red-600 hover:bg-red-500 text-white'],
+        politician_pack: ['openPoliticianHub', 'Open Politics Hub', 'fa-landmark', 'bg-amber-500 hover:bg-amber-400 text-slate-950'],
+        athlete_pack: ['renderActivities', 'Open Work Hub', 'fa-football-ball', 'bg-emerald-600 hover:bg-emerald-500 text-white']
+    };
+    const config = actions[canonicalPackId(packId)];
+    if (!Array.isArray(config)) return '';
+    const [action, label, icon, colors] = config;
+    const offer = packId === 'athlete_pack' && GameLogic.currentProInvite(state.gameState.user);
+    const target = offer ? 'proRecruitment' : action;
+    if (!checkNavigationLock(state.gameState, target).allowed) return '';
+    // Pro recruitment already dismisses the confirmation when resuming an offer.
+    const attrs = offer ? 'data-args="returnFromStore"' : 'data-dismiss-modal';
+    return `
+        <button data-action="${target}" ${attrs} class="w-full ${colors} font-bold py-3 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg">
+            <i class="fas ${icon}"></i> ${offer ? 'Review Pro Contract' : label}
+        </button>
+    `;
 }
 
 /**
@@ -317,6 +381,7 @@ export async function syncPurchasesFromCloud(expectedPackId = null, showNotifica
  * @param {string} packId
  */
 export async function showPurchaseSuccessModal(packId) {
+    const { userAuthId, saveSession } = state;
     let pack = null;
     try {
         const storeMod = await import('../features/store/storeScreen.js');
@@ -325,6 +390,7 @@ export async function showPurchaseSuccessModal(packId) {
         }
     } catch (e) {}
 
+    if (state.userAuthId !== userAuthId || state.saveSession !== saveSession || saveSession?.status === 'conflict') return;
     if (packId === 'vip_supporter') {
         onVipPurchased();
     }
@@ -335,46 +401,7 @@ export async function showPurchaseSuccessModal(packId) {
         ? '⭐ VIP Supporter — Ad-Free Active. Your 100% ad-free experience is now active.'
         : (pack?.desc || 'Your purchase was successful and your new features are now active on your account.');
 
-    // Action button customization based on pack
-    let actionBtnHtml = '';
-    if (packId === 'instant_diplomas') {
-        actionBtnHtml = `
-            <button data-action="renderInstantDiplomaHub" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-3 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-blue-500/20">
-                <i class="fas fa-graduation-cap"></i> Open Instant Diploma Hub
-            </button>
-        `;
-    } else if (packId === 'vip_supporter') {
-        actionBtnHtml = `
-            <button data-action="renderVipLoungeModal" class="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black py-3 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20">
-                <i class="fas fa-crown"></i> Open VIP Lounge
-            </button>
-        `;
-    } else if (packId === 'god_mode') {
-        actionBtnHtml = `
-            <button data-action="openGodModeHubModal" class="w-full bg-gradient-to-r from-amber-500 to-yellow-500 hover:from-amber-400 hover:to-yellow-400 text-slate-950 font-black py-3 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-amber-500/20">
-                <i class="fas fa-bolt"></i> Open God Mode Editor
-            </button>
-        `;
-    } else if (packId === 'time_machine') {
-        actionBtnHtml = `
-            <button data-action="openSaveSlotManager" class="w-full bg-cyan-600 hover:bg-cyan-500 text-white font-bold py-3 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-cyan-500/20">
-                <i class="fas fa-hourglass-half"></i> Open Time Machine Slots
-            </button>
-        `;
-    } else if (packId === 'mafia_syndicate' || packId === 'mafia_expansion') {
-        actionBtnHtml = `
-            <button data-action="renderCrimeDashboard" class="w-full bg-red-600 hover:bg-red-500 text-white font-bold py-3 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-red-500/20">
-                <i class="fas fa-user-ninja"></i> Open Underworld Hub
-            </button>
-        `;
-    } else if (packId === 'athlete_pack') {
-        const offer = GameLogic.currentProInvite(state.gameState?.user);
-        actionBtnHtml = `
-            <button ${offer ? 'data-action="proRecruitment" data-args="returnFromStore"' : 'data-action="renderActivities"'} class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-bold py-3 rounded-xl text-sm transition flex items-center justify-center gap-2 shadow-lg shadow-emerald-500/20">
-                <i class="fas fa-football-ball"></i> ${offer ? 'Review Pro Contract' : 'Open Pro Sports Hub'}
-            </button>
-        `;
-    }
+    const actionBtnHtml = purchaseActionButton(packId);
 
     const safeTitle = Utils.escapeHtml(title);
     const safeDesc = Utils.escapeHtml(desc);
@@ -568,64 +595,28 @@ export function showCloudLoadRecoveryModal({ title, message, errorType = 'networ
     }
 }
 
-// --- RESET GAME PIPELINE ---
+// Keep the active slot intact until submitCharacter replaces it. Backing
+// out of creation or closing the page must not delete any saved life.
 export async function resetGame() {
-    console.log("Resetting game state...");
-    if (typeof UI !== 'undefined' && typeof UI.closeAllModals === 'function') {
-        UI.closeAllModals();
-    }
-    UI.resetHeader();
-
-    UI.renderScreen(`
-        <div class="fade-in max-w-md mx-auto h-full flex flex-col justify-center items-center text-center px-4">
-            <i class="fas fa-circle-notch fa-spin text-6xl text-slate-500 mb-6"></i>
-            <h1 class="text-2xl font-bold text-white mb-2">Obliterating the Past...</h1>
-            <p class="text-slate-400">Preparing your next life.</p>
-        </div>
-    `);
-
+    const session = currentSession();
+    if (session && !['ready', 'offline'].includes(session.status)) return;
+    UI.closeAllModals?.();
     clearTimeout(debounceTimer);
     debouncedSave?.resolve(false);
     debouncedSave = null;
     queuedSave?.resolve(false);
     queuedSave = null;
 
-    // 1. Destroy local state & wipe all local save keys
+    if (state.userAuthId) getUnlockedAchievements();
+    const pending = state.gameState?.user ? saveGame(true) : null;
+    if (session?.status === 'conflict') return;
+    if (!state.userAuthId && pending && !(await pending)) return;
+    UI.resetHeader();
+    state.pendingNewSlotId = null;
     state.gameState = null;
-    state.slotBackup = null;
     try {
-        localStorage.removeItem('life_game_slots');
-        localStorage.removeItem('life_game_save');
         localStorage.removeItem('life_game_achievements');
-    } catch (e) {}
-    if (Utils && Utils.guestStorage && typeof Utils.guestStorage.clearSave === 'function') {
-        Utils.guestStorage.clearSave();
-    }
-
-    // 2. Handle Guest Reset
-    if (!state.userAuthId) {
-        console.log("Guest save wiped.");
-        
-        // Route guests back to login so they can choose to authenticate or play as guest again
-        if (typeof renderLoginScreen === "function") {
-            renderLoginScreen();
-            return;
-        }
-    } 
-    // 3. Handle Authenticated User Reset
-    else {
-        console.log("Wiping Cloud Save...");
-        // Reset must follow any in-flight autosave, or it can be overwritten.
-        const saved = await queueWrite(state.userAuthId, JSON.stringify({
-            auth0_id: state.userAuthId,
-            email: state.userEmail,
-            game_data: { accountAchievements: getUnlockedAchievements() }
-        }));
-        if (!saved) UI.showModal("Cloud Reset Failed", "Your previous life may still be saved in the cloud.");
-    }
-
-    // 4. Route authenticated users to Character Creation
-    if (typeof renderCharCreation === "function") {
-        renderCharCreation();
-    }
-};
+    } catch {}
+    await renderCharCreation();
+    await pending;
+}

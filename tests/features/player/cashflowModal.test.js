@@ -1,3 +1,4 @@
+import { Utils } from '../../../public/src/ui/utils.js';
 import { GameLogic } from '../../../public/src/core/gameLogic.js';
 import { state } from '../../../public/src/core/state.js';
 import { openCashflowModal, openPlayerOverviewModal, switchCashflowTab } from '../../../public/src/features/player/playerOverviewScreen.js';
@@ -106,6 +107,8 @@ describe('Feature 1.1: Cashflow & Net Worth Breakdown Modal', () => {
         expect(exp('diet_gym').monthly).toBe(500);
         expect(exp('child_support').monthly).toBe(500);
         expect(exp('insurance').monthly).toBe(27);
+        expect(exp('insurance').annual).toBe(330);
+        expect(cashflow.annualOutflow).toBe(cashflow.expenseItems.reduce((sum, item) => sum + item.annual, 0));
 
         // Outflow must equal the canonical engine (including progressive taxes)
         expect(cashflow.monthlyOutflow).toBe(GameLogic.calculateUserMonthlyOutflow(user));
@@ -135,6 +138,59 @@ describe('Feature 1.1: Cashflow & Net Worth Breakdown Modal', () => {
         expect(netWorth.totalLiabilities).toBe(5000);
         expect(netWorth.netWorth).toBe(-5000);
         expect(netWorth.liabilityItems.find(i => i.id === 'bank_overdraft').value).toBe(5000);
+    });
+
+    test('overview, dashboard and ledger include the same household income without changing loan eligibility', () => {
+        const user = {
+            username: 'Taylor', age: 34, health: 100, city: 'New York', money: 15000,
+            jobTitle: 'Teacher', jobSalary: 60001,
+            assets: [{ category: 'property', isRented: true, tenant: { monthlyRent: 2000, renewalPending: true } }],
+            investments: {
+                savings: 40000, stocks: { ABC: { shares: 500 } },
+                stockMarket: [{ symbol: 'ABC', price: 100, dividendYield: 0.04 }]
+            },
+            relationships: [{ name: 'Jo', category: 'spouse', age: 33, income: 120000 }]
+        };
+        state.gameState = { user };
+        const { cashflow } = GameLogic.calculateFinancialBreakdown(user);
+        expect(cashflow.monthlyIncome).toBe(5000 + 5000 + 117 + 167);
+        expect(cashflow.annualIncome).toBe(60001 + 60000 + 1400 + 2000);
+        expect(cashflow.monthlyIncome).toBe(cashflow.incomeItems.reduce((sum, item) => sum + item.monthly, 0));
+        expect(GameLogic.calculateUserMonthlyIncome(user)).toBe(cashflow.monthlyIncome);
+        expect(GameLogic.canAffordAutoLoan(user, 2200)).toMatchObject({ allowed: false, monthlyIncome: 5000 });
+        expect(GameLogic.canAffordMortgage(user, 2200)).toMatchObject({ allowed: false, monthlyIncome: 5000 });
+        openPlayerOverviewModal();
+        const grid = document.querySelector('[data-action="openCashflowModal"]').textContent;
+        expect(grid).toContain(Utils.formatMoney(cashflow.monthlyIncome) + '/mo');
+        expect(grid).toContain(Utils.formatMoney(cashflow.annualIncome) + '/yr');
+        openCashflowModal();
+        expect(document.getElementById('modal-content').textContent).toContain(Utils.formatMoney(cashflow.monthlyIncome) + '/mo');
+        expect(user.relationships[0].occupation).toBeUndefined();
+    });
+
+    test('income previews leave incomplete NPCs alone and never count a deceased spouse', () => {
+        const user = { relationships: [
+            { name: 'Lee', category: 'spouse', age: 31, isDead: true, income: 96000 },
+            { name: 'Robin', category: 'spouse', age: 32 }
+        ] };
+        const before = JSON.stringify(user);
+        expect(GameLogic.calculateUserMonthlyIncome(user)).toBe(0);
+        expect(GameLogic.calculateFinancialBreakdown(user).cashflow.monthlyIncome).toBe(0);
+        expect(JSON.stringify(user)).toBe(before);
+    });
+
+    test('managed rent uses the same fee in the line items, total and income projection', () => {
+        const user = {
+            propertyManager: { hired: true },
+            assets: [1005, 1005].map(monthlyRent => ({
+                category: 'property', isRented: true, tenant: { monthlyRent, renewalPending: true }
+            }))
+        };
+        const { cashflow } = GameLogic.calculateFinancialBreakdown(user);
+        const rent = cashflow.incomeItems.find(item => item.id === 'rental_income');
+        expect(rent.monthly).toBe(1809);
+        expect(rent.details.reduce((sum, row) => sum + row.monthly, 0)).toBe(1809);
+        expect(GameLogic.calculateUserMonthlyIncome(user)).toBe(1809);
     });
 
     test('openCashflowModal renders the itemized ledger in the modal DOM', () => {

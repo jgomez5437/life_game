@@ -1,6 +1,7 @@
+import { processLoanYear } from './loanPayments.js';
 import { addLog, state } from '../state.js';
 import { isAlive } from './playerStatsLogic.js';
-import { calculateUserMonthlyIncome } from './cashflowTaxLogic.js';
+import { calculateLoanMonthlyIncome } from './cashflowTaxLogic.js';
 import { calculatePropertyMonthlyOutflow } from './landlordTenantLogic.js';
 
 export const VEHICLE_TYPES = {
@@ -128,7 +129,7 @@ export function canAffordAutoLoan(user, newMonthlyPayment, options = {}) {
     if (!isAlive(user)) {
         return { allowed: false, ratio: 1, monthlyIncome: 0, reason: 'Cannot finance a vehicle while dead or at 0 HP.' };
     }
-    const monthlyIncome = calculateUserMonthlyIncome(user);
+    const monthlyIncome = calculateLoanMonthlyIncome(user);
     if (monthlyIncome <= 0) {
         return { allowed: false, ratio: 1, monthlyIncome: 0, reason: 'You need monthly income from a job or business to qualify for an auto loan.' };
     }
@@ -205,7 +206,20 @@ export function simulateVehicleMarket(options = {}) {
     return marketForce;
 }
 
+export function processAutoLoanPayments(user) {
+    if (!Array.isArray(user?.assets)) return;
+    for (const asset of user.assets) {
+        if (asset?.category !== 'vehicle' || !(asset.loan?.remainingBalance > 0)) continue;
+        user.money = (Number(user.money) || 0) - processLoanYear(asset.loan);
+        if (asset.loan.remainingBalance <= 0) {
+            addLog(`Fully paid off your auto loan for ${asset.name}!`, 'good');
+            asset.loan = null;
+        }
+    }
+}
+
 export function updateOwnedVehicles(user, marketForce) {
+    processAutoLoanPayments(user);
     if (!user?.assets || !Array.isArray(user.assets)) return;
 
     user.assets.forEach(asset => {
@@ -253,42 +267,6 @@ export function updateOwnedVehicles(user, marketForce) {
             newValue = Math.floor(newValue * 0.85);
         }
         asset.value = Math.max(100, valueFloor, newValue);
-
-        // Auto Loan Payments
-        if (asset.loan && asset.loan.remainingBalance > 0) {
-            const annualRate = asset.loan.annualRate || 0.065;
-            const monthlyRate = annualRate / 12;
-            let loanPaid = 0;
-
-            for (let month = 0; month < 12; month++) {
-                if (asset.loan.remainingBalance <= 0) break;
-                const interest = asset.loan.remainingBalance * monthlyRate;
-                const payoff = asset.loan.remainingBalance + interest;
-                let payment = Math.max(0, Number(asset.loan.monthlyPayment) || 0);
-                if (payment <= interest) {
-                    payment = Math.ceil(interest) + 1;
-                }
-
-                if (payoff <= payment) {
-                    payment = Math.round(payoff);
-                    asset.loan.remainingBalance = 0;
-                    loanPaid += payment;
-                    break;
-                } else {
-                    const principal = payment - interest;
-                    asset.loan.remainingBalance -= principal;
-                    loanPaid += payment;
-                }
-            }
-
-            asset.loan.remainingBalance = Math.max(0, Math.round(asset.loan.remainingBalance));
-            user.money = (Number(user.money) || 0) - Math.round(loanPaid);
-
-            if (asset.loan.remainingBalance <= 0) {
-                addLog(`Fully paid off your auto loan for ${asset.name}!`, 'good');
-                asset.loan = null;
-            }
-        }
 
         // Auto Insurance Policy Fee
         if (asset.insured) {

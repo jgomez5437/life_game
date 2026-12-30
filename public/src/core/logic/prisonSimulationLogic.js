@@ -1,7 +1,7 @@
 import { endSchoolActivities } from '../schoolActivitiesData.js';
 import { Utils } from '../../ui/utils.js';
 import { AvatarLogic } from '../avatarLogic.js';
-import { clampStat, adjustStat, isAlive } from './playerStatsLogic.js';
+import { clampStat, adjustStat, hasDeathRecord, isAlive } from './playerStatsLogic.js';
 import { getSkillXp } from './educationSkillsLogic.js';
 import { checkMortality } from './healthMortalityLogic.js';
 import { calculateInheritance, calculateSpousalLifeInsurance, breakUpWithPartner } from './relationshipsNpcLogic.js';
@@ -212,6 +212,7 @@ export function processPrisonAgeUp(user) {
     if (Array.isArray(user.relationships)) {
         for (let i = user.relationships.length - 1; i >= 0; i--) {
             const rel = user.relationships[i];
+            if (!rel || hasDeathRecord(rel)) continue;
             rel.age++;
             const milestoneMsg = progressNPCOccupation(rel, user.age, user.city || null);
             if (milestoneMsg) events.push(milestoneMsg);
@@ -257,7 +258,7 @@ export function processPrisonAgeUp(user) {
                 rel.status = Math.max(0, (rel.status ?? 50) - 8);
             }
         }
-        const spouse = user.relationships.find(r => r.category === 'spouse' || r.category === 'partner');
+        const spouse = user.relationships.find(r => isAlive(r) && (r.category === 'spouse' || r.category === 'partner'));
         if (spouse && spouse.status < 30 && Math.random() < 0.25) {
             breakUpWithPartner(user, spouse);
             events.push(`Your partner ${spouse.name} filed for divorce/breakup while you were incarcerated.`);
@@ -294,7 +295,8 @@ export function processPrisonAgeUp(user) {
         }
     }
 
-    // 8. Release Check
+    // 8. A lethal final year must not award gate money or restore a career.
+    if (!isAlive(user)) return { released: false, events };
     if (user.prisonSentenceRemaining <= 0) {
         user.inPrison = false;
         user.money = (user.money || 0) + 250;

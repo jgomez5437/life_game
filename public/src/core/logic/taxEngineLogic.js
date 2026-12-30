@@ -122,6 +122,31 @@ export function calculateCapitalGainsTax(profitAmount, country = 'United States'
     return Math.round(profit * rate);
 }
 
+// Forecasts are used by the financial screens. At year-end even a payment
+// of zero must take precedence over the current salary or projected return.
+function paidOrProjected(paid, projected) {
+    return Number.isFinite(paid) && paid >= 0 ? Math.round(paid) : projected;
+}
+
+export function projectInvestmentIncome(user) {
+    const { stockMarket, stocks, savings } = user.investments || {};
+    let dividendsAnnual = 0;
+    let dividendStockCount = 0;
+    if (Array.isArray(stockMarket) && stocks) {
+        for (const stock of stockMarket) {
+            const holding = stocks[stock?.symbol];
+            if (!(holding?.shares > 0 && stock?.dividendYield > 0)) continue;
+            const dividend = Math.floor(holding.shares * stock.price * stock.dividendYield);
+            if (dividend > 0) {
+                dividendsAnnual += dividend;
+                dividendStockCount++;
+            }
+        }
+    }
+    const savingsInterestAnnual = Number.isFinite(savings) && savings > 0 ? Math.floor(savings * savingsRate(user)) : 0;
+    return { dividendsAnnual, dividendStockCount, savingsInterestAnnual };
+}
+
 export function calculateAnnualTaxBreakdown(user, options = {}) {
     if (!user || !isAlive(user) || (user.age || 0) < 18) {
         return {
@@ -143,48 +168,20 @@ export function calculateAnnualTaxBreakdown(user, options = {}) {
     if (user.inPrison) return annualTotals(creatorIncome, 0, country, policyMod);
     const assets = Array.isArray(user.assets) ? user.assets : [];
 
-    // Unreported Mafia syndicate earnings are excluded from legal income tax
-    let jobAnnual = (user.jobTitle && user.jobSalary > 0 && user.careerTrack !== 'mafia_syndicate')
-        ? Math.round(user.jobSalary)
-        : 0;
-    if (typeof options?.jobAnnualOverride === 'number' && options.jobAnnualOverride >= 0) {
-        jobAnnual = Math.round(options.jobAnnualOverride);
-    }
-    let ceoAnnual = (user.hasBusiness && user.ceoSalary > 0)
-        ? Math.round(user.ceoSalary) * 12
-        : 0;
-    if (typeof options?.ceoAnnualOverride === 'number' && Number.isFinite(options.ceoAnnualOverride) && options.ceoAnnualOverride >= 0) {
-        ceoAnnual = Math.round(options.ceoAnnualOverride);
-    }
-    const pensionAnnual = (user.isRetired && user.retirementPension > 0)
-        ? Math.round(user.retirementPension)
-        : 0;
+    // Unreported syndicate earnings are excluded from legal income tax.
+    const jobAnnual = paidOrProjected(options?.jobAnnualOverride,
+        user.jobTitle && user.jobSalary > 0 && user.careerTrack !== 'mafia_syndicate' ? Math.round(user.jobSalary) : 0);
+    const ceoAnnual = paidOrProjected(options?.ceoAnnualOverride,
+        user.hasBusiness && user.ceoSalary > 0 ? Math.round(user.ceoSalary) * 12 : 0);
+    const pension = user.isRetired && user.retirementPension > 0 ? Math.round(user.retirementPension) : 0;
     const pol = user.politicalCareer;
-    const formerHeadStipend = (pol?.retiredHeadOfState && pol?.headOfStatePensionGranted && !user.isRetired && user.careerTrack !== 'politician')
-        ? 200000
-        : 0;
-    let rentalAnnual = calculateTotalRentalIncome(assets, user) * 12;
-    if (typeof options?.rentalAnnualOverride === 'number' && Number.isFinite(options.rentalAnnualOverride) && options.rentalAnnualOverride >= 0) {
-        rentalAnnual = Math.round(options.rentalAnnualOverride);
-    }
-
-    let dividendsAnnual = 0;
-    if (user.investments && Array.isArray(user.investments.stockMarket) && user.investments.stocks) {
-        user.investments.stockMarket.forEach(stock => {
-            const holding = user.investments.stocks[stock.symbol];
-            if (holding && holding.shares > 0 && stock.dividendYield > 0) {
-                const div = Math.floor(holding.shares * stock.price * stock.dividendYield);
-                if (div > 0) dividendsAnnual += div;
-            }
-        });
-    }
-
-    const savingsBalance = (user.investments && typeof user.investments.savings === 'number' && user.investments.savings > 0)
-        ? user.investments.savings
-        : 0;
-    const savingsInterestAnnual = savingsBalance > 0 ? Math.floor(savingsBalance * savingsRate(user)) : 0;
-
-    const taxableIncome = creatorIncome + jobAnnual + ceoAnnual + pensionAnnual + formerHeadStipend + rentalAnnual + dividendsAnnual + savingsInterestAnnual;
+    const stipend = pol?.retiredHeadOfState && pol?.headOfStatePensionGranted && !user.isRetired &&
+        user.careerTrack !== 'politician' ? 200000 : 0;
+    const retirementAnnual = paidOrProjected(options?.retirementAnnualOverride, pension + stipend);
+    const rentalAnnual = paidOrProjected(options?.rentalAnnualOverride, calculateTotalRentalIncome(assets, user) * 12);
+    const { dividendsAnnual, savingsInterestAnnual } = projectInvestmentIncome(user);
+    const investmentAnnual = paidOrProjected(options?.investmentAnnualOverride, dividendsAnnual + savingsInterestAnnual);
+    const taxableIncome = creatorIncome + jobAnnual + ceoAnnual + retirementAnnual + rentalAnnual + investmentAnnual;
     const propertyTax = calculateAnnualPropertyTax(assets, country, policyMod);
     return annualTotals(taxableIncome, propertyTax, country, policyMod);
 }

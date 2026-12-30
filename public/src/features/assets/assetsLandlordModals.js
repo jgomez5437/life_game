@@ -129,9 +129,10 @@ export const processNextTenantDefaultEvent = () => {
         return;
     }
 
-    const property = (user && user.assets || []).find(a => a.id === event.propertyId);
+    const property = (user.assets || []).find(a => a && String(a.id) === String(event.propertyId));
 
-    if (!property || !property.isRented || !property.tenant || (event.tenantId && property.tenant.id !== event.tenantId)) {
+    if (!property || !property.isRented || !property.tenant ||
+        (event.tenantId != null && String(property.tenant.id) !== String(event.tenantId))) {
         queue.shift();
         processNextTenantDefaultEvent();
         return;
@@ -150,7 +151,7 @@ export const processNextTenantDefaultEvent = () => {
         : '';
 
     const safeEventPropId = Utils.escapeHtml(String(event.propertyId));
-    const safeEventTenantId = Utils.escapeHtml(String(event.tenantId || ''));
+    const safeEventTenantId = Utils.escapeHtml(String(event.tenantId ?? ''));
 
     if (event.eventType === 'lease_expiration') {
         const modalHtml = `
@@ -170,12 +171,12 @@ export const processNextTenantDefaultEvent = () => {
                 </div>
 
                 <div class="space-y-2">
-                    <button type="button" data-action="renewLeaseSameRate" data-args="${safeEventPropId}, '${safeEventTenantId}', ${event.requestedYears}, ${event.currentRent}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <button type="button" data-action="renewLeaseSameRate" data-args="${safeEventPropId}, '${safeEventTenantId}'" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                         <span><i class="fas fa-file-contract mr-1.5"></i>Same Rate (${Utils.formatMoney(event.currentRent)}/mo)</span>
                         <span class="text-[11px] text-blue-200">${event.requestedYears}-Yr</span>
                     </button>
 
-                    <button type="button" data-action="renewLeaseWithIncrease" data-args="${safeEventPropId}, '${safeEventTenantId}', ${event.requestedYears}, ${event.increasedRent}" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <button type="button" data-action="renewLeaseWithIncrease" data-args="${safeEventPropId}, '${safeEventTenantId}'" class="w-full bg-green-600 hover:bg-green-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                         <span><i class="fas fa-chart-line mr-1.5"></i>+5% Increase (${Utils.formatMoney(event.increasedRent)}/mo)</span>
                         <span class="text-[11px] text-green-200">Offer</span>
                     </button>
@@ -212,7 +213,7 @@ export const processNextTenantDefaultEvent = () => {
                 </div>
 
                 <div class="space-y-2">
-                    <button type="button" data-action="demandTenantRepairPayment" data-args="${safeEventPropId}, '${safeEventTenantId}', ${event.repairCost}" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
+                    <button type="button" data-action="demandTenantRepairPayment" data-args="${safeEventPropId}, '${safeEventTenantId}'" class="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-2.5 rounded-xl text-xs flex items-center justify-between px-3.5 transition">
                         <span><i class="fas fa-wrench mr-1.5"></i>Ask to Pay Repairs</span>
                         <span class="text-[11px] text-blue-200">Attempt Recovery</span>
                     </button>
@@ -278,10 +279,21 @@ export const processNextTenantDefaultEvent = () => {
     });
 };
 
-export const demandTenantRepairPayment = (propertyId, tenantId, repairCost) => {
+// A delayed or repeated action must never consume a different tenant's decision.
+function takeTenantEvent(types, propertyId, tenantId) {
+    const queue = state.gameState?.pendingTenantEvents;
+    const event = queue?.[0];
+    if (!event || !types.includes(event.eventType) || String(event.propertyId) !== String(propertyId)) return null;
+    if (tenantId != null && event.tenantId != null && String(event.tenantId) !== String(tenantId)) return null;
+    return queue.shift();
+}
+
+export const demandTenantRepairPayment = (propertyId, tenantId) => {
     const user = state.gameState.user;
-    const queue = state.gameState.pendingTenantEvents || [];
-    const event = queue.shift();
+    const event = takeTenantEvent(['damage'], propertyId, tenantId);
+    if (!event) return;
+    const { repairCost } = event;
+    propertyId = event.propertyId;
 
     const roll = Math.random();
     UI.closeAllModals();
@@ -301,8 +313,9 @@ export const demandTenantRepairPayment = (propertyId, tenantId, repairCost) => {
 
 export const forgiveTenantDamage = (propertyId, tenantId) => {
     const user = state.gameState.user;
-    const queue = state.gameState.pendingTenantEvents || [];
-    const event = queue.shift();
+    const event = takeTenantEvent(['damage'], propertyId, tenantId);
+    if (!event) return;
+    propertyId = event.propertyId;
 
     const prop = (user.assets || []).find(a => a.id === propertyId);
     if (prop) prop.condition = Math.max(0, (prop.condition ?? 100) - 10);
@@ -341,8 +354,8 @@ export const demandTenantRentPayment = (propertyId, tenantId) => {
 };
 
 export const forgiveTenantRent = (propertyId, tenantId) => {
-    const queue = state.gameState.pendingTenantEvents || [];
-    const event = queue.shift();
+    const event = takeTenantEvent(['overdue'], propertyId, tenantId);
+    if (!event) return;
 
     addLog(`Forgave overdue rent for tenant ${event ? event.tenantName : ''}.`, 'neutral');
     if (typeof saveGame === 'function') saveGame();
@@ -352,10 +365,11 @@ export const forgiveTenantRent = (propertyId, tenantId) => {
 
 export const evictTenantFromEvent = (propertyId) => {
     const user = state.gameState.user;
-    const queue = state.gameState.pendingTenantEvents || [];
-    const event = queue.shift();
+    const event = takeTenantEvent(['damage', 'overdue'], propertyId);
+    if (!event) return;
+    propertyId = event.propertyId;
 
-    if (event && event.eventType === 'damage') {
+    if (event.eventType === 'damage') {
         const prop = (user.assets || []).find(a => a.id === propertyId);
         if (prop) prop.condition = Math.max(0, (prop.condition ?? 100) - 10);
     }
@@ -376,10 +390,12 @@ export const evictTenantFromEvent = (propertyId) => {
     }
 };
 
-export const renewLeaseSameRate = (propertyId, tenantId, requestedYears, currentRent) => {
+export const renewLeaseSameRate = (propertyId, tenantId) => {
     const user = state.gameState.user;
-    const queue = state.gameState.pendingTenantEvents || [];
-    const event = queue.shift();
+    const event = takeTenantEvent(['lease_expiration'], propertyId, tenantId);
+    if (!event) return;
+    const { requestedYears, currentRent } = event;
+    propertyId = event.propertyId;
 
     const property = (user.assets || []).find(a => a.id === propertyId);
     if (property && property.tenant) {
@@ -393,10 +409,12 @@ export const renewLeaseSameRate = (propertyId, tenantId, requestedYears, current
     processNextTenantDefaultEvent();
 };
 
-export const renewLeaseWithIncrease = (propertyId, tenantId, requestedYears, increasedRent) => {
+export const renewLeaseWithIncrease = (propertyId, tenantId) => {
     const user = state.gameState.user;
-    const queue = state.gameState.pendingTenantEvents || [];
-    const event = queue.shift();
+    const event = takeTenantEvent(['lease_expiration'], propertyId, tenantId);
+    if (!event) return;
+    const { requestedYears, increasedRent } = event;
+    propertyId = event.propertyId;
 
     const property = (user.assets || []).find(a => a.id === propertyId);
 
@@ -426,8 +444,9 @@ export const renewLeaseWithIncrease = (propertyId, tenantId, requestedYears, inc
 
 export const declineLeaseRenewal = (propertyId) => {
     const user = state.gameState.user;
-    const queue = state.gameState.pendingTenantEvents || [];
-    const event = queue.shift();
+    const event = takeTenantEvent(['lease_expiration'], propertyId);
+    if (!event) return;
+    propertyId = event.propertyId;
 
     GameLogic.evictTenant(user, propertyId);
     if (state.gameState && Array.isArray(state.gameState.pendingTenantEvents)) {

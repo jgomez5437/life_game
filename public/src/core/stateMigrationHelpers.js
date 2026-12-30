@@ -1,3 +1,4 @@
+import { INFIDELITY_EVENT } from './logic/infidelityLogic.js';
 /**
  * Helpers for stateMigration.js: slot store compaction/validation utilities
  * and event-engine payload sanitizers.
@@ -44,7 +45,10 @@ export function sanitizePendingEvents(rawPending) {
         .filter(p => p && typeof p === 'object' && p.resolved !== true && typeof p.eventId === 'string' && p.eventId.trim() !== '')
         .map(p => ({
             eventId: p.eventId.trim(),
-            npcId: normalizeEventNpcId(p.npcId)
+            npcId: normalizeEventNpcId(p.npcId),
+            ...(p.eventId.trim() === INFIDELITY_EVENT ? {
+                affairName: typeof p.affairName === 'string' && p.affairName.trim() ? p.affairName.trim() : 'someone else'
+            } : {})
         }));
 }
 
@@ -89,11 +93,13 @@ export function isQuotaExceededError(err) {
  * Attempts automated compaction of stored save slots when quota is exceeded.
  */
 export function attemptStoreCompaction(store) {
-    try {
-        // 1. Remove duplicate legacy keys
-        localStorage.removeItem('life_game_save');
-        localStorage.removeItem('startALife_saveData');
-    } catch (e) {}
+    // On a signed-in device these keys can belong to an unsynced guest.
+    if (!store?.ownerId) {
+        try {
+            localStorage.removeItem('life_game_save');
+            localStorage.removeItem('startALife_saveData');
+        } catch {}
+    }
     if (!store || !store.slots) return false;
     let compacted = false;
     // 2. Prune snapshots in inactive slots down to 1

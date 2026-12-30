@@ -1,5 +1,14 @@
+import { discoveryIsNext } from './logic/infidelityLogic.js';
+
 export const DEATH_ACTION_WHITELIST = new Set([
     'continueAsChild',
+    'openSaveSlotManager',
+    'exportSaveJson',
+    'triggerManualSave',
+    'loadSaveSlot',
+    'startNewSlotLife',
+    'deleteSaveSlot',
+    'branchSaveSlot',
     'resetGame',
     'openTimeMachineModal',
     'executeTimeRewind',
@@ -14,37 +23,23 @@ export const DEATH_ACTION_WHITELIST = new Set([
     'closeModal'
 ]);
 
+const funeralActions = new Set([
+    'chooseFuneralType', 'cancelFuneralPlan', 'confirmFuneralPlan', 'donateBody',
+    'lookTheOtherWay', 'goToFuneral', 'skipFuneral'
+]);
+const teacherActions = new Set(['respondNewTeacher', 'processNextTeacherReplacement']);
+const lifeActions = new Set(['selectLifeEventChoice', 'finishLifeEvent', 'processNextLifeEvent']);
+const tenantActions = new Set([
+    'dismissManagerReportAction', 'approveManagerRepairAction', 'declineManagerRepairAction',
+    'approveAllManagerRepairsAction', 'renewLeaseSameRate', 'renewLeaseWithIncrease',
+    'declineLeaseRenewal', 'demandTenantRepairPayment', 'forgiveTenantDamage',
+    'demandTenantRentPayment', 'forgiveTenantRent', 'evictTenantFromEvent'
+]);
+const commonActions = new Set(['dismissAchievementToast', 'hideModal', 'closeAllModals', 'closeModal']);
+// Kept for callers that list all decision actions. Only the active queue can act.
 export const FUNERAL_ACTION_WHITELIST = new Set([
-    'chooseFuneralType',
-    'cancelFuneralPlan',
-    'confirmFuneralPlan',
-    'donateBody',
-    'lookTheOtherWay',
-    'goToFuneral',
-    'skipFuneral',
-    'respondNewTeacher',
-    'processNextTeacherReplacement',
-    'selectLifeEventChoice',
-    'finishLifeEvent',
-    'processNextLifeEvent',
-    // Property manager annual report actions
-    'dismissManagerReportAction',
-    'approveManagerRepairAction',
-    'declineManagerRepairAction',
-    'approveAllManagerRepairsAction',
-    // Tenant event popups (lease renewal, damage, overdue rent)
-    'renewLeaseSameRate',
-    'renewLeaseWithIncrease',
-    'declineLeaseRenewal',
-    'demandTenantRepairPayment',
-    'forgiveTenantDamage',
-    'demandTenantRentPayment',
-    'forgiveTenantRent',
-    'evictTenantFromEvent',
-    'dismissAchievementToast',
-    'hideModal',
-    'closeAllModals',
-    'closeModal'
+    ...funeralActions, ...teacherActions, ...lifeActions, ...tenantActions, ...commonActions,
+    'handleCheatingConfrontationChoice'
 ]);
 
 export const PENDING_TRIAL_ACTION_WHITELIST = new Set([
@@ -179,22 +174,17 @@ export function checkNavigationLock(gameState, action) {
     }
 
     // 2. Pending Funerals, Teachers & Life Events Lock
-    const hasPendingTenantEvents = Boolean(gameState?.pendingTenantEvents?.length);
-    const hasPendingFunerals = Boolean(gameState?.pendingFunerals?.length);
-    const hasPendingTeachers = Boolean(gameState?.pendingTeacherReplacements?.length);
-    const hasPendingLifeEvents = Boolean(gameState?.pendingEvents?.length);
-    if (hasPendingTenantEvents || hasPendingFunerals || hasPendingTeachers || hasPendingLifeEvents) {
-        if (!FUNERAL_ACTION_WHITELIST.has(action)) {
-            return {
-                allowed: false,
-                reason: hasPendingTenantEvents
-                    ? 'pendingTenantEvent'
-                    : (hasPendingFunerals
-                        ? 'pendingFuneral'
-                        : (hasPendingTeachers ? 'pendingTeacher' : 'pendingLifeEvent'))
-            };
-        }
-        return { allowed: true };
+    for (const [queue, reason, actions] of [
+        [gameState?.pendingTenantEvents, 'pendingTenantEvent', tenantActions],
+        [gameState?.pendingFunerals, 'pendingFuneral', funeralActions],
+        [gameState?.pendingTeacherReplacements, 'pendingTeacher', teacherActions],
+        [gameState?.pendingEvents, 'pendingLifeEvent', lifeActions]
+    ]) {
+        if (!queue?.length) continue;
+        const allowed = commonActions.has(action) || (discoveryIsNext(gameState)
+            ? action === 'handleCheatingConfrontationChoice'
+            : actions.has(action));
+        return allowed ? { allowed: true } : { allowed: false, reason };
     }
 
     // 3. Pending Arrest / Trial Lock

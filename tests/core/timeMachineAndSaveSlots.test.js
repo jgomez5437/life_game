@@ -8,6 +8,8 @@ import '../../public/src/features/player/charCreationScreen.js';
 describe('Time Machine & Multi-Save Slots Engine', () => {
 
     beforeEach(() => {
+        state.userAuthId = null;
+        state.pendingNewSlotId = null;
         document.body.innerHTML = `
             <div id="game-container"></div>
             <div id="avatar-container"></div>
@@ -173,14 +175,15 @@ describe('Time Machine & Multi-Save Slots Engine', () => {
             expect(Object.keys(store.slots).length).toBe(10);
         });
 
-        test('startNewLifeInNewSlot creates new slot for fresh character', () => {
+        test('startNewLifeInNewSlot reserves a draft without creating an empty slot', () => {
             state.gameState.user.purchases = ['time_machine'];
             saveToSlot('slot_1', 'Character 1');
 
             startNewLifeInNewSlot();
 
             const store = getSlotsStore();
-            expect(Object.keys(store.slots).length).toBe(2);
+            expect(Object.keys(store.slots)).toEqual(['slot_1']);
+            expect(state.pendingNewSlotId).toMatch(/^slot_\d+$/);
             expect(state.gameState).toBeNull();
         });
 

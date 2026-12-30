@@ -1,6 +1,8 @@
+import { discoveryIsNext, discoveryPartner, queueDiscovery } from '../../core/logic/infidelityLogic.js';
+import { saveGame } from '../../core/main.js';
 import { jewelryIcon } from '../../ui/jewelryIcons.js';
 import { state } from '../../core/state.js';
-import { addLog } from '../player/mainScreen.js';
+import { addLog, renderLifeDashboard } from '../player/mainScreen.js';
 import { GameLogic } from '../../core/gameLogic.js';
 import { Utils } from '../../ui/utils.js';
 import { UI } from '../../ui/ui.js';
@@ -142,8 +144,8 @@ export const proposeWithRing = (personId, ringAssetId) => {
 };
 
 // --- MAKE A MOVE & HOOKUP / AFFAIR DYNAMICS ---
-let currentHookupPersonId = null;
-let currentCheatingPartnerId = null;
+// Keep unfinished actions tied to the specific life and NPC that opened them.
+const hookupTargets = new WeakMap();
 
 export const handleMakeAMove = (personId) => {
     const user = state.gameState?.user;
@@ -173,7 +175,6 @@ export const handleMakeAMove = (personId) => {
         return;
     }
 
-    currentHookupPersonId = personId;
     const scenarioText = GameLogic.getRandomHookupScenario ? GameLogic.getRandomHookupScenario(person.name) : "Things are heating up!";
     renderSteamyHookupModal(person, scenarioText);
 };
@@ -182,10 +183,10 @@ export const renderSteamyHookupModal = (person, scenarioText = '') => {
     if (!person || isDeadNPC(person)) return;
     const user = state.gameState?.user;
     if (!user) return;
-    const partner = (user.relationships || []).find(r => r && !isDeadNPC(r) && (r.category === 'spouse' || r.category === 'partner'));
-    const isUnfaithful = !!partner && partner.id !== person.id;
+    const partner = GameLogic.getPartner(user);
+    const isUnfaithful = !!partner && partner !== person;
 
-    currentHookupPersonId = person.id;
+    hookupTargets.set(user, person);
 
     const html = `
         <div class="text-center py-2 fade-in max-w-sm mx-auto">
@@ -250,10 +251,12 @@ export const openHookupModal = handleMakeAMove;
 
 export const confirmHookupChoice = (choice) => {
     const user = state.gameState?.user;
-    if (!user || !currentHookupPersonId) return;
-
-    const person = (user.relationships || []).find(r => r.id === currentHookupPersonId);
-    if (!person || isDeadNPC(person)) {
+    if (!GameLogic.isAlive(user) || !['end', 'protection', 'no_protection'].includes(choice)) return;
+    const person = hookupTargets.get(user);
+    if (!person) return;
+    hookupTargets.delete(user);
+    if (!user.relationships?.includes(person) || isDeadNPC(person)) {
+        UI.closeAllModals();
         UI.showModal("Cannot Interact", "This person has passed away.");
         return;
     }
@@ -265,8 +268,8 @@ export const confirmHookupChoice = (choice) => {
         return;
     }
 
-    const partner = (user.relationships || []).find(r => r && !isDeadNPC(r) && (r.category === 'spouse' || r.category === 'partner'));
-    const isUnfaithful = !!partner && partner.id !== person.id;
+    const partner = GameLogic.getPartner(user);
+    const isUnfaithful = !!partner && partner !== person;
 
     if (isUnfaithful) {
         user.hadUnfaithfulHookupThisYear = true;
@@ -334,6 +337,7 @@ export const handleEndAffair = (personId) => {
         return;
     }
 
+    if (person.type !== 'Secret Affair') return;
     person.type = 'Ex-Lover';
     person.status = Math.max(0, (person.status || 0) - 10);
     person.interactedThisYear = true;
@@ -346,14 +350,19 @@ export const handleEndAffair = (personId) => {
 };
 
 export const renderAgeUpCheatingDiscoveredModal = (discoveryInfo) => {
-    const user = state.gameState?.user;
+    const game = state.gameState;
+    const user = game?.user;
     if (!user || !discoveryInfo) return;
-    const partner = (user.relationships || []).find(r => r.id === discoveryInfo.partnerId);
-    if (!partner || isDeadNPC(partner)) return;
-
-    currentCheatingPartnerId = partner.id;
-    partner.status = Math.max(0, (partner.status || 0) - 60);
-    GameLogic.adjustStat(user, 'happiness', -20);
+    // Support direct callers as well as the saved event queue.
+    if (discoveryInfo.partnerId != null && !game.pendingEvents?.length) {
+        if (queueDiscovery(game, discoveryInfo)) saveGame();
+    }
+    if (!discoveryIsNext(game)) return;
+    const item = game.pendingEvents[0];
+    const partner = discoveryPartner(game, item.npcId);
+    if (!partner) return;
+    hookupTargets.delete(user);
+    UI.closeAllModals();
     UI.updateHeader(user);
 
     const canAffordGift = (user.money || 0) >= 5000;
@@ -367,10 +376,10 @@ export const renderAgeUpCheatingDiscoveredModal = (discoveryInfo) => {
                 <i class="fas fa-heart-crack"></i> Cheating Discovered!
             </h3>
             <p class="text-xs text-slate-300 mb-3">
-                Your ${Utils.escapeHtml(partner.type)} <strong class="text-white">${Utils.escapeHtml(partner.name)}</strong> found out about your secret affair with <strong class="text-pink-300">${Utils.escapeHtml(discoveryInfo.affairName)}</strong>!
+                Your ${Utils.escapeHtml(partner.type)} <strong class="text-white">${Utils.escapeHtml(partner.name)}</strong> found out about your secret affair with <strong class="text-pink-300">${Utils.escapeHtml(item.affairName)}</strong>!
             </p>
             <div class="bg-red-950/40 border border-red-500/40 text-red-300 text-xs font-bold p-2.5 rounded-xl mb-4">
-                Relationship Status Dropped by -60 (Current Status: ${partner.status})
+                Relationship status ${partner.status} · Happiness ${user.happiness}
             </div>
 
             <div class="space-y-2 text-left">
@@ -429,70 +438,76 @@ export const renderAgeUpCheatingDiscoveredModal = (discoveryInfo) => {
 };
 
 export const handleCheatingConfrontationChoice = (choice) => {
-    const user = state.gameState?.user;
-    if (!user || !currentCheatingPartnerId) return;
+    const game = state.gameState;
+    if (!discoveryIsNext(game) || !['beg', 'gift', 'blame', 'walk_away'].includes(choice)) return;
+    const user = game.user;
+    const partner = discoveryPartner(game, game.pendingEvents[0].npcId);
+    if (!partner) {
+        game.pendingEvents.shift();
+        UI.closeAllModals();
+        saveGame();
+        return renderLifeDashboard(game);
+    }
+    if (choice === 'gift' && !(user.money >= 5000)) {
+        UI.showToast('You need $5,000 for a peace offering.');
+        return;
+    }
 
-    const partnerIndex = (user.relationships || []).findIndex(r => r.id === currentCheatingPartnerId);
-    if (partnerIndex === -1) return;
-    const partner = user.relationships[partnerIndex];
-    if (!partner || isDeadNPC(partner)) return;
+    // Consume the decision before applying any costs, rolls or callbacks.
+    game.pendingEvents.shift();
+    UI.closeAllModals();
+    const showResult = (title, message) => UI.showModal(title, message, () => {
+        if (state.gameState === game && game.pendingEvents.length) renderLifeDashboard(game);
+    });
 
     if (choice === 'beg') {
         const forgives = Math.random() < 0.50;
-        UI.closeAllModals();
         if (forgives) {
             partner.status = Math.min(100, partner.status + 20);
             GameLogic.adjustStat(user, 'happiness', -15);
             addLog(`You begged ${partner.name} for forgiveness. They reluctantly agreed to stay and attend counseling. (-15 Happiness)`, 'neutral');
-            UI.showModal('Forgiven (For Now)', `<p class="text-slate-300 text-sm">${Utils.escapeHtml(partner.name)} agreed to try couples counseling, but trust will take a long time to rebuild. (+20 Relationship Status, -15 Happiness)</p>`);
+            showResult('Forgiven (For Now)', `<p class="text-slate-300 text-sm">${Utils.escapeHtml(partner.name)} agreed to try couples counseling, but trust will take a long time to rebuild. (+20 Relationship Status, -15 Happiness)</p>`);
         } else {
             GameLogic.adjustStat(user, 'happiness', -25);
             addLog(`${partner.name} refused your apology and broke off the relationship! (-25 Happiness)`, 'bad');
-            UI.showModal('Relationship Over 💔', `<p class="text-slate-300 text-sm">${Utils.escapeHtml(partner.name)} could not forgive your betrayal and ended the relationship immediately! (-25 Happiness)</p>`);
+            showResult('Relationship Over 💔', `<p class="text-slate-300 text-sm">${Utils.escapeHtml(partner.name)} could not forgive your betrayal and ended the relationship immediately! (-25 Happiness)</p>`);
             GameLogic.breakUpWithPartner(user, partner);
         }
     } else if (choice === 'gift') {
-        if ((user.money || 0) < 5000) {
-            UI.showModal('Insufficient Funds', 'You need $5,000 to purchase a luxury peace offering gift.');
-            return;
-        }
         user.money -= 5000;
         const acceptsGift = Math.random() < 0.65;
-        UI.closeAllModals();
         if (acceptsGift) {
             partner.status = Math.min(100, partner.status + 15);
             GameLogic.adjustStat(user, 'happiness', -10);
             addLog(`You bought ${partner.name} a $5,000 peace offering gift. They accepted it and agreed to stay.`, 'good');
-            UI.showModal('Gift Accepted 🎁', `<p class="text-slate-300 text-sm">${Utils.escapeHtml(partner.name)} accepted the expensive gift and agreed to stay together for now.</p>`);
+            showResult('Gift Accepted 🎁', `<p class="text-slate-300 text-sm">${Utils.escapeHtml(partner.name)} accepted the expensive gift and agreed to stay together for now.</p>`);
         } else {
             GameLogic.adjustStat(user, 'happiness', -25);
             addLog(`${partner.name} threw your $5,000 gift back at you and ended the relationship! (-25 Happiness)`, 'bad');
-            UI.showModal('Gift Rejected 💔', `<p class="text-slate-300 text-sm">${Utils.escapeHtml(partner.name)} threw your gift back at you in anger and ended the relationship! (-25 Happiness)</p>`);
+            showResult('Gift Rejected 💔', `<p class="text-slate-300 text-sm">${Utils.escapeHtml(partner.name)} threw your gift back at you in anger and ended the relationship! (-25 Happiness)</p>`);
             GameLogic.breakUpWithPartner(user, partner);
         }
     } else if (choice === 'blame') {
         partner.status = 0;
         const breaksUp = Math.random() < 0.90;
-        UI.closeAllModals();
         if (breaksUp) {
             GameLogic.adjustStat(user, 'happiness', -30);
             addLog(`You blamed ${partner.name} for your affair. Furious, they immediately divorced/broke up with you! (-30 Happiness)`, 'bad');
-            UI.showModal('Bitter Breakup 💥', `<p class="text-slate-300 text-sm">You blamed ${Utils.escapeHtml(partner.name)}. Outraged by your reaction, they immediately packed their bags and left! (-30 Happiness)</p>`);
+            showResult('Bitter Breakup 💥', `<p class="text-slate-300 text-sm">You blamed ${Utils.escapeHtml(partner.name)}. Outraged by your reaction, they immediately packed their bags and left! (-30 Happiness)</p>`);
             GameLogic.breakUpWithPartner(user, partner);
         } else {
             GameLogic.adjustStat(user, 'happiness', -20);
             addLog(`You argued with ${partner.name}. The fight was explosive, but you remain together with 0 status. (-20 Happiness)`, 'bad');
-            UI.showModal('Explosive Argument 💥', `<p class="text-slate-300 text-sm">You blamed ${Utils.escapeHtml(partner.name)}. You had a massive fight, and your relationship is at rock bottom (Status: 0, -20 Happiness).</p>`);
+            showResult('Explosive Argument 💥', `<p class="text-slate-300 text-sm">You blamed ${Utils.escapeHtml(partner.name)}. You had a massive fight, and your relationship is at rock bottom (Status: 0, -20 Happiness).</p>`);
         }
     } else if (choice === 'walk_away') {
         GameLogic.adjustStat(user, 'happiness', -25);
         addLog(`You walked away from your relationship with ${partner.name}. (-25 Happiness)`, 'bad');
-        UI.closeAllModals();
-        UI.showModal('Separated 🚪', `<p class="text-slate-300 text-sm">You walked away and ended your relationship with ${Utils.escapeHtml(partner.name)}. (-25 Happiness)</p>`);
+        showResult('Separated 🚪', `<p class="text-slate-300 text-sm">You walked away and ended your relationship with ${Utils.escapeHtml(partner.name)}. (-25 Happiness)</p>`);
         GameLogic.breakUpWithPartner(user, partner);
     }
 
     UI.updateHeader(user);
-    if (typeof window.saveGame === 'function') window.saveGame();
-    renderRelationships();
+    saveGame(true);
+    if (!game.pendingEvents.length) renderRelationships();
 };

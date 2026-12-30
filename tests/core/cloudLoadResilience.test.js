@@ -26,6 +26,7 @@ describe('Cloud Load Resilience & Failure Safety Test Suite', () => {
 
         originalFetch = global.fetch;
         state.gameState = null;
+        state.saveSession = null;
         state.userAuthId = null;
         state.userEmail = null;
         state.verifiedPurchases = [];
@@ -272,7 +273,8 @@ describe('Cloud Load Resilience & Failure Safety Test Suite', () => {
     });
 
     test('Cloud load failure WITH valid local save -> Recovers local save with informative notice modal', async () => {
-        // Prepare local save
+        state.userAuthId = 'auth0|test_resilience_user';
+        // Prepare a local save for this account
         state.gameState = {
             user: {
                 username: 'Offline Hero',

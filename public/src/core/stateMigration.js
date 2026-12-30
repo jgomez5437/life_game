@@ -1,3 +1,4 @@
+import { hasDeathRecord } from './logic/playerStatsLogic.js';
 import { syncStaff } from './clubPeople.js';
 import { roles } from './clubBenefits.js';
 import { checkClubMembership, restoreStaff } from './clubMembership.js';
@@ -103,7 +104,7 @@ export function migrateState(rawState, { newLife = false } = {}) {
     const money = toNum(u.money, 0, -Number.MAX_SAFE_INTEGER, Number.MAX_SAFE_INTEGER);
     const rawIsDead = toBool(u.isDead || u.is_dead, false);
     const rawLifeStatus = toStr(u.lifeStatus || u.life_status, '');
-    const isDead = rawIsDead || rawLifeStatus === 'Deceased' || (typeof u.deathCause === 'string' && u.deathCause.trim() !== '');
+    const isDead = rawIsDead || rawLifeStatus === 'Deceased' || hasDeathRecord(u);
     const inPrison = toBool(u.inPrison, false);
 
     // Life Status validation
@@ -452,12 +453,12 @@ export function migrateState(rawState, { newLife = false } = {}) {
                 type: toStr(r.type, 'Friend'),
                 age: toNum(r.age, 20, 0, 150),
                 status: toNum(r.status, 50, 0, 100),
-                ...(r.spouseId !== undefined ? { spouseId: r.spouseId ? toStr(r.spouseId) : null } : {}),
-                ...(r.spouseOfChildId !== undefined ? { spouseOfChildId: r.spouseOfChildId ? toStr(r.spouseOfChildId) : null } : {}),
+                ...(r.spouseId !== undefined ? { spouseId: toStr(r.spouseId) || null } : {}),
+                ...(r.spouseOfChildId !== undefined ? { spouseOfChildId: toStr(r.spouseOfChildId) || null } : {}),
                 ...(r.spouseOfChildName ? { spouseOfChildName: toStr(r.spouseOfChildName) } : {}),
-                ...(r.parentChildId !== undefined ? { parentChildId: r.parentChildId ? toStr(r.parentChildId) : null } : {}),
+                ...(r.parentChildId !== undefined ? { parentChildId: toStr(r.parentChildId) || null } : {}),
                 ...(r.parentChildName ? { parentChildName: toStr(r.parentChildName) } : {}),
-                ...(r.otherParentId !== undefined ? { otherParentId: r.otherParentId ? toStr(r.otherParentId) : null } : {}),
+                ...(r.otherParentId !== undefined ? { otherParentId: toStr(r.otherParentId) || null } : {}),
                 ...(r.neverMarries !== undefined ? { neverMarries: toBool(r.neverMarries, false) } : {}),
                 ...(r.bornOutOfWedlock !== undefined ? { bornOutOfWedlock: toBool(r.bornOutOfWedlock, false) } : {}),
                 ...(r.isWidowed !== undefined ? { isWidowed: toBool(r.isWidowed, false) } : {}),

@@ -78,36 +78,20 @@ export function recordBusinessQuarterProcessed(user, fiscalYearCompleted = false
     return user;
 }
 
-/**
- * Returns how many quarters remain available to process for the current player age.
- * @param {object} user
- * @returns {number} 0 to 4
- */
-export function getRemainingQuartersForAge(user) {
-    if (!user || !user.hasBusiness) return 0;
-    if (user.lastCompletedFiscalYearAge === user.age) return 0;
-    const processed = user.lastBusinessAge === user.age ? (user.quartersProcessedThisAge || 0) : 0;
-    return Math.max(0, 4 - processed);
+function remainingQuarters(user, age) {
+    if (!user?.hasBusiness || user.lastCompletedFiscalYearAge === age) return 0;
+    const processed = user.lastBusinessAge === age ? Math.trunc(user.quartersProcessedThisAge) || 0 : 0;
+    // Prison pauses the fiscal calendar even though the player's age advances.
+    const quarter = Math.trunc(user.companyQuarter) || 1;
+    return Math.max(0, Math.min(4, 4 - processed, 5 - quarter));
 }
 
-/**
- * Calculates how many quarters autoProcessBusinessQuarter should run when aging up.
- * If a fiscal year was already completed at the previous age, returns 0.
- * Otherwise returns the remaining quarters needed to complete the fiscal year for that age.
- * @param {object} user
- * @returns {number} Quarters to auto-process (0 to 4)
- */
+export function getRemainingQuartersForAge(user) {
+    return remainingQuarters(user, user?.age);
+}
+
 export function calculateAutoQuarterCount(user) {
-    if (!user || !user.hasBusiness) return 0;
-    const prevAge = user.age - 1;
-    if (user.lastCompletedFiscalYearAge === prevAge) {
-        return 0;
-    }
-    if (user.lastBusinessAge === prevAge) {
-        const processed = user.quartersProcessedThisAge || 0;
-        return Math.max(0, 4 - processed);
-    }
-    return 4;
+    return remainingQuarters(user, user?.age - 1);
 }
 
 /**

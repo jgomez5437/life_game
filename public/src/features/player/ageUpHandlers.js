@@ -73,8 +73,32 @@ export function handleLooks(user) {
     }
 }
 
-// sub systems that ageup calls
+export function handleStudentLoans(user) {
+    const yearlyStudentLoanPayment = GameLogic.addStudentLoanPayment(user.age, user.studentLoans, user.isStudent);
+    if (yearlyStudentLoanPayment > 0) {
+        user.money = (user.money || 0) - yearlyStudentLoanPayment;
+        user.studentLoans = Math.max(0, (user.studentLoans || 0) - yearlyStudentLoanPayment);
+        if (user.studentLoans === 0) {
+            addLog('Fully paid off your student loans!', 'good');
+        }
+    }
+}
+
+export function handleMortgagePayments(user) {
+    const mortgageResult = GameLogic.processMortgagePayments(user);
+    if (mortgageResult.paidOff && mortgageResult.paidOff.length > 0) {
+        mortgageResult.paidOff.forEach(propName => {
+            addLog(`Fully paid off the mortgage on ${propName}!`, 'good');
+        });
+    }
+}
+
 export async function handleFinances(user) {
+    const businessModule = user.hasBusiness ? await loadModule('businessDashboard') : null;
+    settleAnnualFinances(user, businessModule);
+}
+
+export function settleAnnualFinances(user, businessModule) {
     // 1. Birthday Money (Kids only)
     if (user.age >= 5 && user.age <= 18) {
         const bdayMoney = GameLogic.calculateBirthdayMoney();
@@ -83,6 +107,10 @@ export async function handleFinances(user) {
     }
 
     // 2. Job Salary + annual adjustments
+    // These amounts belong to the year just paid. The job and pension
+    // fields can already describe next year by the time taxes are due.
+    let taxableSalary = 0;
+    let retirementPaid = 0;
     let processedPoliticalAgeUp = false;
     let politicalRetiredWithSalaryThisTurn = false;
     if (user.jobTitle) {
@@ -191,7 +219,7 @@ export async function handleFinances(user) {
                     // Missed season actions
                     user.athletePoorSeasons = (user.athletePoorSeasons || 0) + 1;
                     const fineSalary = Math.round(user.jobSalary * 0.5);
-                    user._taxableSalaryEarnedThisYear = fineSalary;
+                    taxableSalary = fineSalary;
                     user.money += fineSalary;
                     user.athleteCareerEarnings = (user.athleteCareerEarnings || 0) + fineSalary;
                     GameLogic.adjustStat(user, 'happiness', -12);
@@ -221,7 +249,7 @@ export async function handleFinances(user) {
                 } else {
                     // Quota met: full salary installment
                     user.athletePoorSeasons = 0;
-                    user._taxableSalaryEarnedThisYear = user.jobSalary;
+                    taxableSalary = user.jobSalary;
                     user.money += user.jobSalary;
                     user.athleteCareerEarnings = (user.athleteCareerEarnings || 0) + user.jobSalary;
                     user.yearsInRole = (user.yearsInRole || 0) + 1;
@@ -330,6 +358,7 @@ export async function handleFinances(user) {
             const polResult = typeof GameLogic.processPoliticalAgeUp === 'function'
                 ? GameLogic.processPoliticalAgeUp(user, Math.random, recordCareerYear)
                 : { logs: [] };
+            taxableSalary = polResult?.salaryPaid ?? 0;
             if (polResult?.termLimited) {
                 politicalRetiredWithSalaryThisTurn = true;
             }
@@ -339,7 +368,8 @@ export async function handleFinances(user) {
             user.careerActionTaken = false;
             user.raiseRequestedThisYear = false;
         } else {
-            user.money += user.jobSalary;
+            taxableSalary = Math.max(0, Number(user.jobSalary) || 0);
+            user.money += taxableSalary;
             if (user.hasSeenJobSalary) {
                 addLog(`Earned ${Utils.formatMoney(user.jobSalary)} as a ${user.jobTitle}.`, 'good');
             }
@@ -448,7 +478,8 @@ export async function handleFinances(user) {
     }
 
     if (user.isRetired && user.retirementPension > 0 && !politicalRetiredWithSalaryThisTurn) {
-        user.money += user.retirementPension;
+        retirementPaid = user.retirementPension;
+        user.money += retirementPaid;
         addLog(`Received your pension of ${Utils.formatMoney(user.retirementPension)}.`, 'good');
     }
 
@@ -456,6 +487,7 @@ export async function handleFinances(user) {
         const retiredPolRes = typeof GameLogic.processPoliticalAgeUp === 'function'
             ? GameLogic.processPoliticalAgeUp(user)
             : { logs: [] };
+        retirementPaid += retiredPolRes?.stipendPaid ?? 0;
         (retiredPolRes?.logs || []).forEach(entry => {
             if (entry?.msg) addLog(entry.msg, entry.type || 'good');
         });
@@ -473,15 +505,7 @@ export async function handleFinances(user) {
         }
     }
 
-    // 4. Student Loans
-    const yearlyStudentLoanPayment = GameLogic.addStudentLoanPayment(user.age, user.studentLoans, user.isStudent); 
-    if (yearlyStudentLoanPayment > 0) {
-        user.money = (user.money || 0) - yearlyStudentLoanPayment;
-        user.studentLoans = Math.max(0, (user.studentLoans || 0) - yearlyStudentLoanPayment);
-        if (user.studentLoans === 0) {
-            addLog('Fully paid off your student loans!', 'good');
-        }
-    }
+    handleStudentLoans(user);
 
     // 5. Active Health Costs (passes full user so chosen diet plan monthlyCost is billed accurately)
     const healthCosts = GameLogic.calculateActiveHealthCosts(user);
@@ -495,25 +519,9 @@ export async function handleFinances(user) {
         user.money -= childMonthlyOutflow * 12;
     }
 
-    // 7. Business auto-quarter (runs silently each age-up)
-    if (user.hasBusiness) {
-        try {
-            const m = await loadModule('businessDashboard');
-            if (m && typeof m.autoProcessBusinessQuarter === 'function') {
-                m.autoProcessBusinessQuarter(user);
-            }
-        } catch (bErr) {
-            console.error("Error processing business quarter:", bErr);
-        }
-    }
-
-    // 8. Mortgage Payments
-    const mortgageResult = GameLogic.processMortgagePayments(user);
-    if (mortgageResult.paidOff && mortgageResult.paidOff.length > 0) {
-        mortgageResult.paidOff.forEach(propName => {
-            addLog(`Fully paid off the mortgage on ${propName}!`, 'good');
-        });
-    }
+    // Complete outstanding quarters before calculating tax on actual CEO pay.
+    if (user.hasBusiness) businessModule.autoProcessBusinessQuarter(user);
+    handleMortgagePayments(user);
 
     // 9. Rental Income & Tenant Events
     const rentalCollectedThisYear = GameLogic.processRentalIncome(user, state);
@@ -526,16 +534,22 @@ export async function handleFinances(user) {
         addLog(`Your spouse ${spousalInfo.spouseName} contributed ${Utils.formatMoney(spousalInfo.amount)} to household income!`, 'good');
     }
 
-    // 11. Annual Progressive Income & Property Taxes
-    const jobAnnualOverride = user._taxableSalaryEarnedThisYear;
-    const ceoAnnualOverride = user._ceoWagesPaidThisYear;
+    // 11. Settle investments once, before tax. Dividends use closing prices
+    // while interest uses the balance before compounding.
+    const payouts = user.age >= 14 && GameLogic.isAlive(user)
+        ? GameLogic.processInvestmentsAgeUp(user) : null;
+
+    // 12. Annual Progressive Income & Property Taxes
+    const ceoAnnualOverride = user._ceoWagesPaidThisYear ?? 0;
     delete user._taxableSalaryEarnedThisYear;
     delete user._ceoWagesPaidThisYear;
     if ((user.age || 0) >= 18 && typeof GameLogic.calculateAnnualTaxBreakdown === 'function') {
         const taxOpts = {
-            jobAnnualOverride,
-            ...(typeof ceoAnnualOverride === 'number' ? { ceoAnnualOverride } : {}),
-            ...(typeof rentalCollectedThisYear === 'number' ? { rentalAnnualOverride: rentalCollectedThisYear } : {})
+            jobAnnualOverride: taxableSalary,
+            retirementAnnualOverride: retirementPaid,
+            investmentAnnualOverride: (payouts?.dividends ?? 0) + (payouts?.savingsInterest ?? 0),
+            ceoAnnualOverride,
+            rentalAnnualOverride: rentalCollectedThisYear
         };
         const taxInfo = GameLogic.calculateAnnualTaxBreakdown(user, taxOpts);
         user.lastAnnualTaxPaid = taxInfo.totalAnnualTax;
@@ -553,7 +567,8 @@ export async function handleFinances(user) {
     if (social.earnings) addLog(`Social media income last year totaled ${Utils.formatMoney(social.earnings)} before tax.`, 'good');
     if (social.lost) addLog(`Inactive accounts lost ${social.lost.toLocaleString()} followers.`, 'bad');
 
-    // 12. Sync Monthly Outflow Snapshot
+    // 13. Refresh both projections before the next save or render.
+    user.monthlyIncome = GameLogic.calculateUserMonthlyIncome(user);
     user.monthlyOutflow = GameLogic.calculateUserMonthlyOutflow(user);
 }
 
@@ -672,10 +687,6 @@ export function handleMarket(user) {
     GameLogic.updateOwnedVehicles(user, marketForce);
     GameLogic.updateOwnedProperties(user);
     GameLogic.updateOwnedJewelry(user);
-
-    if (user.age >= 14) {
-        GameLogic.processInvestmentsAgeUp(user);
-    }
 
     user.lotteryTicketsBoughtThisYear = 0;
     GameLogic.rollOverMegaJackpot(user);

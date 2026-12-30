@@ -1,3 +1,6 @@
+import { getPartner } from './familyEligibility.js';
+import { balanceSheet } from './balanceSheet.js';
+import { getLivingChildren, isDirectChildRel, isGrandchildRel, isLivingRel as isLivingNpc, isSpouseRel } from './familyEligibility.js';
 import { isAlive } from './playerStatsLogic.js';
 import { vacatePoliticalOffice } from './politicianCareerLogic.js';
 export * from './npcGeneratorLogic.js';
@@ -96,13 +99,12 @@ export function isHostile(person) {
  * @param {object} user
  * @returns {Array}
  */
-const isLivingNpc = (r) => Boolean(r && isAlive(r) && !r.isDead && r.lifeStatus !== 'Deceased' && !(typeof r.deathCause === 'string' && r.deathCause.trim() !== ''));
 
 export function getAvailableInteractions(person, user) {
     if (!isLivingNpc(person)) {
         return [];
     }
-    const hasPartnerOrSpouse = (user?.relationships || []).some(r => isLivingNpc(r) && (r.category === 'partner' || r.category === 'spouse'));
+    const hasPartnerOrSpouse = Boolean(getPartner(user));
     return RELATIONSHIP_INTERACTIONS.filter(it => {
         if ((user.age <= 17 && person.age >= 18) || (user.age >= 18 && person.age <= 17)) {
             if (['make_a_move', 'make_love', 'ask_out', 'flirt', 'go_on_date', 'propose', 'get_married'].includes(it.key)) return false;
@@ -140,13 +142,13 @@ export function calculateMakeAMoveSuccess(person, user) {
 }
 
 export function checkAgeUpInfidelityDiscovery(user) {
-    if (!user || !user.relationships) return null;
-
+    if (!user) return null;
     const hadHookup = Boolean(user.hadUnfaithfulHookupThisYear);
     user.hadUnfaithfulHookupThisYear = false;
+    if (!isAlive(user) || user.inPrison) return null;
 
-    const partner = user.relationships.find(r => isLivingNpc(r) && (r.category === 'spouse' || r.category === 'partner'));
-    if (!partner) return null;
+    const partner = getPartner(user);
+    if (partner?.id == null) return null;
 
     const affairs = user.relationships.filter(r => isLivingNpc(r) && r.type === 'Secret Affair');
     if (affairs.length === 0 && !hadHookup) return null;
@@ -302,81 +304,25 @@ export function calculateSpousalLifeInsurance(roll = Math.random(), amountRoll =
  * If the deceased had net negative wealth (debt), debt is absorbed by the estate/creditors
  * and heirs receive $0 (debt is never inherited).
  * @param {object} user - The deceased character's state.
- * @returns {object} { totalEstate, distributableEstate, spouseShare, inheritancePerChild, children, spouse, isInsolvent }
+ * @returns {object} childShares follows the same order as children.
  */
 export function calculateEstateDistribution(user) {
-    if (!user) {
-        return {
-            totalEstate: 0,
-            distributableEstate: 0,
-            spouseShare: 0,
-            inheritancePerChild: 0,
-            children: [],
-            spouse: null,
-            isInsolvent: false
-        };
-    }
-
-    const relationships = Array.isArray(user.relationships) ? user.relationships : [];
-    const children = relationships.filter(r => isLivingNpc(r) && (r.type === 'Son' || r.type === 'Daughter'));
-    const spouse = relationships.find(r => isLivingNpc(r) && r.category === 'spouse');
-    const hasChildren = children.length > 0;
-    const hasSpouse = !!spouse;
-
-    const assets = Array.isArray(user.assets) ? user.assets : [];
-    const assetValue = assets.reduce((sum, a) => sum + (Number(a?.value) || 0), 0);
-    const mortgageDebt = assets.reduce((sum, a) => sum + (a?.category === 'property' ? Math.max(0, Number(a.mortgage?.remainingBalance) || 0) : 0), 0);
-    const autoDebt = assets.reduce((sum, a) => sum + (a?.category === 'vehicle' ? Math.max(0, Number(a.loan?.remainingBalance) || 0) : 0), 0);
-    const studentDebt = Math.max(0, Number(user.studentLoans) || 0);
-
-    const savingsValue = Math.max(0, Number(user.investments?.savings) || 0);
-    let stocksValue = 0;
-    if (user.investments && Array.isArray(user.investments.stockMarket) && user.investments.stocks) {
-        user.investments.stockMarket.forEach(stock => {
-            const holding = user.investments.stocks[stock.symbol];
-            if (holding && holding.shares > 0) {
-                stocksValue += Math.round(holding.shares * (Number(stock.price) || 0));
-            }
-        });
-    }
-
-    const companyCash = (user.hasBusiness && Number(user.compCash) > 0) ? Number(user.compCash) : 0;
-    const corporateDebt = user.hasBusiness ? Math.max(0, Number(user.corporateDebt?.principal) || 0) : 0;
-    const rawMoney = Number(user.money) || 0;
-    const totalEstate = rawMoney + assetValue + savingsValue + stocksValue + companyCash - mortgageDebt - autoDebt - studentDebt - corporateDebt;
-
-    if (totalEstate <= 0) {
-        return {
-            totalEstate,
-            distributableEstate: 0,
-            spouseShare: 0,
-            inheritancePerChild: 0,
-            children,
-            spouse,
-            isInsolvent: true
-        };
-    }
-
-    let spouseShare = 0;
-    let remainingEstate = totalEstate;
-
-    if (hasSpouse) {
-        spouseShare = hasChildren ? Math.floor(totalEstate * 0.5) : totalEstate;
-        remainingEstate = Math.max(0, totalEstate - spouseShare);
-    }
-
-    const inheritancePerChild = hasChildren
-        ? Math.max(0, Math.floor(remainingEstate / children.length))
+    const relationships = Array.isArray(user?.relationships) ? user.relationships : [];
+    const children = getLivingChildren(user);
+    const spouse = relationships.find(r => isSpouseRel(r) && isLivingNpc(r)) || null;
+    const totalEstate = user ? Math.round(balanceSheet(user).totalNetWorth) : 0;
+    const distributableEstate = Math.max(0, totalEstate);
+    const spouseShare = spouse
+        ? (children.length ? Math.floor(distributableEstate / 2) : distributableEstate)
         : 0;
-
+    const remaining = distributableEstate - spouseShare;
+    const inheritancePerChild = children.length ? Math.floor(remaining / children.length) : 0;
+    // Assign leftover whole dollars in family order so no money disappears.
+    const remainder = remaining - inheritancePerChild * children.length;
+    const childShares = children.map((_, i) => inheritancePerChild + (i < remainder ? 1 : 0));
     return {
-        totalEstate,
-        distributableEstate: totalEstate,
-        spouseShare: Math.max(0, spouseShare),
-        inheritancePerChild,
-        children,
-        spouse,
-        isInsolvent: false
+        totalEstate, distributableEstate, spouseShare, inheritancePerChild, childShares,
+        children, spouse, isInsolvent: totalEstate < 0
     };
 }
 
@@ -454,39 +400,48 @@ export function calculatePregnancyChance(femaleAge, maleAgeOrRoll = undefined, r
  * - Siblings' children (other grandchildren) -> Nephew / Niece
  * - Siblings' spouses (other in-laws) -> Brother-in-Law / Sister-in-Law
  * @param {Array} parentRelationships - Array of relationship objects from deceased parent
- * @param {string} selectedChildId - ID of the child becoming the new player character
- * @returns {Array} Array of relationship objects mapped for the new child player
+ * @param {object|string|number} selection - Child record, or its ID for older callers.
+ * @param {object} [estate] - Optional distribution to credit surviving NPCs.
+ * @returns {Array} Family members from the child's perspective.
  */
-export function inheritFamilyRelationships(parentRelationships, selectedChildId) {
-    if (!Array.isArray(parentRelationships)) return [];
-
-    const selectedChild = parentRelationships.find(r => r && r.id === selectedChildId) || null;
+export function inheritFamilyRelationships(parentRelationships, selection, estate) {
+    if (!Array.isArray(parentRelationships) || selection == null) return [];
+    const sameId = (a, b) => a != null && b != null && a !== '' && b !== '' && String(a) === String(b);
+    const selectedChild = parentRelationships.find(r => r && (
+        typeof selection === 'object' ? r === selection : sameId(r.id, selection)
+    ));
+    if (!isDirectChildRel(selectedChild) || !isLivingNpc(selectedChild)) return [];
     const inherited = [];
+    const shares = new Map();
+    if (estate) {
+        if (estate.spouse) shares.set(estate.spouse, estate.spouseShare);
+        estate.children.forEach((child, i) => shares.set(child, estate.childShares[i]));
+    }
 
     parentRelationships.forEach(r => {
-        if (!r || r.id === selectedChildId || !isLivingNpc(r)) return;
+        if (r === selectedChild || !isLivingNpc(r)) return;
 
         let newType = null;
         let newCategory = 'family';
 
-        if (r.spouseOfChildId === selectedChildId || (selectedChild?.spouseId && r.id === selectedChild.spouseId)) {
+        if (sameId(r.spouseOfChildId, selectedChild.id) || sameId(r.id, selectedChild.spouseId)) {
             const isMale = r.gender === 'male' || r.type === 'Son-in-Law';
             newType = isMale ? 'Husband' : 'Wife';
             newCategory = 'spouse';
-        } else if ((r.type === 'Grandson' || r.type === 'Granddaughter') && r.parentChildId === selectedChildId) {
+        } else if (isGrandchildRel(r) && sameId(r.parentChildId, selectedChild.id)) {
             const isMale = r.gender === 'male' || r.type === 'Grandson';
             newType = isMale ? 'Son' : 'Daughter';
             newCategory = 'child';
-        } else if (r.type === 'Grandson' || r.type === 'Granddaughter') {
+        } else if (isGrandchildRel(r)) {
             const isMale = r.gender === 'male' || r.type === 'Grandson';
             newType = isMale ? 'Nephew' : 'Niece';
         } else if (r.type === 'Son-in-Law' || r.type === 'Daughter-in-Law') {
             const isMale = r.gender === 'male' || r.type === 'Son-in-Law';
             newType = isMale ? 'Brother-in-Law' : 'Sister-in-Law';
-        } else if (r.category === 'child' || r.type === 'Son' || r.type === 'Daughter') {
+        } else if (isDirectChildRel(r)) {
             const isMale = r.gender === 'male' || r.type === 'Son';
             newType = isMale ? 'Brother' : 'Sister';
-        } else if (r.category === 'spouse' || r.type === 'Husband' || r.type === 'Wife') {
+        } else if (isSpouseRel(r)) {
             const isMale = r.gender === 'male' || r.type === 'Husband';
             newType = isMale ? 'Father' : 'Mother';
         } else if (r.type === 'Brother' || r.type === 'Sister') {
@@ -506,6 +461,7 @@ export function inheritFamilyRelationships(parentRelationships, selectedChildId)
                 type: newType,
                 status: r.status !== undefined ? r.status : 80,
                 category: newCategory,
+                ...(Number.isFinite(r.health) ? { health: r.health } : {}),
                 appearance: r.appearance,
                 avatarVersion: r.avatarVersion || 0,
                 interactedThisYear: false
@@ -527,7 +483,9 @@ export function inheritFamilyRelationships(parentRelationships, selectedChildId)
             if (r.lastCareerTrack !== undefined) mapped.lastCareerTrack = r.lastCareerTrack;
             if (r.yearsInRole !== undefined) mapped.yearsInRole = r.yearsInRole;
             if (r.wealthTier !== undefined) mapped.wealthTier = r.wealthTier;
-            if (r.netWorth !== undefined) mapped.netWorth = r.netWorth;
+            const share = shares.get(r) || 0;
+            if (share > 0) mapped.netWorth = (Number(r.netWorth ?? r.money) || 0) + share;
+            else if (r.netWorth !== undefined) mapped.netWorth = r.netWorth;
             if (r.educationLevel !== undefined) mapped.educationLevel = r.educationLevel;
             if (r.schoolMajor !== undefined) mapped.schoolMajor = r.schoolMajor;
             if (r.schoolYear !== undefined) mapped.schoolYear = r.schoolYear;
@@ -540,17 +498,6 @@ export function inheritFamilyRelationships(parentRelationships, selectedChildId)
 }
 
 export const RELOCATION_COST = 2000;
-
-export function getPartner(user) {
-    if (!user || !user.relationships) return null;
-    return user.relationships.find(r =>
-        isLivingNpc(r) && (
-            r.category === 'partner' ||
-            r.category === 'spouse' ||
-            ['Girlfriend', 'Boyfriend', 'Partner', 'Fiancé', 'Fiancée', 'Fiance', 'Wife', 'Husband', 'Spouse'].includes(r.type)
-        )
-    ) || null;
-}
 
 export function calculatePartnerRelocateAcceptance(partner, rollOverride = null) {
     if (!partner) return false;
@@ -567,7 +514,9 @@ export function calculatePartnerRelocateAcceptance(partner, rollOverride = null)
 
 export function breakUpWithPartner(user, partner) {
     if (!isAlive(user) || !partner) return;
-    const wasSpouse = partner.category === 'spouse' || ['Spouse', 'Husband', 'Wife'].includes(partner.type);
+    const wasSpouse = isSpouseRel(partner);
+    user.hadUnfaithfulHookupThisYear = false;
+    if (wasSpouse) delete user.marriedAtAge;
     partner.category = 'ex';
     if (wasSpouse) {
         partner.type = partner.gender === 'male' ? 'Ex-Husband' : 'Ex-Wife';

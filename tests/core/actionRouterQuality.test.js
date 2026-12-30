@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { state, setVerifiedPurchases, hasPurchasedPack } from '../../public/src/core/state.js';
+import { showPurchaseSuccessModal } from '../../public/src/core/cloudSync.js';
 import { routeHandlers } from '../../public/src/core/actionRouter.js';
 import { SoundManager, getVolume, setVolume } from '../../public/src/core/soundManager.js';
 import { exportActiveSlotJson, importSlotJson } from '../../public/src/core/saveSlotManager.js';
@@ -73,6 +74,37 @@ describe('Milestone 2 QOL, Save I/O, ActionRouter & Accessibility', () => {
             lifeLog: [{ age: 25, events: [{ msg: 'Earned $50,000 salary.', color: 'text-emerald-400' }] }],
             snapshots: []
         };
+    });
+
+    test('a purchase shortcut closes the receipt before opening the pack', async () => {
+        const open = jest.spyOn(routeHandlers, 'openPoliticianHub').mockImplementation(() => {
+            expect(UI.isModalOpen()).toBe(false);
+        });
+        try {
+            setVerifiedPurchases(['politician_pack']);
+            await showPurchaseSuccessModal('politician_pack');
+            expect(UI.isModalOpen()).toBe(true);
+            document.querySelector('#modal-overlay [data-action="openPoliticianHub"]').click();
+            expect(open).toHaveBeenCalledTimes(1);
+            expect(UI.isModalOpen()).toBe(false);
+        } finally {
+            open.mockRestore();
+            UI.closeAllModals();
+        }
+    });
+
+    test('checkout shortcuts respect pending decisions and character creation', async () => {
+        const modal = jest.spyOn(UI, 'showCustomModal').mockImplementation(() => {});
+        try {
+            state.gameState.pendingEvents = [{ id: 'choice' }];
+            await showPurchaseSuccessModal('god_mode');
+            expect(modal.mock.calls[0][0].content).not.toContain('openGodModeHubModal');
+            state.gameState = null;
+            await showPurchaseSuccessModal('time_machine');
+            expect(modal.mock.calls[1][0].content).not.toContain('openSaveSlotManager');
+        } finally {
+            modal.mockRestore();
+        }
     });
 
     test('actionRouter.js has no duplicate keys in routeHandlers and no dead showComingSoon', () => {
@@ -264,6 +296,22 @@ describe('Milestone 2 QOL, Save I/O, ActionRouter & Accessibility', () => {
 
         const eulogy = EulogyGenerator.generate(state.gameState.user, state.gameState.lifeLog, 'Natural Causes');
         expect(eulogy.toLowerCase()).toMatch(/\b(they|their|them|themselves)\b/);
+    });
+
+    test('holding a keyboard shortcut cannot keep advancing birthdays', () => {
+        document.getElementById('game-container').innerHTML = '<div id="life-history-card"></div>';
+        const shortcut = jest.spyOn(routeHandlers, 'ageUp', 'get').mockReturnValue(jest.fn());
+        try {
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', repeat: true, bubbles: true }));
+            expect(shortcut).not.toHaveBeenCalled();
+            const enter = new KeyboardEvent('keydown', { key: 'Enter', repeat: true, bubbles: true, cancelable: true });
+            document.getElementById('nav-btn-center').dispatchEvent(enter);
+            expect(enter.defaultPrevented).toBe(true);
+            document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', bubbles: true }));
+            expect(shortcut).toHaveBeenCalledTimes(1);
+        } finally {
+            shortcut.mockRestore();
+        }
     });
 
     test('Keyboard shortcuts handle Escape non-blocking modal dismiss, 1-5 tabs, and Enter on role=button', () => {

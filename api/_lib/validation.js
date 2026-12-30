@@ -1,3 +1,6 @@
+import { MAX_SAVE_PAYLOAD_BYTES } from '../../shared/saveLimits.js';
+export { MAX_SAVE_PAYLOAD_BYTES };
+
 // api/_lib/validation.js
 // Validation helpers for API inputs, save slots, and prototype pollution guards
 
@@ -135,14 +138,6 @@ export function validateGameStateSchema(gameData) {
 
   return true;
 }
-
-/**
- * Maximum allowed save payload size in bytes (512 KB).
- * Legitimate multi-slot saves with 10 slots, lifelogs, and snapshots
- * typically stay well under 200 KB. 512 KB provides generous headroom
- * while preventing abuse.
- */
-export const MAX_SAVE_PAYLOAD_BYTES = 512 * 1024;
 
 /**
  * Estimates the serialized byte size of the request body and rejects

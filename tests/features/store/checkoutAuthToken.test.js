@@ -8,6 +8,9 @@ describe('Auth0 Token Lifecycle & Checkout Authentication Resilience', () => {
 
     beforeEach(() => {
         jest.restoreAllMocks();
+        state.saveSession = null;
+        localStorage.clear();
+        document.body.innerHTML = '';
         state.verifiedPurchases = [];
         state.gameState = {
             user: {
@@ -183,6 +186,75 @@ describe('Auth0 Token Lifecycle & Checkout Authentication Resilience', () => {
             expect(state.verifiedPurchases).toContain('mafia_syndicate');
 
             showModalSpy.mockRestore();
+        });
+    });
+
+    describe('Checkout and restore coordination', () => {
+        beforeEach(() => {
+            state.auth0Client = { getIdTokenClaims: async () => ({ __raw: 'token', exp: Date.now() }) };
+            jest.spyOn(UI, 'showModal').mockImplementation(() => {});
+        });
+
+        test('serializes clicks before requesting a token and releases controls after failure', async () => {
+            document.body.innerHTML = '<button data-action="buyPack"></button><button data-action="restorePurchases"></button>';
+            global.fetch.mockRejectedValue(new Error('offline'));
+            const first = buyPack('god_mode');
+            expect(document.querySelectorAll('button:disabled')).toHaveLength(2);
+            await Promise.all([first, buyPack('god_mode'), buyPack('vip_supporter'), restorePurchases()]);
+            expect(global.fetch).toHaveBeenCalledTimes(1);
+            expect(state.verifiedPurchases).toEqual([]);
+            expect(UI.showModal).toHaveBeenCalledWith('Connection Error', expect.any(String));
+            expect(document.querySelectorAll('button:enabled')).toHaveLength(2);
+            await buyPack('god_mode');
+            expect(global.fetch).toHaveBeenCalledTimes(2);
+        });
+
+        test.each([503, 409])('does not leave for checkout after a failed save (%i)', async status => {
+            const confirm = jest.spyOn(UI, 'showConfirm').mockImplementation(() => {});
+            state.saveSession = { owner: state.userAuthId, status: 'ready', revision: 'rev1' };
+            global.fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ url: '#stripe' }) })
+                .mockResolvedValueOnce({ ok: false, status, json: async () => ({}) });
+            await buyPack('time_machine');
+            expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/create-checkout-session', '/api/saveGame']);
+            expect(window.location.hash).toBe('');
+            if (status === 409) {
+                expect(confirm.mock.calls[0][0]).toBe('Save Conflict');
+                expect(UI.showModal).not.toHaveBeenCalled();
+            } else {
+                expect(UI.showModal).toHaveBeenCalledWith('Checkout Paused', expect.any(String));
+            }
+        });
+
+        test('checkout redirects after the active life is saved', async () => {
+            global.fetch.mockResolvedValueOnce({ ok: true, json: async () => ({ url: '#stripe' }) })
+                .mockResolvedValueOnce({ ok: true, json: async () => ({ revision: 'rev2' }) });
+            await buyPack('time_machine');
+            expect(global.fetch.mock.calls.map(([url]) => url)).toEqual(['/api/create-checkout-session', '/api/saveGame']);
+            expect(window.location.hash).toBe('#stripe');
+            window.history.replaceState({}, '', '/');
+        });
+
+        test('a new session for the same account ignores a late restore', async () => {
+            global.fetch.mockResolvedValue({ ok: true, json: async () => {
+                state.saveSession = { owner: state.userAuthId, status: 'ready' };
+                return { purchases: ['god_mode'] };
+            } });
+            await restorePurchases();
+            expect(state.verifiedPurchases).toEqual([]);
+            expect(UI.showModal).not.toHaveBeenCalled();
+        });
+
+        test('restore counts legacy and current Mafia purchases as one and leaves other screens alone', async () => {
+            const render = jest.spyOn(UI, 'renderScreen');
+            global.fetch.mockResolvedValue({ ok: true, json: async () => ({
+                purchases: ['mafia_expansion', 'mafia_syndicate']
+            }) });
+            await restorePurchases();
+            expect(state.gameState.user.purchases).toEqual(['mafia_syndicate']);
+            expect(UI.showModal).toHaveBeenCalledWith('Purchases Restored', 'Restored 1 purchased pack.');
+            expect(render).not.toHaveBeenCalled();
+            await buyPack('mafia_syndicate');
+            expect(global.fetch).toHaveBeenCalledTimes(1);
         });
     });
 

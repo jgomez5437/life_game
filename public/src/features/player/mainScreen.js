@@ -1,4 +1,7 @@
 import { occupationLogType } from './ageUpLifeHandlers.js';
+import { isSpouseRel } from '../../core/logic/familyEligibility.js';
+import { queueDiscovery } from '../../core/logic/infidelityLogic.js';
+import { checkNavigationLock } from '../../core/navigationLocks.js';
 import { navigationIcon } from '../../ui/navigationIcons.js';
 import { checkClubMembership, finishStaffYear } from '../../core/clubMembership.js';
 import { closeSocialYear, socialSummary } from '../../core/logic/socialMediaLogic.js';
@@ -7,11 +10,10 @@ import { state, hasPurchasedPack, addLog } from '../../core/state.js';
 export { addLog };
 import { Utils } from '../../ui/utils.js';
 import { UI } from '../../ui/ui.js';
-import { saveGame, resetGame } from '../../core/main.js';
+import { saveGame } from '../../core/main.js';
 import { AvatarLogic } from '../../core/avatarLogic.js';
 import { renderAvatar } from '../../ui/avatarRenderer.js';
 import { captureAnnualSnapshot } from '../../core/timeMachine.js';
-import { saveToSlot } from '../../core/saveSlotManager.js';
 import { EulogyGenerator } from '../../core/eulogyGenerator.js';
 import { loadModuleWithRecovery, preloadForContext } from '../../core/moduleLoader.js';
 import { collectEligibleCareer } from '../../core/careerCollection.js';
@@ -22,7 +24,9 @@ import {
     handleHealth,
     handleSmarts,
     handleLooks,
-    handleFinances,
+    handleStudentLoans,
+    handleMortgagePayments,
+    settleAnnualFinances,
     refreshClassmates,
     handleEducation,
     handleMarket,
@@ -51,25 +55,49 @@ export {
 };
 const get = id => document.getElementById(id);
 
-function checkSchoolActionTaken(user) {
-    if (user && user.schoolActions > 0) {
-        user.schoolActions = 0;
+function resetAnnualActions(user, prisonYear) {
+    for (const key of [
+        'schoolActions', 'skillActionsThisYear', 'instrumentPracticesThisYear', 'instrumentLessonsThisYear',
+        'clubRetreats', 'gymVisitsThisYear', 'athleteSeasonActionsThisYear', 'athleteMatchesThisYear',
+        'athleteGamesThisYear', 'mafiaCrimesThisYear', 'lotteryTicketsBoughtThisYear', 'socialOutingsCountThisYear'
+    ]) {
+        if (key in user) user[key] = 0;
+    }
+    for (const key of [
+        'careerActionTaken', 'raiseRequestedThisYear', 'scholarshipTried', 'parentsTried',
+        'athleteEndorsementThisYear', 'hasSpentTimeWithAll', 'hasMetSomeoneThisYear'
+    ]) {
+        if (key in user) user[key] = false;
+    }
+    // These systems normally expire their own actions, but skip simulation in prison.
+    if (!prisonYear) return;
+    user.hadUnfaithfulHookupThisYear = false;
+    for (const rel of user.relationships || []) {
+        if (rel) rel.interactedThisYear = false;
+    }
+    for (const asset of user.assets || []) {
+        if (asset?.category === 'property') GameLogic.resetPropertyYear(asset);
+    }
+    if (user.politicalCareer) {
+        user.politicalCareer.actionsThisYear = 0;
+        user.politicalCareer.speakingToursThisYear = 0;
+        user.politicalCareer.postOfficeGigsThisYear = 0;
     }
 }
 
-function checkActionTaken(user) {
-    if (!user) return;
-    if (user.careerActionTaken) user.careerActionTaken = false;
-    if (user.raiseRequestedThisYear) user.raiseRequestedThisYear = false;
-    if (user.skillActionsThisYear) user.skillActionsThisYear = 0;
-    if (user.instrumentPracticesThisYear) user.instrumentPracticesThisYear = 0;
-    if (user.instrumentLessonsThisYear) user.instrumentLessonsThisYear = 0;
-    if (user.clubRetreats) user.clubRetreats = 0;
-    if (user.gymVisitsThisYear) user.gymVisitsThisYear = 0;
-    if (user.scholarshipTried) user.scholarshipTried = false;
-    if (user.parentsTried) user.parentsTried = false;
-    if (user.athleteSeasonActionsThisYear) user.athleteSeasonActionsThisYear = 0;
-    if (user.athleteMatchesThisYear) user.athleteMatchesThisYear = 0;
+function finishYear(currentState, preSnap, prisonYear) {
+    const user = currentState.user;
+    checkClubMembership(currentState, { birthday: true });
+    const currentAgeLog = currentState.lifeLog.find(l => l.age === user.age);
+    if (!currentAgeLog || currentAgeLog.events.length === 0) {
+        addLog("You didn't do much all year.", 'neutral');
+    }
+    attachYearSummary(currentState, user.age, preSnap, user);
+    resetAnnualActions(user, prisonYear);
+    checkPeriodicAchievements(user);
+    captureAnnualSnapshot(currentState);
+    // saveGame writes the local slot synchronously, before loading any follow-up UI.
+    saveGame(true);
 }
 
 let _isAgingUp = false;
@@ -91,20 +119,31 @@ export async function ageUp() {
     if (_isAgingUp) return;
     const currentState = state.gameState;
     const user = currentState?.user;
-    if (!user) return;
+    if (!user || GameLogic.hasDeathRecord(user) || !checkNavigationLock(currentState, 'ageUp').allowed) return;
     _isAgingUp = true;
     setAgeUpButtonsDisabled(true);
     try {
-        if (user.inPrison) {
-            const prisonHealth = user.health ?? user.stats?.health ?? 100;
-            const prisonDeathCheck = GameLogic.checkMortality(user.age, prisonHealth, user.diseases);
-            if (prisonDeathCheck.isDead) {
-                handleDeath(user, prisonDeathCheck.cause);
-                return;
-            }
-            const preSnap = capturePreAgeSnapshot(user);
-            user.lastAnnualTaxPaid = 0;
-            user.age++;
+        // The release birthday still closes a prison year. Load any required
+        // business code before changing age, rolling mortality or moving money.
+        const prisonYear = Boolean(user.inPrison);
+        let businessModule = null;
+        if (!prisonYear && user.hasBusiness) {
+            businessModule = await loadModuleWithRecovery('businessDashboard');
+            if (typeof businessModule?.autoProcessBusinessQuarter !== 'function') return;
+            if (state.gameState !== currentState || currentState.user !== user ||
+                user.inPrison || GameLogic.hasDeathRecord(user) || !checkNavigationLock(currentState, 'ageUp').allowed) return;
+        }
+        const currentHealth = user.health ?? user.stats?.health ?? 100;
+        const deathCheck = GameLogic.checkMortality(user.age, currentHealth, user.diseases);
+        if (deathCheck.isDead) {
+            handleDeath(user, deathCheck.cause);
+            return;
+        }
+        const preSnap = capturePreAgeSnapshot(user);
+        user.lastAnnualTaxPaid = 0;
+        user.age++;
+        SoundManager.play('ageUp');
+        if (prisonYear) {
             const { incomeTax } = GameLogic.calculateAnnualTaxBreakdown(user);
             if (incomeTax > 0) {
                 user.money -= incomeTax;
@@ -114,12 +153,15 @@ export async function ageUp() {
             delete user._ceoWagesPaidThisYear;
             delete user._taxableSalaryEarnedThisYear;
             closeSocialYear(user);
-            SoundManager.play('ageUp');
             const decay = typeof GameLogic.calculateHealthDecay === 'function' ? GameLogic.calculateHealthDecay(user.age) : 0;
             if (decay > 0) GameLogic.adjustStat(user, 'health', -decay);
             if (typeof GameLogic.processAnnualDiseases === 'function') {
                 const diseaseRes = GameLogic.processAnnualDiseases(user);
                 if (Array.isArray(diseaseRes?.events)) diseaseRes.events.forEach(ev => { if (ev?.msg) addLog(ev.msg, ev.type || 'bad'); });
+            }
+            if ((user.health ?? user.stats?.health ?? 100) <= 0) {
+                handleDeath(user, getLethalHealthCause(user));
+                return;
             }
             handleAppearanceAging(user);
             const prisonRes = GameLogic.processPrisonAgeUp(user);
@@ -134,40 +176,23 @@ export async function ageUp() {
             if (user.age >= 14 && typeof GameLogic.processInvestmentsAgeUp === 'function') {
                 GameLogic.processInvestmentsAgeUp(user, { prisonYear: true });
             }
-            if (typeof GameLogic.processMortgagePayments === 'function') {
-                GameLogic.processMortgagePayments(user);
-            }
-            checkClubMembership(currentState, { birthday: true });
-            checkActionTaken(user);
+            handleStudentLoans(user);
+            handleMortgagePayments(user);
+            GameLogic.processAutoLoanPayments(user);
+            addLog(prisonRes.message, prisonRes.released ? 'good' : 'neutral');
+            finishYear(currentState, preSnap, prisonYear);
             if (prisonRes.released) {
-                addLog(prisonRes.message, 'good');
-                attachYearSummary(currentState, user.age, preSnap, user);
                 UI.showModal("Released from Prison", prisonRes.message);
                 renderLifeDashboard();
             } else {
-                addLog(prisonRes.message, 'neutral');
-                attachYearSummary(currentState, user.age, preSnap, user);
                 await loadModuleWithRecovery('prison', m => {
+                    if (state.gameState !== currentState || currentState.user !== user) return;
                     if (prisonRes.newCellmate) m.renderNewCellmateModal(prisonRes.newCellmate);
                     else m.renderPrisonDashboard();
                 });
             }
-            checkPeriodicAchievements(user);
-            captureAnnualSnapshot(currentState);
-            saveToSlot();
-            if (typeof saveGame === "function") saveGame(true);
             return;
         }
-        const currentHealth = user.health ?? user.stats?.health ?? 100;
-        const deathCheck = GameLogic.checkMortality(user.age, currentHealth, user.diseases);
-        if (deathCheck.isDead) {
-            handleDeath(user, deathCheck.cause);
-            return;
-        }
-        const preSnap = capturePreAgeSnapshot(user);
-        user.lastAnnualTaxPaid = 0;
-        user.age++;
-        SoundManager.play('ageUp');
         handleHealth(user);
         if ((user.health ?? user.stats?.health ?? 100) <= 0) {
             handleDeath(user, getLethalHealthCause(user));
@@ -175,7 +200,7 @@ export async function ageUp() {
         }
         handleSmarts(user);
         handleLooks(user);
-        await handleFinances(user);
+        settleAnnualFinances(user, businessModule);
         if ((user.health ?? user.stats?.health ?? 100) <= 0) {
             handleDeath(user, getLethalHealthCause(user));
             return;
@@ -187,49 +212,22 @@ export async function ageUp() {
         finishStaffYear(currentState);
         handlePregnancy(user);
         handleAppearanceAging(user);
-        EventManager.evaluateAgeUpEvents(user, currentState);
+        const discovery = GameLogic.checkAgeUpInfidelityDiscovery(user);
+        EventManager.evaluateAgeUpEvents(user, currentState, { infidelityDiscovered: Boolean(discovery) });
         const pendingMajorNpcIds = new Set(
             (currentState.pendingEvents || [])
                 .filter(p => p.eventId === 'child_major_approval' && p.npcId)
                 .map(p => p.npcId)
         );
         (user.relationships || []).forEach(rel => {
-            if (rel && rel.age === 18 && rel.occupation === 'High School Graduate' && !pendingMajorNpcIds.has(rel.id)) {
+            if (rel && !GameLogic.hasDeathRecord(rel) && rel.age === 18 && rel.occupation === 'High School Graduate' && !pendingMajorNpcIds.has(rel.id)) {
                 const msg = GameLogic.progressNPCOccupation(rel, user.age, user.city || null);
                 if (msg) addLog(msg, occupationLogType(rel));
             }
         });
-        const infidelityDiscovery = GameLogic.checkAgeUpInfidelityDiscovery(user);
-        checkClubMembership(currentState, { birthday: true });
-        const currentAgeLog = currentState.lifeLog.find(l => l.age === user.age);
-        if (!currentAgeLog || currentAgeLog.events.length === 0) {
-            addLog("You didn't do much all year.", 'neutral');
-        }
-        attachYearSummary(currentState, user.age, preSnap, user);
-        checkSchoolActionTaken(user);
-        checkActionTaken(user);
-        checkPeriodicAchievements(user);
-        const hasBlockingQueue = Boolean(
-            currentState.pendingTenantEvents?.length || currentState.pendingFunerals?.length ||
-            currentState.pendingTeacherReplacements?.length || currentState.pendingEvents?.length
-        );
-        if (infidelityDiscovery && !hasBlockingQueue) {
-            renderLifeDashboard(currentState);
-            await loadModuleWithRecovery('relationships', m => {
-                if (m && typeof m.renderAgeUpCheatingDiscoveredModal === 'function') {
-                    m.renderAgeUpCheatingDiscoveredModal(infidelityDiscovery);
-                }
-            });
-        } else {
-            await loadModuleWithRecovery('assets', m => {
-                if (m && typeof m.processNextTenantDefaultEvent === 'function') {
-                    m.processNextTenantDefaultEvent();
-                }
-            });
-        }
-        captureAnnualSnapshot(currentState);
-        saveToSlot();
-        if (typeof saveGame === "function") saveGame(true);
+        if (discovery) queueDiscovery(currentState, discovery);
+        finishYear(currentState, preSnap, prisonYear);
+        await renderLifeDashboard(currentState);
     } finally {
         _isAgingUp = false;
         setAgeUpButtonsDisabled(false);
@@ -248,48 +246,46 @@ function handleDeath(user, cause) {
     user.deathCause = cause;
     user.deathAge = user.age;
     addLog(`You died at age ${user.age} from ${cause}`, 'bad');
-    saveToSlot();
-    if (typeof saveGame === "function") saveGame(true);
+    saveGame(true);
     renderDeathScreen(user, cause);
 }
-//renders death screen
+// Bind each button to the exact NPC even in legacy saves without unique IDs.
+// A delayed click cannot select a different child after a slot or list change.
+const heirKeys = new WeakMap();
+let nextHeirKey = 0;
+
 export function renderDeathScreen(user, cause) {
-    // 1. Calculate Estate Distribution using pure engine
-    const distribution = GameLogic.calculateEstateDistribution(user);
-    const { totalEstate, spouseShare, inheritancePerChild, children, spouse, isInsolvent } = distribution;
-    const hasChildren = children.length > 0;
-
-    // 2. Build Estate Messaging
-    let estateMessage = '';
-    const moneyColorClass = totalEstate >= 0 ? 'text-green-400' : 'text-red-500';
-
-    if (isInsolvent || totalEstate < 0) {
-        if (hasChildren) {
-            estateMessage = `<p class="text-slate-300 text-sm mb-4">You died in debt. Creditors absorbed the loss and seized estate assets, leaving your ${children.length} children debt-free with $0.</p>`;
-        } else {
-            estateMessage = `<p class="text-slate-400 text-sm mb-4 italic">You died in debt. Your creditors absorbed the loss.</p>`;
-        }
+    if (!user || user !== state.gameState?.user) return;
+    const { totalEstate, spouseShare, childShares, children, spouse, isInsolvent } =
+        GameLogic.calculateEstateDistribution(user);
+    const moneyColorClass = isInsolvent ? 'text-red-500' : 'text-green-400';
+    let estateMessage;
+    if (isInsolvent) {
+        estateMessage = 'Your debts exceeded your assets. Your family inherits no debt.';
+    } else if (totalEstate === 0) {
+        estateMessage = 'There was no money left to distribute.';
+    } else if (!spouse && !children.length) {
+        estateMessage = 'Having no heirs, your estate was surrendered to the government.';
     } else {
         const shares = [];
-        if (spouseShare > 0 && spouse) shares.push(`<span class="text-green-400 font-bold">+${Utils.formatMoney(spouseShare)}</span> to your spouse, ${Utils.escapeHtml(spouse.name)}`);
-        if (inheritancePerChild > 0) shares.push(`<span class="text-green-400 font-bold">+${Utils.formatMoney(inheritancePerChild)} each</span> to your ${children.length} children`);
-
-        if (shares.length > 0) {
-            estateMessage = `<p class="text-slate-300 text-sm mb-4">Your estate went ${shares.join(' and ')}.</p>`;
-        } else {
-            estateMessage = `<p class="text-slate-400 text-sm mb-4 italic">Having no heirs, your estate was surrendered to the government.</p>`;
+        if (spouse) shares.push(`${Utils.formatMoney(spouseShare)} to your spouse, ${Utils.escapeHtml(spouse.name)}`);
+        if (children.length) {
+            const recipient = children.length === 1 ? 'your child' : `your ${children.length} children`;
+            shares.push(`${Utils.formatMoney(totalEstate - spouseShare)} to ${recipient}`);
         }
+        estateMessage = `Your estate went ${shares.join(' and ')}.`;
     }
 
-    // 3. Build Child Selection UI
-    let childrenOptionsHtml = '';
-    if (hasChildren) {
-        childrenOptionsHtml = children.map((child, index) => `
-            <button data-action="continueAsChild" data-args="${index}, ${inheritancePerChild}" class="w-full btn-nav text-white font-bold py-3 rounded-xl mb-2 shadow hover:bg-slate-700 transition">
-                Play as ${Utils.escapeHtml(child.name)} (Age ${child.age})
+    const childrenOptionsHtml = children.map((child, index) => {
+        const key = `heir-${++nextHeirKey}`;
+        heirKeys.set(child, key);
+        return `
+            <button data-action="continueAsChild" data-args="${key}" class="w-full btn-nav text-white font-bold py-3 rounded-xl mb-2 shadow hover:bg-slate-700 transition">
+                Play as ${Utils.escapeHtml(child.name)} (Age ${Number(child.age) || 0})
+                <span class="block text-sm text-green-400">Inheritance ${Utils.formatMoney(childShares[index])}</span>
             </button>
-        `).join('');
-    }
+        `;
+    }).join('');
 
     // 4. Generate the Eulogy procedurally (instant & zero API cost)
     const eulogy = EulogyGenerator.generate(user, state.gameState?.lifeLog, cause);
@@ -312,12 +308,15 @@ export function renderDeathScreen(user, cause) {
             <div class="bg-slate-800 p-6 rounded-xl border border-slate-700 w-full mb-6 shadow-2xl">
                 <h3 class="text-xl font-bold text-slate-400 mb-2 uppercase tracking-wider text-sm">Final Estate Value</h3>
                 <p class="${moneyColorClass} text-3xl font-bold mb-4">${Utils ? Utils.formatMoney(totalEstate) : '$' + totalEstate.toLocaleString()}</p>
-                ${estateMessage}
+                <p class="text-slate-300 text-sm mb-4">${estateMessage}</p>
             </div>
             <div class="w-full space-y-3">
                 ${childrenOptionsHtml}
                 <button data-action="openTimeMachineModal" class="w-full py-3.5 bg-gradient-to-r from-cyan-600 to-blue-600 hover:from-cyan-500 hover:to-blue-500 text-white font-extrabold rounded-xl shadow-lg transition flex items-center justify-center gap-2 border border-cyan-400/30">
                     <i class="fas fa-hourglass-half text-amber-300"></i> Time Machine: Undo Death
+                </button>
+                <button data-action="openSaveSlotManager" class="w-full btn-nav text-white font-bold py-3 rounded-xl">
+                    Load Another Life
                 </button>
                 <button data-action="resetGame" class="w-full btn-primary text-white font-bold py-4 rounded-xl text-lg mt-4 shadow-lg">
                     Start New Life
@@ -336,27 +335,23 @@ export function showFullEulogy() {
         UI.showModal("Life Summary", `<p class="text-slate-300 italic text-sm leading-relaxed">"${Utils.escapeHtml(state.gameState.currentEulogy)}"</p>`);
     }
 }
-//allows user to continue as their child, implements
-export const continueAsChild = (childIndex, inheritedMoney) => {
+export const continueAsChild = (choice) => {
     const parentState = state.gameState?.user;
-    if (!parentState || !Array.isArray(parentState.relationships)) return;
-    const children = parentState.relationships.filter(r => (r.type === 'Son' || r.type === 'Daughter') && !r.isDead && !r.deathCause);
-    const selectedChild = children[childIndex];
+    if (!parentState || !GameLogic.hasDeathRecord(parentState)) return;
+    const estate = GameLogic.calculateEstateDistribution(parentState);
+    const { children, childShares, totalEstate: parentTotalEstate } = estate;
+    // Older callers pass the index. Never take a payout amount from the UI.
+    if (!Number.isInteger(choice) && typeof choice !== 'string') return;
+    const index = Number.isInteger(choice) ? choice : children.findIndex(child => heirKeys.get(child) === choice);
+    const selectedChild = children[index];
     if (!selectedChild) return;
 
-    const safeInheritedMoney = Math.max(0, Number(inheritedMoney) || 0);
-    const inheritedRelationships = GameLogic.inheritFamilyRelationships(parentState.relationships, selectedChild.id);
-
-    // Calculate parent net estate value (includes investments & deducts debts)
-    const estateSummary = typeof GameLogic.calculateEstateDistribution === 'function'
-        ? GameLogic.calculateEstateDistribution(parentState)
-        : null;
-    const parentAssetVal = parentState.assets ? parentState.assets.reduce((sum, a) => sum + (a.value || 0), 0) : 0;
-    const parentCompanyCash = (parentState.hasBusiness && parentState.compCash > 0) ? parentState.compCash : 0;
-    const parentTotalEstate = estateSummary ? estateSummary.totalEstate : ((parentState.money || 0) + parentAssetVal + parentCompanyCash);
+    const safeInheritedMoney = childShares[index];
+    const inheritedRelationships = GameLogic.inheritFamilyRelationships(parentState.relationships, selectedChild, estate);
 
     // Create ancestor entry for graveyard
-    const parentGen = parentState.generation || 1;
+    const existingPastLives = parentState.pastLives?.length ? parentState.pastLives : state.gameState.pastLives || [];
+    const parentGen = Number(parentState.generation) || existingPastLives.length + 1;
     const ancestor = {
         id: `ancestor_${Date.now()}_${Math.floor(Math.random() * 1000)}`,
         name: parentState.username || parentState.name || 'Ancestor',
@@ -380,7 +375,6 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
         country: parentState.country || null
     };
 
-    const existingPastLives = state.gameState.pastLives || parentState.pastLives || [];
     const updatedPastLives = [ancestor, ...existingPastLives];
     const newGeneration = parentGen + 1;
 
@@ -394,20 +388,20 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
     if (parentState.looks) childStats.looks = Math.min(100, Math.max(10, Math.floor(parentState.looks * 0.7 + Math.random() * 30)));
 
     const inheritedSpouse = inheritedRelationships.find(r => r.category === 'spouse');
-    const inheritedMarriedAtAge = typeof selectedChild.marriedAtAge === 'number'
+    const inheritedMarriedAtAge = inheritedSpouse && typeof selectedChild.marriedAtAge === 'number'
         ? selectedChild.marriedAtAge
         : (typeof inheritedSpouse?.marriedAtAge === 'number' ? inheritedSpouse.marriedAtAge : undefined);
 
     // 1. Deep wipe and reconstruct user state
     const inheritedCountry = parentState.country || 'United States';
     const newUserState = {
-        username: selectedChild.name,
+        username: selectedChild.name || 'Child',
         gender: selectedChild.gender || (selectedChild.type === 'Son' ? 'male' : 'female'),
         country: inheritedCountry,
         city: parentState.city, // Inherits physical location
-        age: selectedChild.age,
+        age: Number(selectedChild.age) || 0,
         money: safeInheritedMoney,
-        health: 100,
+        health: selectedChild.health ?? selectedChild.stats?.health ?? 100,
         happiness: 100,
         smarts: childStats.smarts,
         looks: childStats.looks,
@@ -465,17 +459,6 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
         newUserState.monthlyOutflow = GameLogic.calculateUserMonthlyOutflow(newUserState);
     }
 
-    // 2. Overwrite Single Source of Truth
-    state.gameState.user = newUserState;
-    state.gameState.pastLives = updatedPastLives;
-    state.gameState.snapshots = [];
-    state.gameState.pendingEvents = [];
-    state.gameState.completedEventsHistory = [];
-    state.gameState.pendingFunerals = [];
-    state.gameState.pendingTeacherReplacements = [];
-    state.gameState.pendingTenantEvents = [];
-    state.gameState.currentEulogy = null;
-    state.gameState.achievements = state.userAuthId ? getUnlockedAchievements() : {};
     const inheritanceLogMsg = safeInheritedMoney > 0
         ? `Inherited ${Utils.formatMoney(safeInheritedMoney)} from the estate.`
         : `Started your new life with a clean financial slate ($0 debt).`;
@@ -495,19 +478,30 @@ export const continueAsChild = (childIndex, inheritedMoney) => {
     } else if (newUserState.isRetired) {
         initialLogEvents.push({ msg: `Currently retired with a ${Utils.formatMoney(newUserState.retirementPension)}/yr pension.`, color: "text-slate-300" });
     }
-    state.gameState.lifeLog = [{ age: newUserState.age, events: initialLogEvents }];
+    // Start a fresh timeline in the same slot. No parent assets or prompts
+    // should remain on the root state or in the child's first snapshot.
+    state.gameState = {
+        _slotId: state.gameState._slotId,
+        user: newUserState,
+        assets: newUserState.assets,
+        pastLives: updatedPastLives,
+        lifeLog: [{ age: newUserState.age, events: initialLogEvents }],
+        achievements: state.userAuthId ? getUnlockedAchievements() : {},
+        snapshots: [], pendingEvents: [], completedEventsHistory: [],
+        pendingFunerals: [], pendingTeacherReplacements: [], pendingTenantEvents: [],
+        currentEulogy: null
+    };
     checkPeriodicAchievements(newUserState);
     resetLifeLogView();
     captureAnnualSnapshot(state.gameState);
-    saveToSlot();
-    if (typeof saveGame === "function") saveGame(true);
+    saveGame(true);
     renderLifeDashboard(state.gameState);
 };
 
 export function renderLifeDashboard(maybeGameState) {
-    // A lazy navigation request can finish after a rewind or slot switch.
+    // Lazy rendering can finish after a rewind, sign-out or slot switch.
     if (maybeGameState && maybeGameState !== state.gameState) return;
-    const currentState = maybeGameState || state.gameState;
+    const currentState = state.gameState;
     if (!state || !currentState || !currentState.user) {
         console.warn("renderLifeDashboard called before game state existed.");
         return;
@@ -518,21 +512,19 @@ export function renderLifeDashboard(maybeGameState) {
         return;
     }
     if (collectEligibleCareer(user)) saveGame(true);
-    if (currentState.pendingTenantEvents && currentState.pendingTenantEvents.length > 0) {
-        loadModuleWithRecovery('assets', m => { if (m && typeof m.processNextTenantDefaultEvent === 'function') m.processNextTenantDefaultEvent(); });
-        return;
-    }
-    if (currentState.pendingFunerals && currentState.pendingFunerals.length > 0) {
-        loadModuleWithRecovery('funeral', m => { if (m && typeof m.processNextFuneral === 'function') m.processNextFuneral(); });
-        return;
-    }
-    if (currentState.pendingTeacherReplacements && currentState.pendingTeacherReplacements.length > 0) {
-        loadModuleWithRecovery('funeral', m => { if (m && typeof m.processNextTeacherReplacement === 'function') m.processNextTeacherReplacement(); });
-        return;
-    }
-    if (currentState.pendingEvents && currentState.pendingEvents.length > 0) {
-        loadModuleWithRecovery('lifeEvents', m => { if (m && typeof m.processNextLifeEvent === 'function') m.processNextLifeEvent(); });
-        return;
+    // Resume exactly the same queue after a birthday, recovery or reload.
+    for (const [queueKey, moduleName, action] of [
+        ['pendingTenantEvents', 'assets', 'processNextTenantDefaultEvent'],
+        ['pendingFunerals', 'funeral', 'processNextFuneral'],
+        ['pendingTeacherReplacements', 'funeral', 'processNextTeacherReplacement'],
+        ['pendingEvents', 'lifeEvents', 'processNextLifeEvent']
+    ]) {
+        const item = currentState[queueKey]?.[0];
+        if (!item) continue;
+        return loadModuleWithRecovery(moduleName, m => {
+            if (state.gameState !== currentState || currentState.user !== user || currentState[queueKey]?.[0] !== item) return;
+            return m[action]();
+        });
     }
     if (user && user.pendingTrial) {
         const pending = user.pendingTrial;
@@ -575,12 +567,10 @@ export function renderLifeDashboard(maybeGameState) {
         : `${netMonthly > 0 ? '+' : ''}${Utils.formatCompactMoney(netMonthly, user.city)}/mo`;
     const cashflowColor = netMonthly > 0 ? 'text-emerald-400' : (netMonthly < 0 ? 'text-rose-400' : 'text-slate-400');
 
-    const rels = Array.isArray(user.relationships) ? user.relationships : [];
-    const spouse = rels.find(r => r.category === 'spouse' || r.type === 'Husband' || r.type === 'Wife');
-    const partner = rels.find(r => r.category === 'partner');
-    const socialLabel = spouse
-        ? spouse.name.split(' ')[0]
-        : (partner ? partner.name.split(' ')[0] : `${rels.length} ${rels.length === 1 ? 'Tie' : 'Ties'}`);
+    const rels = (user.relationships || []).filter(GameLogic.isAlive);
+    const partner = GameLogic.getPartner(user);
+    const spouse = isSpouseRel(partner);
+    const socialLabel = partner?.name?.split(' ')[0] || `${rels.length} ${rels.length === 1 ? 'Tie' : 'Ties'}`;
     const socialIcon = spouse ? 'fa-ring text-amber-400' : (partner ? 'fa-heart text-pink-400' : 'fa-users text-pink-400');
 
     const snapshotStripHtml = `

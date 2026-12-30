@@ -14,6 +14,7 @@ export function handleRelationships(user) {
     // Iterate backwards so we can splice safely
     for (let i = user.relationships.length - 1; i >= 0; i--) {
         const rel = user.relationships[i];
+        if (!rel || GameLogic.hasDeathRecord(rel)) continue;
         rel.age++;
         
         // Progress NPC Occupation and check for milestones (defer 18yo child awaiting major consultation)
