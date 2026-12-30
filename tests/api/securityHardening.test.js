@@ -332,6 +332,7 @@ describe('Security Hardening & Production Readiness', () => {
                 method: 'POST',
                 body: {
                     email: 'player@example.com',
+                    baseRevision: null,
                     game_data: {
                         activeSlotId: 'slot_1',
                         slots: { slot_1: { id: 'slot_1', data: { user: { age: 20 } } } }

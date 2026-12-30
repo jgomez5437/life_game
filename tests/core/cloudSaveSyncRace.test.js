@@ -18,6 +18,8 @@ describe('Cloud Save Sync & Rapid Age-Up Persistence Suite', () => {
 
         originalFetch = global.fetch;
         state.gameState = null;
+        state.saveSession = null;
+        state.slotBackup = null;
         state.auth0Client = null;
         state.userAuthId = 'auth0|test_player_123';
         state.userEmail = 'test@example.com';
@@ -206,7 +208,10 @@ describe('Cloud Save Sync & Rapid Age-Up Persistence Suite', () => {
         await Promise.all([first, reset]);
         expect(global.fetch).toHaveBeenCalledTimes(2);
         const payload = JSON.parse(global.fetch.mock.calls[1][1].body);
-        expect(payload.game_data).toEqual({ accountAchievements: expect.any(Object) });
+        expect(payload.game_data).toMatchObject({
+            accountAchievements: expect.any(Object),
+            slots: { slot_1: { data: { user: { username: 'Previous Life' } } } }
+        });
     });
 
     test('cloud hydration still works if the browser denies local storage', async () => {
@@ -234,7 +239,7 @@ describe('Cloud Save Sync & Rapid Age-Up Persistence Suite', () => {
         expect(data.slots.slot_1.data.user.username).toBe('Other Life');
         expect(data.slots.slot_2.data.user.age).toBe(34);
         await resetGame();
-        expect(Object.keys(getSlotsStore().slots)).toHaveLength(0);
+        expect(Object.keys(getSlotsStore().slots)).toEqual(['slot_1', 'slot_2']);
     });
 
     test('large Time Machine histories fit the API limit and reload all five snapshots', async () => {

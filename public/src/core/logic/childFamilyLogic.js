@@ -1,6 +1,7 @@
 import { AvatarLogic } from '../avatarLogic.js';
 import { CAREER_TRACKS } from '../constants.js';
-import { isAlive } from './playerStatsLogic.js';
+import { getLivingChildren, isGrandchildRel, isLivingRel } from './familyEligibility.js';
+export * from './familyEligibility.js';
 import {
     getRandomFirstName,
     getRandomLastName,
@@ -18,31 +19,6 @@ function generateRelId(prefix = 'rel') {
         return crypto.randomUUID();
     }
     return `${prefix}_${Date.now()}_${Math.random().toString(36).substring(2, 9)}`;
-}
-
-export function isLivingRel(r) {
-    if (!r || typeof r !== 'object') return false;
-    if (r.isDead === true || r.lifeStatus === 'Deceased' || r.isAlive === false) return false;
-    if (typeof r.deathCause === 'string' && r.deathCause.trim() !== '') return false;
-    if (typeof r.deathAge === 'number' && r.deathAge >= 0) return false;
-    return isAlive(r);
-}
-
-export function isDirectChildRel(r) {
-    return Boolean(r && (r.category === 'child' || r.type === 'Son' || r.type === 'Daughter'));
-}
-
-export function isGrandchildRel(r) {
-    return Boolean(r && (r.type === 'Grandson' || r.type === 'Granddaughter'));
-}
-
-export function isInLawRel(r) {
-    return Boolean(r && (r.type === 'Son-in-Law' || r.type === 'Daughter-in-Law'));
-}
-
-export function getLivingChildren(user) {
-    if (!user || !Array.isArray(user.relationships)) return [];
-    return user.relationships.filter(r => isDirectChildRel(r) && isLivingRel(r));
 }
 
 export function getChildrenOfChild(relationships, childId) {

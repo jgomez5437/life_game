@@ -272,13 +272,16 @@ function getOwnedCtaHtml(packId) {
         return `<button type="button" data-action="renderInstantDiplomaHub" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-graduation-cap"></i> Use Perk</button>`;
     }
     if (packId === 'god_mode') {
-        return `<button type="button" data-action="renderGodModeModal" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-bolt"></i> Use Perk</button>`;
+        return `<button type="button" data-action="openGodModeHubModal" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-bolt"></i> Use Perk</button>`;
     }
     if (packId === 'vip_supporter') {
         return `<button type="button" data-action="renderVipLoungeModal" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-gem"></i> VIP Lounge</button>`;
     }
     if (packId === 'time_machine') {
         return `<button type="button" data-action="openTimeMachineModal" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 hover:bg-cyan-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-hourglass-half"></i> Use Perk</button>`;
+    }
+    if (packId === 'politician_pack') {
+        return `<button type="button" data-action="openPoliticianHub" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-amber-500/20 text-amber-300 border border-amber-500/40 hover:bg-amber-500/30 transition flex items-center justify-center gap-1 shrink-0"><i class="fas fa-landmark"></i> Open Politics</button>`;
     }
     return `<button type="button" data-action="renderActivities" class="px-3 py-1.5 rounded-xl text-xs font-bold bg-emerald-500/20 text-emerald-300 border border-emerald-500/40 hover:bg-emerald-500/30 transition flex items-center gap-1 shrink-0"><i class="fas fa-briefcase"></i> Open Work</button>`;
 }
@@ -404,10 +407,36 @@ export function previewPackDetails(packId) {
     });
 }
 
-/**
- * Initiates pack purchase flow
- */
-export async function buyPack(packId) {
+// A store action can start from a card, a preview or a locked feature.
+// Serialize them before the first async auth call, even across re-renders.
+let pendingAction = null;
+
+async function runStoreAction(action) {
+    if (pendingAction?.isCurrent()) return;
+    const owner = state.userAuthId;
+    const session = state.saveSession;
+    const isCurrent = () => owner === state.userAuthId && session === state.saveSession;
+    const request = { isCurrent };
+    pendingAction = request;
+    const controls = document.querySelectorAll('[data-action="buyPack"]:enabled, [data-action="restorePurchases"]:enabled');
+    controls.forEach(button => { button.disabled = true; });
+    try {
+        await action(isCurrent);
+    } finally {
+        if (pendingAction === request) pendingAction = null;
+        controls.forEach(button => { button.disabled = false; });
+    }
+}
+
+function refreshVisibleStore() {
+    if (document.getElementById('store-tab-nav')) renderStoreScreen();
+}
+
+export function buyPack(packId) {
+    return runStoreAction(isCurrent => startCheckout(packId, isCurrent));
+}
+
+async function startCheckout(packId, isCurrent) {
     const pack = STORE_PACKS.find(p => p.id === packId);
     if (!pack) return;
 
@@ -449,9 +478,8 @@ export async function buyPack(packId) {
     }
 
     // Enforce login requirement before purchasing
-    const owner = state.userAuthId;
     const authToken = await getAuthToken();
-    if (owner !== state.userAuthId) return;
+    if (!isCurrent()) return;
     if (!state.userAuthId || !authToken) {
         UI.showCustomModal({
             title: "Sign In Required to Purchase",
@@ -497,12 +525,22 @@ export async function buyPack(packId) {
 
         if (response.ok) {
             const data = await response.json();
-            if (owner !== state.userAuthId) return;
+            if (!isCurrent()) return;
             if (data.url) {
-                if (typeof saveGame === 'function') {
-                    try { await saveGame(true); } catch (e) { console.warn("Pre-checkout save warning:", e); }
+                if (hasPurchasedPack(packId)) {
+                    refreshVisibleStore();
+                    UI.showModal("Already Unlocked", `You already own ${pack.title}!`);
+                    return;
                 }
-                if (owner === state.userAuthId) window.location.href = data.url;
+                if (state.gameState?.user) {
+                    const saved = await saveGame(true).catch(() => false);
+                    if (!isCurrent() || state.saveSession?.status === 'conflict') return;
+                    if (!saved) {
+                        UI.showModal("Checkout Paused", "We couldn't save your progress. Save your game in Settings and try again. No payment was started.");
+                        return;
+                    }
+                }
+                window.location.href = data.url;
                 return;
             } else if (data.sandbox && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')) {
                 console.warn("Stripe key not detected on backend. Running sandbox fallback for local development.");
@@ -514,7 +552,7 @@ export async function buyPack(packId) {
             }
         } else {
             const errData = await response.json().catch(() => ({}));
-            if (owner !== state.userAuthId) return;
+            if (!isCurrent()) return;
             console.error("Stripe API Error:", errData);
             if (response.status === 401) {
                 UI.showCustomModal({
@@ -548,7 +586,7 @@ export async function buyPack(packId) {
             if (response.status === 409 && errData?.alreadyOwned === true && errData.packId === packId) {
                 setVerifiedPurchases(new Set([...(state.verifiedPurchases || []), packId]));
                 if (packId === 'vip_supporter') onVipPurchased();
-                renderStoreScreen();
+                refreshVisibleStore();
                 UI.showModal("Already Owned", Utils.escapeHtml(errData.error || `You already own ${pack.title}!`));
                 return;
             }
@@ -556,13 +594,8 @@ export async function buyPack(packId) {
             return;
         }
     } catch (err) {
-        if (owner !== state.userAuthId) return;
+        if (!isCurrent()) return;
         console.error("Stripe Checkout Network Error:", err);
-        if (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1') {
-            console.warn("Running sandbox fallback for local dev offline test.");
-            simulateSandboxPurchase(pack);
-            return;
-        }
         UI.showModal("Connection Error", "Could not connect to payment gateway. Please check your internet connection and try again.");
     }
 }
@@ -571,48 +604,10 @@ export async function buyPack(packId) {
  * Simulates sandbox approval for testing entitlement activation
  */
 function simulateSandboxPurchase(pack) {
-    let localP = [];
-    try {
-        const stored = localStorage.getItem('life_game_purchases');
-        if (stored) localP = JSON.parse(stored);
-    } catch (e) {}
-
-    if (!localP.includes(pack.id)) {
-        localP.push(pack.id);
-    }
-
-    try {
-        localStorage.setItem('life_game_purchases', JSON.stringify(localP));
-    } catch (e) {}
-
-    setVerifiedPurchases(localP);
-
-    const user = state.gameState?.user;
-    if (user) {
-        if (!Array.isArray(user.purchases)) user.purchases = [];
-        if (!user.purchases.includes(pack.id)) user.purchases.push(pack.id);
-        saveGame();
-    }
-
-    import('../../core/saveSlotManager.js').then(m => {
-        if (m && typeof m.getSlotsStore === 'function') {
-            const store = m.getSlotsStore();
-            let modified = false;
-            Object.keys(store.slots || {}).forEach(k => {
-                const s = store.slots[k];
-                if (s.data && s.data.user) {
-                    if (!Array.isArray(s.data.user.purchases)) s.data.user.purchases = [];
-                    if (!s.data.user.purchases.includes(pack.id)) {
-                        s.data.user.purchases.push(pack.id);
-                        modified = true;
-                    }
-                }
-            });
-            if (modified && typeof m.persistSlotsStore === 'function') {
-                m.persistSlotsStore(store);
-            }
-        }
-    }).catch(() => {});
+    // Only an explicit local sandbox response gets a simulated unlock.
+    // Never merge another account's cached purchases or rewrite inactive slots.
+    setVerifiedPurchases([...(state.verifiedPurchases || []), pack.id]);
+    refreshVisibleStore();
 
     if (pack.id === 'vip_supporter') {
         onVipPurchased();
@@ -628,17 +623,17 @@ function simulateSandboxPurchase(pack) {
                 ${pack.id === 'vip_supporter' ? '⭐ <strong>VIP Supporter — Ad-Free Active</strong>. Your 100% ad-free experience is now active.' : `You have successfully unlocked <strong>${pack.title}</strong>! All included features are now active for your character.`}
             </p>
             <div class="bg-slate-900 p-3 rounded-xl border border-slate-800 text-xs text-amber-300 font-semibold text-left">
-                <i class="fas fa-gift mr-1"></i> Added to your account entitlements.
+                <i class="fas fa-gift mr-1"></i> Local sandbox only. No payment was made.
             </div>
         </div>
     `;
 
     UI.showCustomModal({
-        title: "Purchase Successful",
+        title: "Sandbox Purchase",
         content: celebrationHTML,
         confirmText: "Awesome!",
         onConfirm: () => {
-            renderStoreScreen();
+            refreshVisibleStore();
             if (pack.id === 'time_machine') {
                 import('../../core/saveSlotManager.js').then(m => {
                     if (m && typeof m.renderSaveSlotManagerModal === 'function') {
@@ -653,30 +648,35 @@ function simulateSandboxPurchase(pack) {
 /**
  * Restores user purchases from database session
  */
-export async function restorePurchases() {
-    const owner = state.userAuthId;
-    if (!owner || !state.auth0Client) {
+export function restorePurchases() {
+    return runStoreAction(restoreAccountPacks);
+}
+
+async function restoreAccountPacks(isCurrent) {
+    if (!state.userAuthId || !state.auth0Client) {
         UI.showModal("Sign In Required", "Sign in to the account you used to buy your packs.");
         return;
     }
 
     try {
         const authToken = await getAuthToken();
-        if (owner !== state.userAuthId) return;
+        if (!isCurrent()) return;
         if (!authToken) throw new Error('Session expired');
         const response = await fetch('/api/getPurchases', {
             headers: { 'Authorization': `Bearer ${authToken}` }
         });
         const data = response.ok ? await response.json() : null;
-        if (owner !== state.userAuthId) return;
+        if (!isCurrent()) return;
         if (!Array.isArray(data?.purchases)) throw new Error('Purchase list unavailable');
         setVerifiedPurchases(data.purchases);
-        resolveAdState(data.purchases);
-        saveGame();
-        renderStoreScreen();
-        UI.showModal("Purchases Restored", `Successfully restored ${data.purchases.length} purchased pack(s).`);
+        resolveAdState(state.verifiedPurchases);
+        refreshVisibleStore();
+        const count = state.verifiedPurchases.length;
+        UI.showModal("Purchases Restored", count
+            ? `Restored ${count} purchased ${count === 1 ? 'pack' : 'packs'}.`
+            : "No purchases were found for this account.");
     } catch (err) {
-        if (owner !== state.userAuthId) return;
+        if (!isCurrent()) return;
         console.warn("Purchase restoration failed:", err);
         UI.showModal("Restore Failed", "We couldn't verify your purchases. Please try again later.");
     }

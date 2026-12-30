@@ -1,3 +1,4 @@
+import { uniquePackIds } from '../../shared/purchaseIds.js';
 import { sql } from '@vercel/postgres';
 
 let purchaseSchemaPromise = null;
@@ -52,7 +53,7 @@ export async function getActivePurchases(auth0Id) {
             WHERE auth0_id = ${auth0Id}
               AND (status IS NULL OR status = 'active');
         `;
-        return result.rows.map(row => row.pack_id);
+        return uniquePackIds(result.rows.map(row => row.pack_id));
     } catch (err) {
         if (err?.code === '42703') {
             const legacyResult = await sql`
@@ -60,7 +61,7 @@ export async function getActivePurchases(auth0Id) {
                 FROM user_purchases
                 WHERE auth0_id = ${auth0Id};
             `;
-            return legacyResult.rows.map(row => row.pack_id);
+            return uniquePackIds(legacyResult.rows.map(row => row.pack_id));
         }
         if (err?.code === '42P01') {
             return [];

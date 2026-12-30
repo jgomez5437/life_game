@@ -233,6 +233,7 @@ describe('Stripe verify-checkout-session Security & Anti-Hijacking', () => {
         expect(res._getStatusCode()).toBe(200);
         expect(res._getJsonBody().verified).toBe(true);
         expect(res._getJsonBody().packId).toBe('god_mode');
+        expect(res._getJsonBody().accountLinked).toBe(false);
     });
 
     test('REJECTS INVALID PACK: rejects unknown pack_id in session metadata', async () => {

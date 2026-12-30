@@ -24,6 +24,7 @@ describe('Purchase Entitlement Verification & URL Parameter Security', () => {
         `;
 
         originalFetch = global.fetch;
+        state.saveSession = null;
         state.gameState = null;
         state.userAuthId = null;
         state.userEmail = null;
@@ -55,6 +56,76 @@ describe('Purchase Entitlement Verification & URL Parameter Security', () => {
         localStorage.clear();
         window.history.replaceState({}, '', '/');
         jest.restoreAllMocks();
+    });
+
+    const ok = data => ({ ok: true, status: 200, json: async () => data });
+
+    test('cancellation preserves history, unrelated query parameters and account perks before character creation', async () => {
+        window.history.replaceState({ tab: 1 }, '', '/?lang=en&purchase_cancelled=true&pack_id=vip_supporter#help');
+        const modal = jest.spyOn(UI, 'showModal').mockImplementation(() => {});
+        global.fetch = jest.fn(async url => url.startsWith('/api/load')
+            ? { status: 404, ok: false }
+            : ok({ purchases: ['mafia_expansion'] }));
+        await initGame();
+        await new Promise(resolve => setTimeout(resolve, 0));
+        expect(window.location.search).toBe('?lang=en');
+        expect(window.location.hash).toBe('#help');
+        expect(window.history.state).toEqual({ tab: 1 });
+        expect(modal).toHaveBeenCalledWith('Checkout Cancelled', expect.any(String));
+        expect(state.verifiedPurchases).toEqual(['mafia_syndicate']);
+        expect(global.fetch.mock.calls.map(([url]) => url)).toEqual([expect.stringMatching(/^\/api\/load/), '/api/getPurchases']);
+    });
+
+    test('checkout does not cover cloud recovery or write a character when loading fails', async () => {
+        window.history.pushState({}, '', '/?purchase_success=true&session_id=cs_valid');
+        global.fetch = jest.fn(async url => url === '/api/verify-checkout-session'
+            ? ok({ verified: true, accountLinked: true, packId: 'god_mode' })
+            : { ok: false, status: 401 });
+        await initGame();
+        expect(document.body.textContent).not.toContain('Payment Confirmed');
+        expect(document.getElementById('modal-title').innerText).toBe('Session Expired');
+        expect(global.fetch.mock.calls.map(([url]) => url)).not.toContain('/api/saveGame');
+        expect(state.saveSession.status).toBe('offline');
+    });
+
+    test('a guest payment cannot become an account entitlement', async () => {
+        window.history.pushState({}, '', '/?purchase_success=true&session_id=cs_guest');
+        const modal = jest.spyOn(UI, 'showModal').mockImplementation(() => {});
+        global.fetch = jest.fn(async url => {
+            if (url === '/api/verify-checkout-session') return ok({ verified: true, accountLinked: false, packId: 'vip_supporter' });
+            if (url.startsWith('/api/load')) return ok({ game_data: { purchases: [] } });
+            return ok({ purchases: [] });
+        });
+        await initGame();
+        expect(modal).toHaveBeenCalledWith('Purchase Unverified', expect.any(String));
+        expect(hasPurchasedPack('vip_supporter')).toBe(false);
+    });
+
+    test('background sync cannot undo a more recent manual restore', async () => {
+        state.userAuthId = 'alice';
+        global.fetch = jest.fn(async () => {
+            setVerifiedPurchases(['god_mode']);
+            return ok({ purchases: [] });
+        });
+        await syncPurchasesFromCloud();
+        expect(state.verifiedPurchases).toEqual(['god_mode']);
+    });
+
+    test.each([true, false])('polling preserves only previously verified packs (verified %s)', async verified => {
+        jest.useFakeTimers();
+        try {
+            state.userAuthId = 'alice';
+            setVerifiedPurchases(verified ? ['god_mode'] : []);
+            global.fetch = jest.fn(async () => ok({ purchases: ['time_machine'] }));
+            const pending = syncPurchasesFromCloud('god_mode');
+            await jest.runAllTimersAsync();
+            await pending;
+            expect(global.fetch).toHaveBeenCalledTimes(4);
+            expect(hasPurchasedPack('god_mode')).toBe(verified);
+            expect(hasPurchasedPack('time_machine')).toBe(true);
+        } finally {
+            jest.useRealTimers();
+        }
     });
 
     test('a reset account restores purchases and trophies before character creation', async () => {
@@ -340,6 +411,7 @@ describe('Purchase Entitlement Verification & URL Parameter Security', () => {
         expect(hasPurchasedPack('god_mode')).toBe(true);
         expect(state.verifiedPurchases).toContain('god_mode');
         expect(state.gameState?.user?.purchases).toContain('god_mode');
+        expect(global.fetch.mock.calls.map(([url]) => url)).not.toContain('/api/saveGame');
         expect(customModalSpy).toHaveBeenCalledWith(
             expect.objectContaining({
                 content: expect.stringContaining('Payment Confirmed')

@@ -230,6 +230,7 @@ describe('Age Up State Persistence & Refresh Protection', () => {
     });
 
     test('updateGameInfo loads state and triggers saveGame when local is newer', async () => {
+        state.userAuthId = 'auth0|user123';
         // Setup local store with Age 35
         const localStore = {
             activeSlotId: 'slot_1',
@@ -302,7 +303,8 @@ describe('Age Up State Persistence & Refresh Protection', () => {
 
         saveToSlot('slot_1', 'GuestAlex');
 
-        // Age up 3 times: 18 -> 19 -> 20 -> 21
+        // Keep these three birthdays free of random choices. Unresolved events block aging.
+        jest.spyOn(Math, 'random').mockReturnValue(0.5);
         await ageUp();
         await ageUp();
         await ageUp();

@@ -127,6 +127,7 @@ export const GameLogic = {
     getCityCostMultiplier: playerStats.getCityCostMultiplier,
     calculateScaledSalary: playerStats.calculateScaledSalary,
     generateLifeSuggestions: playerStats.generateLifeSuggestions,
+    hasDeathRecord: playerStats.hasDeathRecord,
     isAlive: playerStats.isAlive,
     clampStat: playerStats.clampStat,
 
@@ -157,6 +158,7 @@ export const GameLogic = {
     getVehicleCatalog: vehiclesJewelry.getVehicleCatalog,
     getVehicleIcon: vehiclesJewelry.getVehicleIcon,
     simulateVehicleMarket: vehiclesJewelry.simulateVehicleMarket,
+    processAutoLoanPayments: vehiclesJewelry.processAutoLoanPayments,
     updateOwnedVehicles: vehiclesJewelry.updateOwnedVehicles,
     VEHICLES_FOR_SALE: vehiclesJewelry.VEHICLES_FOR_SALE,
     calculateAutoLoan: vehiclesJewelry.calculateAutoLoan,
@@ -310,6 +312,7 @@ export const GameLogic = {
     calculateMonthlyMortgage: realEstateLandlord.calculateMonthlyMortgage,
     calculateTotalMonthlyMortgages: realEstateLandlord.calculateTotalMonthlyMortgages,
     canAffordMortgage: realEstateLandlord.canAffordMortgage,
+    resetPropertyYear: realEstateLandlord.resetPropertyYear,
     processMortgagePayments: realEstateLandlord.processMortgagePayments,
     calculatePropertyMonthlyOutflow: realEstateLandlord.calculatePropertyMonthlyOutflow,
     updateOwnedProperties: realEstateLandlord.updateOwnedProperties,

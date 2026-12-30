@@ -367,7 +367,7 @@ describe('Death State Persistence, Cloud Sync Reconciliation & Browser Refresh S
         expect(state.gameState.snapshots[0].age).toBe(10);
     });
 
-    test('8. resetGame completely obliterates save slots and allows starting fresh life', async () => {
+    test('8. starting over preserves the deceased character until a replacement is submitted', async () => {
         const store = {
             activeSlotId: 'slot_1',
             slots: {
@@ -386,7 +386,8 @@ describe('Death State Persistence, Cloud Sync Reconciliation & Browser Refresh S
         await resetGame();
 
         expect(state.gameState).toBeNull();
-        expect(localStorage.getItem('life_game_slots')).toBeNull();
-        expect(localStorage.getItem('life_game_save')).toBeNull();
+        const preserved = JSON.parse(localStorage.getItem('life_game_slots'));
+        expect(preserved.slots.slot_1.data.user.lifeStatus).toBe('Deceased');
+        expect(document.querySelector('[data-action="loadSaveSlot"]')).not.toBeNull();
     });
 });

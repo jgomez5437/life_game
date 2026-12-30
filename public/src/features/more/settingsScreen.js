@@ -1,4 +1,5 @@
 import { state, hasPurchasedPack } from '../../core/state.js';
+import { saveWarning } from '../../core/saveSession.js';
 import { UI } from '../../ui/ui.js';
 import { Utils } from '../../ui/utils.js';
 import { saveGame, resetGame } from '../../core/main.js';
@@ -16,8 +17,9 @@ const MAX_FEEDBACK_LENGTH = 2000;
 
 export function openSettingsModal() {
     const isCloud = !!state.userAuthId;
-    const modeLabel = isCloud ? 'Cloud Sync Active' : 'Guest Local Mode';
-    const modeBadgeColor = isCloud ? 'bg-emerald-950/60 text-emerald-400 border-emerald-500/50' : 'bg-amber-950/60 text-amber-400 border-amber-500/50';
+    const warning = saveWarning();
+    const modeLabel = warning ? 'Cloud Sync Paused' : (isCloud ? 'Cloud Sync Active' : 'Guest Local Mode');
+    const modeBadgeColor = isCloud && !warning ? 'bg-emerald-950/60 text-emerald-400 border-emerald-500/50' : 'bg-amber-950/60 text-amber-400 border-amber-500/50';
     
     const sfxEnabled = localStorage.getItem('life_game_sfx') !== 'false';
     const sfxVolumePct = Math.round((typeof SoundManager.getVolume === 'function' ? SoundManager.getVolume() : 1.0) * 100);
@@ -48,6 +50,7 @@ export function openSettingsModal() {
                     </button>
                 </div>
 
+                ${warning ? `<p role="status" class="text-xs text-amber-400">${Utils.escapeHtml(warning)}</p>` : ''}
                 <div class="mt-3 pt-2.5 border-t border-slate-700/70 space-y-2">
                     <button type="button" data-action="openSaveSlotManager" class="w-full bg-slate-900 hover:bg-slate-700 border border-slate-700 text-slate-200 font-bold text-xs py-2 px-3 rounded-lg transition flex items-center justify-center gap-1.5">
                         <i class="fas fa-layer-group text-cyan-400"></i> Save &amp; Load Slots
@@ -252,7 +255,10 @@ export function toggleSettingTheme() {
 export async function triggerManualSave() {
     if (typeof saveGame === 'function') {
         const isCloud = !!state.userAuthId;
+        const alreadyConflicted = state.saveSession?.status === 'conflict';
+        if (alreadyConflicted) return UI.showModal("Save Conflict", saveWarning());
         const result = await saveGame(true);
+        if (state.saveSession?.status === 'conflict') return;
         if (result) {
             UI.showModal(
                 "Save Successful",
@@ -264,7 +270,7 @@ export async function triggerManualSave() {
             UI.showModal(
                 "Save Warning",
                 isCloud
-                    ? "Cloud sync failed. Try saving again before signing out."
+                    ? (saveWarning() || "Cloud sync failed. Try saving again before signing out.")
                     : "Your browser could not save this life. Export a backup before leaving the page."
             );
         }
@@ -274,7 +280,7 @@ export async function triggerManualSave() {
 export function promptResetGame() {
     UI.showConfirm(
         "Start New Life?", 
-        "Are you sure you want to abandon your current character? All current life progress will be erased.", 
+        "Creating a new character will replace only your current life. Your other save slots will stay intact.",
         "Reset & Start New Life", 
         () => {
             if (typeof UI !== 'undefined' && typeof UI.closeAllModals === 'function') {
@@ -300,12 +306,14 @@ export function promptSignOut() {
 
 export async function handleSignOut() {
     if (state.userAuthId && state.gameState?.user) {
+        const alreadyConflicted = state.saveSession?.status === 'conflict';
         let saved = false;
         try {
             saved = await saveGame(true);
         } catch (error) {
             console.warn("Save before sign out failed:", error);
         }
+        if (!alreadyConflicted && state.saveSession?.status === 'conflict') return;
         if (!saved) {
             UI.showConfirm(
                 "Cloud Save Failed",
@@ -322,18 +330,6 @@ async function finishSignOut() {
     if (typeof UI !== 'undefined' && UI.renderLoadingScreen) {
         UI.renderLoadingScreen("Signing Out...", "Saving your progress and disconnecting...");
     }
-    // Purge local device save data so cloud character does not remain playable in guest mode
-    try {
-        localStorage.removeItem('life_game_slots');
-        localStorage.removeItem('life_game_save');
-    } catch (e) {}
-    if (Utils && Utils.guestStorage && typeof Utils.guestStorage.clearSave === 'function') {
-        Utils.guestStorage.clearSave();
-    }
-    state.gameState = null;
-    state.userAuthId = null;
-    state.userEmail = null;
-
     if (typeof UI !== 'undefined' && typeof UI.closeAllModals === 'function') {
         UI.closeAllModals();
     }

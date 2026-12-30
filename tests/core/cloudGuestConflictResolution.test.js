@@ -88,7 +88,7 @@ describe('Cloud vs Guest Conflict Resolution & Storage Isolation Suite', () => {
         expect(JSON.parse(guestRaw).user.username).toBe('Guest Hero');
     });
 
-    test('saveToSlot in authenticated mode does NOT write to guestStorage and cleans up legacy guest keys', () => {
+    test('a local account write cannot discard a guest awaiting cloud migration', () => {
         // Pre-populate guest keys as if user played before logging in
         localStorage.setItem(Utils.guestStorage.SAVE_KEY, JSON.stringify({ user: { username: 'Stale Guest' } }));
         localStorage.setItem('life_game_save', JSON.stringify({ user: { username: 'Stale Guest' } }));
@@ -118,9 +118,8 @@ describe('Cloud vs Guest Conflict Resolution & Storage Isolation Suite', () => {
         expect(store.slots.slot_1.name).toBe('Cloud Champion');
         expect(store.slots.slot_1.data.user.age).toBe(30);
 
-        // Guest storage keys must be purged
-        expect(localStorage.getItem(Utils.guestStorage.SAVE_KEY)).toBeNull();
-        expect(localStorage.getItem('life_game_save')).toBeNull();
+        expect(Utils.guestStorage.loadGame().user.username).toBe('Stale Guest');
+        expect(localStorage.getItem('life_game_save')).toContain('Stale Guest');
     });
 
     test('a guest cannot resume the last signed-in character when login expires', async () => {

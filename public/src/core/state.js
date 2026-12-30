@@ -1,3 +1,5 @@
+import { uniquePackIds } from '../../../shared/purchaseIds.js';
+
 export const state = {
     gameState: null,
     userAuthId: null,
@@ -6,6 +8,8 @@ export const state = {
     verifiedPurchases: null,
     accountAchievements: null,
     slotBackup: null,
+    saveSession: null,
+    pendingNewSlotId: null,
 };
 
 // Global getter/setters aren't strictly necessary if we export an object (it's passed by reference),
@@ -24,9 +28,7 @@ export function setGameState(newState) {
 }
 
 export function setVerifiedPurchases(purchases) {
-    const valid = Array.isArray(purchases)
-        ? purchases
-        : (purchases instanceof Set ? Array.from(purchases) : []);
+    const valid = Array.isArray(purchases) || purchases instanceof Set ? uniquePackIds(purchases) : [];
     state.verifiedPurchases = [...valid];
     if (state.userAuthId) {
         try {
@@ -56,6 +58,8 @@ export function clearGameState() {
     state.verifiedPurchases = null;
     state.accountAchievements = null;
     state.slotBackup = null;
+    state.saveSession = null;
+    state.pendingNewSlotId = null;
 }
 
 /**

@@ -1,4 +1,5 @@
 import { capturePreAgeSnapshot, includeYearOutcome } from '../player/lifeLogRenderer.js';
+import { isSpouseRel } from '../../core/logic/familyEligibility.js';
 import { state } from '../../core/state.js';
 import { renderLifeDashboard, addLog } from '../player/mainScreen.js';
 import { Utils } from '../../ui/utils.js';
@@ -12,25 +13,23 @@ export const processNextFuneral = () => {
     if (!state.gameState.pendingFunerals || state.gameState.pendingFunerals.length === 0) {
         // Queue is empty, check pending teacher replacements or proceed to dashboard
         if (state.gameState.pendingTeacherReplacements && state.gameState.pendingTeacherReplacements.length > 0) {
-            processNextTeacherReplacement();
-            return;
+            return processNextTeacherReplacement();
         }
-        renderLifeDashboard(state.gameState);
-        if (typeof saveGame === "function") saveGame();
-        return;
+        saveGame();
+        return renderLifeDashboard(state.gameState);
     }
 
     // Get the first pending funeral
-    const deceased = state.gameState.pendingFunerals[0];
+    const deceased = state.gameState?.pendingFunerals?.[0];
+    if (!deceased) return;
     renderFuneralScreen(deceased);
 };
 
 export const processNextTeacherReplacement = () => {
     const queue = state.gameState.pendingTeacherReplacements;
     if (!queue || queue.length === 0) {
-        renderLifeDashboard(state.gameState);
-        if (typeof saveGame === "function") saveGame();
-        return;
+        saveGame();
+        return renderLifeDashboard(state.gameState);
     }
 
     const item = queue[0];
@@ -39,6 +38,7 @@ export const processNextTeacherReplacement = () => {
     // Generate or retrieve the new replacement teacher for this prompt
     if (!item.newTeacher) {
         item.newTeacher = GameLogic.generateReplacementTeacher(user.age);
+        saveGame();
     }
 
     const newTeacher = item.newTeacher;
@@ -86,7 +86,7 @@ export const processNextTeacherReplacement = () => {
 
 export const respondNewTeacher = (reaction) => {
     const queue = state.gameState.pendingTeacherReplacements;
-    if (!queue || queue.length === 0) return;
+    if (!queue?.[0]?.newTeacher || !['hello', 'side_eye'].includes(reaction)) return;
 
     const item = queue.shift();
     const user = state.gameState.user;
@@ -103,8 +103,8 @@ export const respondNewTeacher = (reaction) => {
     }
 
     user.relationships.push(newTeacher);
-
-    processNextTeacherReplacement();
+    if (queue.length) saveGame();
+    return processNextTeacherReplacement();
 };
 
 const renderFuneralScreen = (deceased) => {
@@ -115,7 +115,7 @@ const renderFuneralScreen = (deceased) => {
     
     // Check Inheritance if parents or spouse
     let inheritanceMsg = '';
-    const isSpouse = ['Husband', 'Wife'].includes(deceased.type);
+    const isSpouse = isSpouseRel(deceased);
     if (['Mother', 'Father'].includes(deceased.type) || isSpouse) {
         // Roll for inheritance/payout only if we haven't already
         if (deceased.inheritanceAmt === undefined) {
@@ -124,6 +124,7 @@ const renderFuneralScreen = (deceased) => {
             deceased.inheritanceAmt = Math.max(0, isSpouse
                 ? GameLogic.calculateSpousalLifeInsurance()
                 : GameLogic.calculateInheritance(deceased.age));
+            saveGame();
         }
 
         const inheritanceAmt = deceased.inheritanceAmt;
@@ -252,7 +253,8 @@ const renderFuneralScreen = (deceased) => {
 // --- FUNERAL ROUTING & ACTIONS ---
 
 export const chooseFuneralType = () => {
-    const deceased = state.gameState.pendingFunerals[0];
+    const deceased = state.gameState?.pendingFunerals?.[0];
+    if (!deceased) return;
     const user = state.gameState.user;
 
     const options = [
@@ -305,12 +307,13 @@ export const chooseFuneralType = () => {
 
 export const cancelFuneralPlan = () => {
     // Go back to the main funeral screen
-    const deceased = state.gameState.pendingFunerals[0];
+    const deceased = state.gameState?.pendingFunerals?.[0];
+    if (!deceased) return;
     renderFuneralScreen(deceased);
 };
 
 export const confirmFuneralPlan = (index) => {
-    const deceased = state.gameState.pendingFunerals?.[0];
+    const deceased = state.gameState?.pendingFunerals?.[0];
     if (!deceased) return;
     const user = state.gameState.user;
     
@@ -321,44 +324,47 @@ export const confirmFuneralPlan = (index) => {
         { name: "Send to Space", cost: 15000 }
     ];
     
-    const opt = options[index];
+    const opt = Number.isInteger(index) ? options[index] : null;
     if (!opt || (user.money || 0) < opt.cost) return;
     
     addLog(`You chose to ${opt.name.toLowerCase()} ${deceased.name} for ${Utils.formatMoney(opt.cost)}.`, 'neutral');
     
-    finishFuneralAndNext(deceased, { cost: opt.cost });
+    return finishFuneralAndNext(deceased, { cost: opt.cost });
 };
 
 export const donateBody = () => {
-    const deceased = state.gameState.pendingFunerals?.[0];
+    const deceased = state.gameState?.pendingFunerals?.[0];
     if (!deceased) return;
     addLog(`You donated ${deceased.name}'s body to science.`, 'neutral');
-    finishFuneralAndNext(deceased);
+    return finishFuneralAndNext(deceased);
 };
 
 export const lookTheOtherWay = () => {
-    const deceased = state.gameState.pendingFunerals?.[0];
+    const deceased = state.gameState?.pendingFunerals?.[0];
     if (!deceased) return;
-    addLog(`You ignored the responsibility of ${deceased.name}'s remains. The state handled it.`, 'bad');
-    UI.showModal("Shameful", `You turned a blind eye to your own ${Utils.escapeHtml(deceased.type)}'s remains. The city handled a pauper's grave for them.`);
-    finishFuneralAndNext(deceased, { penalty: 10 });
+    addLog(`You ignored the responsibility of ${deceased.name}'s remains. The state handled it. (-10 Happiness)`, 'bad');
+    const game = state.gameState;
+    finishFuneralAndNext(deceased, { penalty: 10, waitForDismiss: true });
+    UI.showModal("Shameful", `You turned a blind eye to your own ${Utils.escapeHtml(deceased.type)}'s remains. The city handled a pauper's grave for them.`, () => {
+        if (state.gameState === game) processNextFuneral();
+    });
 };
 
 export const goToFuneral = () => {
-    const deceased = state.gameState.pendingFunerals?.[0];
+    const deceased = state.gameState?.pendingFunerals?.[0];
     if (!deceased) return;
     addLog(`You attended ${deceased.name}'s funeral and paid your respects.`, 'neutral');
-    finishFuneralAndNext(deceased);
+    return finishFuneralAndNext(deceased);
 };
 
 export const skipFuneral = () => {
-    const deceased = state.gameState.pendingFunerals?.[0];
+    const deceased = state.gameState?.pendingFunerals?.[0];
     if (!deceased) return;
     addLog(`You skipped ${deceased.name}'s funeral.`, 'neutral');
-    finishFuneralAndNext(deceased, { penalty: 5 });
+    return finishFuneralAndNext(deceased, { penalty: 5 });
 };
 
-const finishFuneralAndNext = (deceased, { cost = 0, penalty = 0 } = {}) => {
+const finishFuneralAndNext = (deceased, { cost = 0, penalty = 0, waitForDismiss = false } = {}) => {
     const user = state.gameState.user;
     const before = capturePreAgeSnapshot(user);
     if (cost) user.money -= cost;
@@ -376,7 +382,7 @@ const finishFuneralAndNext = (deceased, { cost = 0, penalty = 0 } = {}) => {
     // Archive if family
     if (['family', 'spouse', 'child'].includes(deceased.category) || ['Wife', 'Husband', 'Spouse'].includes(deceased.type)) {
         if (!user.deceasedFamily) user.deceasedFamily = [];
-        const isSpouse = deceased.category === 'spouse' || ['Wife', 'Husband', 'Spouse'].includes(deceased.type);
+        const isSpouse = isSpouseRel(deceased);
         const yearDied = deceased.yearDied || user.age;
         let yearsMarried;
         if (isSpouse) {
@@ -402,7 +408,7 @@ const finishFuneralAndNext = (deceased, { cost = 0, penalty = 0 } = {}) => {
 
     // Remove from queue
     state.gameState.pendingFunerals.shift();
-    
-    // Process next
-    processNextFuneral();
+    if (waitForDismiss || state.gameState.pendingFunerals.length || state.gameState.pendingTeacherReplacements?.length) saveGame();
+    if (waitForDismiss) return;
+    return processNextFuneral();
 };

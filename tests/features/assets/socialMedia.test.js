@@ -279,10 +279,11 @@ test('a creator legacy is recorded but accounts and pending offers stay with the
     user.lifeStatus = 'Deceased';
     user.relationships = [{ id: 234, type: 'Daughter', category: 'child', age: 19, name: 'Taylor' }];
     expect(harvestLifeProfile(user).jobTitle).toBe('Social Media Creator');
-    continueAsChild(0, 500);
+    const estate = user.money;
+    continueAsChild(0);
     expect(state.gameState.pastLives[0].occupation).toBe('Social Media Creator');
     expect(state.gameState.user.socialMedia.accounts).toEqual({});
-    expect(state.gameState.user.money).toBe(500);
+    expect(state.gameState.user.money).toBe(estate);
 });
 
 test('creator income combines with wages and business salary in both cashflow and the taxable total', () => {

@@ -157,6 +157,7 @@ export default async function handler(request, response) {
     return response.status(200).json({
       success: true,
       verified: true,
+      accountLinked: sessionOwnerId !== 'guest',
       packId: packId,
       amountPaid: amountPaid
     });

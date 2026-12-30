@@ -1,8 +1,11 @@
-import { payroll, savingsRate, savingsLabel } from '../clubBenefits.js';
+import { balanceSheet } from './balanceSheet.js';
+import { processLoanYear } from './loanPayments.js';
+import { addStudentLoanPayment } from './educationLogic.js';
+import { payroll, savingsLabel } from '../clubBenefits.js';
 import { isWorkingCreator, socialSummary } from './socialMediaLogic.js';
 import { addLivingExpenses } from './playerStatsLogic.js';
 import { calculateTotalAutoLoanMonthlyOutflow } from './vehiclesJewelryLogic.js';
-import { getDietPlan, calculateActiveHealthCosts, calculateChildMonthlyOutflow } from './healthMortalityLogic.js';
+import { getDietPlan, calculateActiveHealthCosts, calculateChildMonthlyOutflow, isDependentChild } from './healthMortalityLogic.js';
 import { calculateTotalRentalIncome, PROPERTY_MANAGER_FEE_RATE, isPropertyManagerHired, calculatePropertyMonthlyOutflow } from './landlordTenantLogic.js';
 import { calculateSpousalIncomeContribution } from './npcGeneratorLogic.js';
 import { formatUsdBillionsPlus } from '../numberFormat.js';
@@ -16,7 +19,8 @@ import {
     calculateProgressiveIncomeTax,
     calculateAnnualPropertyTax,
     calculateCapitalGainsTax,
-    calculateAnnualTaxBreakdown
+    calculateAnnualTaxBreakdown,
+    projectInvestmentIncome
 } from './taxEngineLogic.js';
 
 export {
@@ -39,18 +43,49 @@ export function getMinRetireYears(userOrTrack) {
     return 30;
 }
 
-export function calculateUserMonthlyIncome(user) {
-    if (!user) return 0;
-    let monthlyIncome = Math.floor(socialSummary(user).earnings / 12);
-    if (user.hasBusiness && Number(user.ceoSalary) > 0) monthlyIncome += Math.round(Number(user.ceoSalary));
-    if (user.jobTitle && Number(user.jobSalary) > 0) monthlyIncome += Math.floor(Number(user.jobSalary) / 12);
-    if (user.isRetired && Number(user.retirementPension) > 0) monthlyIncome += Math.floor(Number(user.retirementPension) / 12);
-    const pol = user.politicalCareer;
-    if (pol?.retiredHeadOfState && pol?.headOfStatePensionGranted && !user.isRetired && user.careerTrack !== 'politician') {
-        monthlyIncome += Math.floor(200000 / 12);
+// Loan qualifications continue to use the player's recurring income.
+// Household cashflow additionally includes investment returns and spouse pay.
+function recurringIncome(user) {
+    if (user.inPrison) {
+        const socialIncome = socialSummary(user).earnings;
+        return { jobAnnual: 0, jobMonthly: 0, socialIncome, ceoMonthly: 0, pensionAnnual: 0,
+            pensionMonthly: 0, formerHeadStipend: 0, rentalMonthly: 0, coreMonthlyIncome: Math.floor(socialIncome / 12) };
     }
-    monthlyIncome += calculateTotalRentalIncome(user.assets, user);
-    return monthlyIncome;
+    const jobAnnual = user.jobTitle && user.jobSalary > 0 ? Math.round(user.jobSalary) : 0;
+    const jobMonthly = Math.floor(jobAnnual / 12);
+    const socialIncome = socialSummary(user).earnings;
+    const ceoMonthly = user.hasBusiness && user.ceoSalary > 0 ? Math.round(user.ceoSalary) : 0;
+    const pensionAnnual = user.isRetired && user.retirementPension > 0 ? Math.round(user.retirementPension) : 0;
+    const pensionMonthly = Math.floor(pensionAnnual / 12);
+    const pol = user.politicalCareer;
+    const formerHeadStipend = pol?.retiredHeadOfState && pol.headOfStatePensionGranted &&
+        !user.isRetired && user.careerTrack !== 'politician' ? 200000 : 0;
+    const rentalMonthly = calculateTotalRentalIncome(user.assets, user);
+    const coreMonthlyIncome = jobMonthly + Math.floor(socialIncome / 12) + ceoMonthly + pensionMonthly +
+        Math.floor(formerHeadStipend / 12) + rentalMonthly;
+    return { jobAnnual, jobMonthly, socialIncome, ceoMonthly, pensionAnnual, pensionMonthly,
+        formerHeadStipend, rentalMonthly, coreMonthlyIncome };
+}
+
+export function calculateLoanMonthlyIncome(user) {
+    return user ? recurringIncome(user).coreMonthlyIncome : 0;
+}
+
+function householdIncome(user) {
+    const recurring = recurringIncome(user);
+    const investments = projectInvestmentIncome(user);
+    const dividendsMonthly = Math.round(investments.dividendsAnnual / 12);
+    const savingsInterestMonthly = Math.round(investments.savingsInterestAnnual / 12);
+    const spousalInfo = user.inPrison ? { amount: 0 } : calculateSpousalIncomeContribution(user, { preview: true });
+    const spousalAnnual = spousalInfo.amount;
+    const spousalMonthly = Math.round(spousalAnnual / 12);
+    const totalMonthlyIncome = recurring.coreMonthlyIncome + dividendsMonthly + savingsInterestMonthly + spousalMonthly;
+    return { ...recurring, ...investments, dividendsMonthly, savingsInterestMonthly,
+        spousalInfo, spousalAnnual, spousalMonthly, totalMonthlyIncome };
+}
+
+export function calculateUserMonthlyIncome(user) {
+    return user ? householdIncome(user).totalMonthlyIncome : 0;
 }
 
 export function calculateUserMonthlyOutflow(user) {
@@ -58,20 +93,19 @@ export function calculateUserMonthlyOutflow(user) {
     let monthlyOutflow = 0;
 
     // 1. Living Expenses (annual / 12)
-    const annualLiving = addLivingExpenses(user.age, user.isStudent, user.city);
+    const annualLiving = user.inPrison ? 0 : addLivingExpenses(user.age, user.isStudent, user.city);
     monthlyOutflow += Math.round(annualLiving / 12);
 
     // 2. Student Loans (monthly)
-    if (user.studentLoans > 0 && !user.isStudent && user.age >= 18) {
-        const annualCap = Math.min(2400, user.studentLoans);
-        monthlyOutflow += Math.round(annualCap / 12);
-    }
+    monthlyOutflow += Math.round(addStudentLoanPayment(user.age, user.studentLoans, user.isStudent) / 12);
 
     // 3. Property Mortgages (monthly)
     monthlyOutflow += calculatePropertyMonthlyOutflow(user.assets);
 
     // 4. Auto Loans (monthly)
     monthlyOutflow += calculateTotalAutoLoanMonthlyOutflow(user.assets);
+
+    if (user.inPrison) return monthlyOutflow + calculateAnnualTaxBreakdown(user).monthlyTax;
 
     // 5. Children ($500/mo per child under 21)
     monthlyOutflow += calculateChildMonthlyOutflow(user.relationships);
@@ -147,15 +181,17 @@ export function calculateFinancialBreakdown(user) {
     }
 
     const assets = Array.isArray(user.assets) ? user.assets : [];
-    const balances = balanceSheet(user, assets);
+    const balances = balanceSheet(user);
     const relationships = Array.isArray(user.relationships) ? user.relationships : [];
 
     // ─── 1. CASHFLOW: INCOME STREAMS ──────────────────────────────────────────
     const incomeItems = [];
 
     // 1.1 Job Salary
-    const jobAnnual = (user.jobTitle && user.jobSalary > 0) ? Math.round(user.jobSalary) : 0;
-    const jobMonthly = jobAnnual > 0 ? Math.floor(jobAnnual / 12) : 0;
+    const { jobAnnual, jobMonthly, socialIncome, ceoMonthly, pensionAnnual, pensionMonthly,
+        formerHeadStipend, rentalMonthly, coreMonthlyIncome, dividendsAnnual, dividendStockCount,
+        dividendsMonthly, savingsInterestAnnual, savingsInterestMonthly, spousalInfo,
+        spousalAnnual, spousalMonthly, totalMonthlyIncome } = householdIncome(user);
     incomeItems.push({
         id: 'salary',
         label: user.jobTitle ? `Salary (${user.jobTitle})` : 'Job Salary',
@@ -167,7 +203,6 @@ export function calculateFinancialBreakdown(user) {
         active: jobAnnual > 0
     });
 
-    const socialIncome = socialSummary(user).earnings;
     if (socialIncome > 0) {
         incomeItems.push({
             id: 'social_media', label: 'Social Media', sublabel: 'Earned this year · monthly average',
@@ -177,7 +212,6 @@ export function calculateFinancialBreakdown(user) {
     }
 
     // 1.2 CEO / Business Salary
-    const ceoMonthly = (user.hasBusiness && user.ceoSalary > 0) ? Math.round(user.ceoSalary) : 0;
     const ceoAnnual = ceoMonthly * 12;
     if (user.hasBusiness || ceoMonthly > 0) {
         incomeItems.push({
@@ -193,8 +227,6 @@ export function calculateFinancialBreakdown(user) {
     }
 
     // 1.3 Retirement Pension & Former Head of State Stipend
-    const pensionAnnual = (user.isRetired && user.retirementPension > 0) ? Math.round(user.retirementPension) : 0;
-    const pensionMonthly = pensionAnnual > 0 ? Math.floor(pensionAnnual / 12) : 0;
     if (user.isRetired || pensionAnnual > 0) {
         incomeItems.push({
             id: 'pension',
@@ -207,7 +239,6 @@ export function calculateFinancialBreakdown(user) {
             active: pensionAnnual > 0
         });
     }
-    const formerHeadStipend = (user.politicalCareer?.retiredHeadOfState && user.politicalCareer?.headOfStatePensionGranted && !user.isRetired && user.careerTrack !== 'politician') ? 200000 : 0;
     if (formerHeadStipend > 0) {
         incomeItems.push({
             id: 'former_head_stipend',
@@ -222,47 +253,37 @@ export function calculateFinancialBreakdown(user) {
     }
 
     // 1.4 Rental Income
-    const rentedProperties = assets.filter(a =>
-        a && a.category === 'property' && a.isRented &&
-        ((a.tenant && a.tenant.monthlyRent > 0) || a.monthlyRent > 0)
-    );
-    const managerFeeFactor = isPropertyManagerHired(user) ? (1 - PROPERTY_MANAGER_FEE_RATE) : 1;
-    const rentOf = (p) => {
-        const gross = (p.tenant && p.tenant.monthlyRent) ? p.tenant.monthlyRent : (p.monthlyRent || 0);
-        return Math.round(gross * managerFeeFactor);
-    };
-    const rentalMonthly = rentedProperties.reduce((sum, p) => sum + rentOf(p), 0);
+    const managed = isPropertyManagerHired(user);
+    const rentedProperties = user.inPrison ? [] : assets.filter(a => a?.category === 'property' && a.isRented &&
+        a.tenant?.monthlyRent > 0 && (managed || !a.tenant.renewalPending));
+    // Apply the fee to cumulative rent so the detail rows sum to the
+    // portfolio total even when individual fees include fractional dollars.
+    let gross = 0;
+    let previousFee = 0;
+    const rentDetails = rentedProperties.map(p => {
+        const rent = p.tenant.monthlyRent;
+        gross += rent;
+        const fee = managed ? Math.round(gross * PROPERTY_MANAGER_FEE_RATE) : 0;
+        const monthly = rent - (fee - previousFee);
+        previousFee = fee;
+        return { name: p.name || 'Property', monthly };
+    });
     const rentalAnnual = rentalMonthly * 12;
     incomeItems.push({
         id: 'rental_income',
         label: 'Rental Income',
         sublabel: rentedProperties.length > 0
-            ? `${rentedProperties.length} Rented ${rentedProperties.length === 1 ? 'Property' : 'Properties'}${managerFeeFactor < 1 ? ' • Managed (after 10% fee)' : ''}`
+            ? `${rentedProperties.length} Rented ${rentedProperties.length === 1 ? 'Property' : 'Properties'}${managed ? ' • Managed (after 10% fee)' : ''}`
             : 'No Active Tenants',
         icon: 'fa-house-user',
         color: 'text-teal-400',
         monthly: rentalMonthly,
         annual: rentalAnnual,
         active: rentalMonthly > 0,
-        details: rentedProperties.map(p => ({ name: p.name || 'Property', monthly: rentOf(p) }))
+        details: rentDetails
     });
 
     // 1.5 Stock Dividends
-    let dividendsAnnual = 0;
-    let dividendStockCount = 0;
-    if (user.investments && Array.isArray(user.investments.stockMarket) && user.investments.stocks) {
-        user.investments.stockMarket.forEach(stock => {
-            const holding = user.investments.stocks[stock.symbol];
-            if (holding && holding.shares > 0 && stock.dividendYield > 0) {
-                const div = Math.floor(holding.shares * stock.price * stock.dividendYield);
-                if (div > 0) {
-                    dividendsAnnual += div;
-                    dividendStockCount++;
-                }
-            }
-        });
-    }
-    const dividendsMonthly = Math.round(dividendsAnnual / 12);
     incomeItems.push({
         id: 'dividends',
         label: 'Stock Dividends',
@@ -278,8 +299,6 @@ export function calculateFinancialBreakdown(user) {
 
     // 1.6 High-Yield Savings Interest
     const { savingsBalance } = balances;
-    const savingsInterestAnnual = savingsBalance > 0 ? Math.floor(savingsBalance * savingsRate(user)) : 0;
-    const savingsInterestMonthly = Math.round(savingsInterestAnnual / 12);
     if (savingsBalance > 0) {
         incomeItems.push({
             id: 'savings_interest',
@@ -294,13 +313,10 @@ export function calculateFinancialBreakdown(user) {
     }
 
     // 1.7 Spousal Income Contribution
-    const spousalInfo = calculateSpousalIncomeContribution(user);
-    const spousalAnnual = spousalInfo && spousalInfo.amount > 0 ? spousalInfo.amount : 0;
-    const spousalMonthly = Math.round(spousalAnnual / 12);
-    if (spousalInfo && spousalInfo.spouseName) {
+    if (spousalInfo.spouseName || spousalAnnual > 0) {
         incomeItems.push({
             id: 'spousal_income',
-            label: `Spouse Contribution (${spousalInfo.spouseName})`,
+            label: `Spouse Contribution (${spousalInfo.spouseName || 'Spouse'})`,
             sublabel: spousalInfo.spouseJob ? `50% of ${spousalInfo.spouseJob} Income` : 'Household Contribution',
             icon: 'fa-ring',
             color: 'text-pink-400',
@@ -315,7 +331,7 @@ export function calculateFinancialBreakdown(user) {
 
     // 2.1 Progressive Income & Property Taxes
     const taxBreakdown = calculateAnnualTaxBreakdown(user);
-    const hasExplicitTax = typeof user.monthlyTaxes === 'number' && user.monthlyTaxes >= 0;
+    const hasExplicitTax = !user.inPrison && typeof user.monthlyTaxes === 'number' && user.monthlyTaxes >= 0;
     const taxesMonthly = hasExplicitTax ? Math.round(user.monthlyTaxes) : taxBreakdown.monthlyTax;
     const taxesAnnual = hasExplicitTax ? taxesMonthly * 12 : taxBreakdown.totalAnnualTax;
     const taxSubparts = [];
@@ -343,7 +359,7 @@ export function calculateFinancialBreakdown(user) {
     });
 
     // 2.2 Living Expenses
-    const livingAnnual = addLivingExpenses(user.age, user.isStudent, user.city);
+    const livingAnnual = user.inPrison ? 0 : addLivingExpenses(user.age, user.isStudent, user.city);
     const livingMonthly = Math.round(livingAnnual / 12);
     expenseItems.push({
         id: 'living_expenses',
@@ -359,7 +375,8 @@ export function calculateFinancialBreakdown(user) {
     // 2.3 Property Mortgages
     const mortgagedProperties = assets.filter(a => a && a.category === 'property' && a.mortgage && a.mortgage.remainingBalance > 0);
     const mortgageMonthly = calculatePropertyMonthlyOutflow(assets);
-    const mortgageAnnual = mortgageMonthly * 12;
+    // Project on copies so the final partial year is capped at payoff.
+    const mortgageAnnual = mortgagedProperties.reduce((sum, p) => sum + processLoanYear({ ...p.mortgage }), 0);
     expenseItems.push({
         id: 'mortgages',
         label: 'Property Mortgages',
@@ -381,7 +398,7 @@ export function calculateFinancialBreakdown(user) {
     // 2.4 Auto Loans
     const financedVehicles = assets.filter(a => a && a.category === 'vehicle' && a.loan && a.loan.remainingBalance > 0);
     const autoLoanMonthly = calculateTotalAutoLoanMonthlyOutflow(assets);
-    const autoLoanAnnual = autoLoanMonthly * 12;
+    const autoLoanAnnual = financedVehicles.reduce((sum, v) => sum + processLoanYear({ ...v.loan }), 0);
     if (financedVehicles.length > 0 || assets.some(a => a && a.category === 'vehicle')) {
         expenseItems.push({
             id: 'auto_loans',
@@ -399,9 +416,7 @@ export function calculateFinancialBreakdown(user) {
 
     // 2.5 Student Loans
     const { studentLoanBalance } = balances;
-    const studentLoanAnnual = (studentLoanBalance > 0 && !user.isStudent && (user.age || 0) >= 18)
-        ? Math.min(2400, studentLoanBalance)
-        : 0;
+    const studentLoanAnnual = addStudentLoanPayment(user.age, studentLoanBalance, user.isStudent);
     const studentLoanMonthly = Math.round(studentLoanAnnual / 12);
     if (studentLoanBalance > 0) {
         expenseItems.push({
@@ -424,7 +439,7 @@ export function calculateFinancialBreakdown(user) {
     });
 
     // 2.6 Diet & Gym Membership
-    const healthAnnual = calculateActiveHealthCosts(user);
+    const healthAnnual = user.inPrison ? 0 : calculateActiveHealthCosts(user);
     const healthMonthly = Math.round(healthAnnual / 12);
     const dietKey = user.diet || (user.hasBetterDiet ? 'balanced' : 'junk');
     const dietPlan = getDietPlan(dietKey);
@@ -443,11 +458,8 @@ export function calculateFinancialBreakdown(user) {
     });
 
     // 2.7 Child Support / Child Expenses ($500/mo per child under 21)
-    const childrenUnder21 = relationships.filter(r =>
-        (r.category === 'child' || r.type === 'Son' || r.type === 'Daughter') &&
-        typeof r.age === 'number' && r.age < 21
-    );
-    const childMonthly = calculateChildMonthlyOutflow(relationships);
+    const childrenUnder21 = relationships.filter(isDependentChild);
+    const childMonthly = user.inPrison ? 0 : calculateChildMonthlyOutflow(relationships);
     const childAnnual = childMonthly * 12;
     expenseItems.push({
         id: 'child_support',
@@ -464,20 +476,22 @@ export function calculateFinancialBreakdown(user) {
 
     // 2.8 Asset Insurance (Vehicles & Jewelry)
     let insuranceMonthly = 0;
+    let insuranceAnnual = 0;
     let insuredCount = 0;
     assets.forEach(asset => {
-        if (!asset || !asset.insured) return;
+        if (user.inPrison || !asset || !asset.insured) return;
         if (asset.category === 'vehicle') {
             const annualFee = Math.max(20, Math.floor((asset.value || 0) * 0.008));
+            insuranceAnnual += annualFee;
             insuranceMonthly += Math.round(annualFee / 12);
             insuredCount++;
         } else if (asset.category === 'jewelry') {
             const annualFee = Math.max(10, Math.floor((asset.value || 0) * 0.005));
+            insuranceAnnual += annualFee;
             insuranceMonthly += Math.round(annualFee / 12);
             insuredCount++;
         }
     });
-    const insuranceAnnual = insuranceMonthly * 12;
     if (insuredCount > 0) {
         expenseItems.push({
             id: 'insurance',
@@ -492,12 +506,10 @@ export function calculateFinancialBreakdown(user) {
     }
 
     // Totals (outflow reuses the canonical engine so ledger never drifts from the header)
-    const coreMonthlyIncome = calculateUserMonthlyIncome(user);
-    const totalMonthlyIncome = incomeItems.reduce((sum, item) => sum + item.monthly, 0);
     const totalAnnualIncome = incomeItems.reduce((sum, item) => sum + item.annual, 0);
 
     const totalMonthlyOutflow = calculateUserMonthlyOutflow(user);
-    const totalAnnualOutflow = (totalMonthlyOutflow - Math.round(annualStaff / 12)) * 12 + annualStaff;
+    const totalAnnualOutflow = expenseItems.reduce((sum, item) => sum + item.annual, 0);
 
     const netMonthly = totalMonthlyIncome - totalMonthlyOutflow;
     const netAnnual = totalAnnualIncome - totalAnnualOutflow;
@@ -537,6 +549,13 @@ export function calculateFinancialBreakdown(user) {
             value: jewelryVal
         }
     ];
+
+    if (balances.otherAssetValue > 0) {
+        assetItems.push({
+            id: 'other_assets', label: 'Other Assets', sublabel: 'Uncategorized property',
+            icon: 'fa-box', color: 'text-slate-400', value: balances.otherAssetValue
+        });
+    }
 
     if (user.hasBusiness || businessCash > 0) {
         assetItems.push({
@@ -636,51 +655,7 @@ export function calculateFinancialBreakdown(user) {
     };
 }
 
-// Keep saves, birthday reviews and the life log independent of expense forecasts
-// and display formatting while sharing the financial screen's valuation rules.
-function balanceSheet(user, assets) {
-    const savingsBalance = (user.investments && typeof user.investments.savings === 'number' && user.investments.savings > 0)
-        ? user.investments.savings
-        : 0;
-    const studentLoanBalance = Math.max(0, Number(user.studentLoans) || 0);
-    const cash = Number(user.money) || 0;
-    const properties = assets.filter(a => a && a.category === 'property');
-    const vehicles = assets.filter(a => a && a.category === 'vehicle');
-    const jewelry = assets.filter(a => a && a.category === 'jewelry');
-
-    const propGrossVal = properties.reduce((sum, p) => sum + (Number(p.value) || 0), 0);
-    const propDebt = properties.reduce((sum, p) => sum + (Number(p.mortgage?.remainingBalance) || 0), 0);
-    const propEquity = propGrossVal - propDebt;
-
-    const vehGrossVal = vehicles.reduce((sum, v) => sum + (Number(v.value) || 0), 0);
-    const vehDebt = vehicles.reduce((sum, v) => sum + (Number(v.loan?.remainingBalance) || 0), 0);
-    const vehEquity = vehGrossVal - vehDebt;
-
-    const jewelryVal = jewelry.reduce((sum, j) => sum + (Number(j.value) || 0), 0);
-    const businessCash = (user.hasBusiness && Number(user.compCash) > 0) ? Number(user.compCash) : 0;
-    const corporateDebt = user.hasBusiness ? Math.max(0, Number(user.corporateDebt?.principal) || 0) : 0;
-
-    let stockPortfolioVal = 0;
-    if (user.investments && Array.isArray(user.investments.stockMarket) && user.investments.stocks) {
-        user.investments.stockMarket.forEach(stock => {
-            if (!stock || !Number.isFinite(Number(stock.price))) return;
-            const holding = user.investments.stocks[stock.symbol];
-            if (holding && holding.shares > 0) {
-                stockPortfolioVal += Math.round(holding.shares * stock.price);
-            }
-        });
-    }
-
-    const totalAssets = Math.max(0, cash) + savingsBalance + stockPortfolioVal + propGrossVal + vehGrossVal + jewelryVal + businessCash;
-    const totalLiabilities = (cash < 0 ? Math.abs(cash) : 0) + propDebt + vehDebt + studentLoanBalance + corporateDebt;
-    const totalNetWorth = totalAssets - totalLiabilities;
-
-    return { savingsBalance, studentLoanBalance, cash, properties, vehicles, jewelry, propGrossVal, propDebt, propEquity,
-        vehGrossVal, vehDebt, vehEquity, jewelryVal, businessCash, corporateDebt, stockPortfolioVal,
-        totalAssets, totalLiabilities, totalNetWorth };
-}
-
 export function calculateNetWorth(user) {
     if (!user) return 0;
-    return balanceSheet(user, Array.isArray(user.assets) ? user.assets : []).totalNetWorth;
+    return balanceSheet(user).totalNetWorth;
 }

@@ -1,9 +1,10 @@
+import { processLoanYear } from './loanPayments.js';
 import { propertyLabel } from '../propertyCatalog.js';
 import { addLog } from '../state.js';
 import { AvatarLogic } from '../avatarLogic.js';
 import { isAlive } from './playerStatsLogic.js';
 import { getRandomFirstName, getLastName } from './npcGeneratorLogic.js';
-import { calculateUserMonthlyIncome } from './cashflowTaxLogic.js';
+import { calculateLoanMonthlyIncome } from './cashflowTaxLogic.js';
 import { calculateCapitalGainsTax } from './taxEngineLogic.js';
 import { calculatePropertyMonthlyOutflow } from './landlordTenantLogic.js';
 import { calculateTotalAutoLoanMonthlyOutflow } from './vehiclesJewelryLogic.js';
@@ -64,11 +65,11 @@ export function canAffordMortgage(user, newMonthlyPayment) {
             allowed: false,
             ratio: 1.0,
             currentMortgages: calculateTotalMonthlyMortgages(user),
-            monthlyIncome: calculateUserMonthlyIncome(user),
+            monthlyIncome: calculateLoanMonthlyIncome(user),
             reason: "Invalid mortgage payment amount."
         };
     }
-    const monthlyIncome = calculateUserMonthlyIncome(user);
+    const monthlyIncome = calculateLoanMonthlyIncome(user);
     if (monthlyIncome <= 0) {
         return {
             allowed: false,
@@ -110,39 +111,9 @@ export function processMortgagePayments(user) {
 
     user.assets.forEach(asset => {
         if (!asset || asset.category !== 'property' || !asset.mortgage || !(asset.mortgage.remainingBalance > 0)) return;
-        const annualRate = Number.isFinite(Number(asset.mortgage.annualRate)) ? Number(asset.mortgage.annualRate) : 0.065;
-        const monthlyRate = annualRate / 12;
-        let basePayment = Number(asset.mortgage.monthlyPayment);
-        if (!Number.isFinite(basePayment) || basePayment <= 0) {
-            basePayment = Math.max(100, Math.round(asset.mortgage.remainingBalance * (monthlyRate + 0.005)));
-        }
-        let paidForThisProperty = 0;
-
-        for (let month = 0; month < 12; month++) {
-            if (asset.mortgage.remainingBalance <= 0) break;
-
-            const interestForMonth = asset.mortgage.remainingBalance * monthlyRate;
-            const payoffAmount = asset.mortgage.remainingBalance + interestForMonth;
-            let paymentThisMonth = basePayment;
-            if (paymentThisMonth <= interestForMonth) {
-                paymentThisMonth = Math.ceil(interestForMonth) + 1;
-            }
-
-            if (payoffAmount <= paymentThisMonth) {
-                paymentThisMonth = Math.round(payoffAmount);
-                asset.mortgage.remainingBalance = 0;
-                paidForThisProperty += paymentThisMonth;
-                break;
-            } else {
-                const principalThisMonth = paymentThisMonth - interestForMonth;
-                asset.mortgage.remainingBalance -= principalThisMonth;
-                paidForThisProperty += paymentThisMonth;
-            }
-        }
-
-        asset.mortgage.remainingBalance = Math.max(0, Math.round(asset.mortgage.remainingBalance));
-        user.money = (Number(user.money) || 0) - Math.round(paidForThisProperty);
-        totalPaidThisYear += Math.round(paidForThisProperty);
+        const paid = processLoanYear(asset.mortgage);
+        user.money = (Number(user.money) || 0) - paid;
+        totalPaidThisYear += paid;
 
         if (asset.mortgage.remainingBalance <= 0) {
             paidOffProperties.push(propertyLabel(asset));
@@ -154,19 +125,21 @@ export function processMortgagePayments(user) {
 }
 
 
+export function resetPropertyYear(asset) {
+    delete asset.activeOffer;
+    asset.renovatedThisYear = false;
+    asset.listedThisYear = false;
+}
+
 export function updateOwnedProperties(user) {
     if (!user || !Array.isArray(user.assets)) return;
 
     user.assets.forEach(asset => {
         if (asset && asset.category === 'property') {
-            delete asset.activeOffer; // Invalidate any unaccepted buyer offers from previous years
+            resetPropertyYear(asset);
 
             if (asset.condition === undefined) asset.condition = 100;
             if (asset.maxCondition === undefined) asset.maxCondition = 100;
-
-            // Reset annual renovation & listing tracking
-            asset.renovatedThisYear = false;
-            asset.listedThisYear = false;
 
             const decay = Math.floor(Math.random() * 3) + 2; // 2-4% condition drop per year
             asset.maxCondition = Math.max(50, asset.maxCondition - 1); // 1% permanent cap degradation per year

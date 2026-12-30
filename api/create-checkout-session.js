@@ -1,3 +1,4 @@
+import { canonicalPackId } from '../shared/purchaseIds.js';
 import Stripe from 'stripe';
 import { verifyAuth } from './_lib/verifyAuth.js';
 import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
@@ -111,7 +112,7 @@ export default async function handler(request, response) {
 
   // Duplicate Purchase Prevention: Reject checkout if player already owns this active pack
   try {
-    if ((await getActivePurchases(userAuthId)).includes(pack.id)) {
+    if ((await getActivePurchases(userAuthId)).includes(canonicalPackId(pack.id))) {
       return response.status(409).json({
         error: `You already own the ${pack.name} expansion pack.`,
         alreadyOwned: true,

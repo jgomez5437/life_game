@@ -156,6 +156,7 @@ export function processInvestmentsAgeUp(user, { prisonYear = false } = {}) {
 
     // 3. Generate NEW blog posts for next year
     user.investments.blogPosts = generateInvestmentBlogPosts(user.investments.stockMarket, user.age);
+    return { dividends: totalDividends, savingsInterest };
 }
 
 export function buyStock(user, symbol, quantity) {

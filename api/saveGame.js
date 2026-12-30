@@ -1,3 +1,5 @@
+import { readSaveData } from './_lib/readSaveData.js';
+import { randomUUID } from 'node:crypto';
 import { sql } from '@vercel/postgres';
 import { verifyAuth } from './_lib/verifyAuth.js';
 import { checkRateLimit, checkPreAuthRateLimit } from './_lib/rateLimit.js';
@@ -38,7 +40,7 @@ export default async function handler(request, response) {
     }
 
     // 3. Grab the data sent from the frontend
-    const { email, game_data, slotId: bodySlotId } = request.body || {};
+    const { email, slotId: bodySlotId } = request.body || {};
     // A different tab may have switched the Auth0 session since this save was queued.
     // Only the verified token selects the row. Reject a stale client instead of
     // writing the previous player's progress to the newly signed-in account.
@@ -48,6 +50,8 @@ export default async function handler(request, response) {
     const safeEmail = (typeof email === 'string' && email.length <= 254 && !/[\r\n]/.test(email)) ? email.trim() : null;
 
     // 3. Validation: Structure & prototype pollution checks
+    const { data: game_data, status, error } = readSaveData(request.body);
+    if (status) return response.status(status).json({ error });
     if (!game_data || typeof game_data !== 'object' || Array.isArray(game_data)) {
       return response.status(400).json({ error: 'Missing or invalid game_data: must be an object' });
     }
@@ -71,6 +75,16 @@ export default async function handler(request, response) {
 
     if (game_data.snapshots !== undefined && !isValidSnapshotsArray(game_data.snapshots, 10)) {
       return response.status(400).json({ error: 'Invalid or oversized snapshots array' });
+    }
+
+    // null is create-only (a confirmed 404). "legacy" is an existing row
+    // written before revisions were introduced. Neither permits a blind upsert.
+    const { baseRevision } = request.body;
+    if (baseRevision === undefined) {
+      return response.status(428).json({ error: 'Reload the game before saving.' });
+    }
+    if (baseRevision !== null && (typeof baseRevision !== 'string' || !baseRevision || baseRevision.length > 64)) {
+      return response.status(400).json({ error: 'Invalid save revision' });
     }
 
     // 4. Entitlement enforcement: strip client-sent purchases and replace
@@ -114,17 +128,27 @@ export default async function handler(request, response) {
     }
     game_data.accountAchievements = mergeServerAchievements(existingAchievements, ...incomingAchievementMaps);
 
-    // 5. The "UPSERT" Query
-    await sql`
-      INSERT INTO users (auth0_id, email, game_data, last_played_at)
-      VALUES (${authUserId}, ${safeEmail}, ${game_data}, NOW())
-      ON CONFLICT (auth0_id) 
-      DO UPDATE SET 
-        game_data = ${game_data},
-        last_played_at = NOW();
-    `;
-
-    return response.status(200).json({ message: 'Game Saved Successfully' });
+    // Check and replace atomically, including the achievement merge above.
+    // A competing write changes the revision and invalidates this entire save.
+    const revision = randomUUID();
+    game_data._saveRevision = revision;
+    const result = baseRevision === null
+      ? await sql`
+          INSERT INTO users (auth0_id, email, game_data, last_played_at)
+          VALUES (${authUserId}, ${safeEmail}, ${game_data}, NOW())
+          ON CONFLICT (auth0_id) DO NOTHING
+          RETURNING auth0_id
+        `
+      : await sql`
+          UPDATE users SET game_data = ${game_data}, last_played_at = NOW()
+          WHERE auth0_id = ${authUserId}
+            AND COALESCE(game_data->>'_saveRevision', 'legacy') = ${baseRevision}
+          RETURNING auth0_id
+        `;
+    if (!result.rows.length) {
+      return response.status(409).json({ error: 'Save changed on another device. Reload before saving.' });
+    }
+    return response.status(200).json({ message: 'Game Saved Successfully', revision });
 
   } catch (error) {
     console.error('Database Error:', error);

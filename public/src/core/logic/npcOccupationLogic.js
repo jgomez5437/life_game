@@ -1,5 +1,6 @@
 import { MAJORS, CAREER_TRACKS } from '../constants.js';
 import { calculateScaledSalary } from './playerStatsLogic.js';
+import { isLivingRel, isSpouseRel } from './familyEligibility.js';
 
 export const NPC_MAJORS = [...MAJORS];
 
@@ -488,12 +489,19 @@ export function progressNPCOccupation(person, userAge, city = null, rng = Math.r
     return milestoneMessage;
 }
 
-export function calculateSpousalIncomeContribution(user) {
+export function calculateSpousalIncomeContribution(user, { preview = false } = {}) {
     if (!user || !Array.isArray(user.relationships)) return { amount: 0, spouseName: null };
-    const spouse = user.relationships.find(r => r.category === 'spouse' || r.type === 'Wife' || r.type === 'Husband' || r.type === 'Spouse');
-    if (!spouse) return { amount: 0, spouseName: null };
+    const partner = user.relationships.find(r => isLivingRel(r) && isSpouseRel(r));
+    if (!partner) return { amount: 0, spouseName: null };
 
-    repairNPCOccupationMetadata(spouse, user.city || null);
+    // Rendering a balance must not assign a random job to an incomplete NPC.
+    const spouse = preview ? { ...partner } : partner;
+    const occupation = spouse.occupation?.trim?.();
+    if (occupation && occupation !== 'Single') {
+        repairNPCOccupationMetadata(spouse, user.city || null);
+    } else if (!preview && !Number.isFinite(spouse.income)) {
+        repairNPCOccupationMetadata(spouse, user.city || null);
+    }
 
     if (spouse.income > 0) {
         const amount = Math.floor(spouse.income * 0.50);

@@ -1,3 +1,4 @@
+import { isLivingRel } from '../logic/familyEligibility.js';
 import { GameLogic } from '../gameLogic.js';
 
 export function getSkillXpSafe(user, skillKey) {
@@ -12,10 +13,7 @@ export function getUserStat(user, statName, fallback = 50) {
     return user?.[statName] ?? user?.stats?.[statName] ?? fallback;
 }
 
-export function isLivingNPC(r) {
-    if (!r) return false;
-    return r.lifeStatus !== 'Deceased' && !r.isDead && r.isAlive !== false && !r.deathCause;
-}
+export const isLivingNPC = isLivingRel;
 
 export function ensureEventFlags(user) {
     if (!user) return {};

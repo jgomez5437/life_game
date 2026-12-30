@@ -78,7 +78,7 @@ export function rewindToAge(targetAge) {
                         </div>
                     </div>
                     <p class="text-xs text-slate-300 leading-relaxed">
-                        Unlock the <strong>Time Machine</strong> to rewind up to 5 years, undo accidental mistakes or deaths, and manage unlimited save branch slots.
+                        Unlock the <strong>Time Machine</strong> to rewind up to 5 years, undo accidental mistakes or deaths, and manage up to 10 save slots.
                     </p>
                 </div>
             `,
@@ -427,7 +427,7 @@ export function reincarnateFromAncestor(ancestorIdOrIndex = 0) {
     }
 
     import('../features/player/mainScreen.js').then(m => {
-        if (m && typeof m.renderLifeDashboard === 'function') {
+        if (state.gameState === migrated && typeof m.renderLifeDashboard === 'function') {
             m.renderLifeDashboard(state.gameState);
         }
     }).catch(() => {});

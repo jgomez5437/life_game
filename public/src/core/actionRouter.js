@@ -624,6 +624,9 @@ document.addEventListener('click', (e) => {
         const args = parseActionArgs(actionElement.dataset.args);
         if (routeHandlers[action]) {
             try {
+                if (actionElement.hasAttribute('data-dismiss-modal') && actionElement.closest('#modal-overlay')) {
+                    UI.hideModal();
+                }
                 const result = routeHandlers[action](...args);
                 if (result && typeof result.catch === 'function') {
                     result.catch(err => {
@@ -723,6 +726,10 @@ const TAB_SHORTCUTS = {
 
 document.addEventListener('keydown', (e) => {
     const target = e.target;
+    if (e.repeat && (e.key === 'Enter' || e.key === ' ') && target?.closest?.('[data-action="ageUp"]')) {
+        e.preventDefault();
+        return;
+    }
     const roleBtn = target && typeof target.closest === 'function' ? target.closest('[role="button"][data-action]') : null;
     if (roleBtn && (e.key === 'Enter' || e.key === ' ')) {
         e.preventDefault();
@@ -753,7 +760,7 @@ document.addEventListener('keydown', (e) => {
     if (e.key === ' ') {
         if (!target?.closest?.('button, a, [role="button"]') && document.getElementById('life-history-card')) {
             e.preventDefault();
-            routeHandlers.ageUp();
+            if (!e.repeat) routeHandlers.ageUp();
         }
         return;
     }

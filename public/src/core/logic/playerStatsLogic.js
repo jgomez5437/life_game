@@ -78,10 +78,15 @@ export function adjustStat(user, statName, delta) {
     return nextVal - current;
 }
 
+// A newly lethal health value still needs to go through mortality once.
+export function hasDeathRecord(user) {
+    return user.lifeStatus === 'Deceased' || user.isDead === true || user.isAlive === false ||
+        (typeof user.deathCause === 'string' && user.deathCause.trim() !== '') ||
+        (typeof user.deathAge === 'number' && user.deathAge >= 0);
+}
+
 export function isAlive(user) {
-    if (!user) return false;
-    if (user.lifeStatus === 'Deceased' || user.isDead === true || user.isAlive === false) return false;
-    if ((typeof user.deathCause === 'string' && user.deathCause.trim() !== '') || (typeof user.deathAge === 'number' && user.deathAge >= 0)) return false;
+    if (!user || hasDeathRecord(user)) return false;
     const health = user.health ?? user.stats?.health ?? 100;
     return typeof health === 'number' && !isNaN(health) && health > 0;
 }

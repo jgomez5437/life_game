@@ -1,7 +1,14 @@
+import { needsMajorConsultation } from '../logic/familyEligibility.js';
 import { GameLogic } from '../gameLogic.js';
 import { MAJORS } from '../constants.js';
 import { enrollNPCInUniversity, progressNPCOccupation } from '../logic/npcOccupationLogic.js';
 import { getSkillXpSafe, getUserStat, isLivingNPC } from './eventHelpers.js';
+
+function prepareMajorProposal(child) {
+    if (child && !(typeof child.proposedMajor === 'string' && child.proposedMajor.trim())) {
+        child.proposedMajor = MAJORS[Math.floor(Math.random() * MAJORS.length)];
+    }
+}
 
 export const FAMILY_RELATIONSHIP_EVENTS = {
     parent_vacation: {
@@ -193,30 +200,15 @@ export const FAMILY_RELATIONSHIP_EVENTS = {
         probability: 1.0, // Guaranteed when child turns 18
         priority: 100,
         oncePerNpc: true,
-        condition: (user, gameState) => {
-            const history = gameState?.completedEventsHistory || [];
-            return (user.relationships || []).some(r =>
-                (r.type === 'Son' || r.type === 'Daughter' || r.category === 'child') &&
-                r.age === 18 &&
-                isLivingNPC(r) &&
-                !history.some(h => h.eventId === 'child_major_approval' && h.npcId === r.id)
-            );
-        },
-        getTargetNPC: (user, gameState) => {
-            const history = gameState?.completedEventsHistory || [];
-            return (user.relationships || []).find(r =>
-                (r.type === 'Son' || r.type === 'Daughter' || r.category === 'child') &&
-                r.age === 18 &&
-                isLivingNPC(r) &&
-                !history.some(h => h.eventId === 'child_major_approval' && h.npcId === r.id)
-            ) || null;
-        },
+        condition: (user, gameState) => (user.relationships || []).some(r =>
+            needsMajorConsultation(r, gameState?.completedEventsHistory)),
+        getTargetNPC: (user, gameState) => (user.relationships || []).find(r =>
+            needsMajorConsultation(r, gameState?.completedEventsHistory)) || null,
+        prepareTarget: prepareMajorProposal,
         render: (user, targetNPC) => {
             const childName = targetNPC ? targetNPC.name : 'Your child';
             const childRelation = targetNPC ? targetNPC.type.toLowerCase() : 'child';
-            if (targetNPC && !(typeof targetNPC.proposedMajor === 'string' && targetNPC.proposedMajor.trim())) {
-                targetNPC.proposedMajor = MAJORS[Math.floor(Math.random() * MAJORS.length)];
-            }
+            prepareMajorProposal(targetNPC); // Also handle older saves without a proposal.
             const proposedMajor = (typeof targetNPC?.proposedMajor === 'string' && targetNPC.proposedMajor.trim())
                 ? targetNPC.proposedMajor.trim()
                 : MAJORS[0];
@@ -355,19 +347,8 @@ export const FAMILY_RELATIONSHIP_EVENTS = {
         probability: 0.24,
         priority: 30,
         cooldownYears: 6,
-        condition: (user) => {
-            return (user.relationships || []).some(r =>
-                (r.type === 'Wife' || r.type === 'Husband' || r.type === 'Partner' || r.category === 'spouse' || r.category === 'partner') &&
-                isLivingNPC(r)
-            );
-        },
-        getTargetNPC: (user) => {
-            const partners = (user.relationships || []).filter(r =>
-                (r.type === 'Wife' || r.type === 'Husband' || r.type === 'Partner' || r.category === 'spouse' || r.category === 'partner') &&
-                isLivingNPC(r)
-            );
-            return partners[Math.floor(Math.random() * partners.length)] || null;
-        },
+        condition: (user) => Boolean(GameLogic.getPartner(user)),
+        getTargetNPC: (user) => GameLogic.getPartner(user),
         render: (user, targetNPC) => {
             const userMoney = user.money ?? 0;
             const partnerName = targetNPC ? `${targetNPC.type} (${targetNPC.name})` : "Your partner";

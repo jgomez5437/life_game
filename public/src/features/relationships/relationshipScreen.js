@@ -631,8 +631,7 @@ export const performRelationshipAction = (personId, actionKey) => {
     if (action.key === 'file_divorce') {
         const alimony = (user.money || 0) > 0 ? Math.floor(user.money * 0.5) : 0;
         user.money -= alimony;
-        person.category = 'ex';
-        person.type = person.gender === 'male' ? 'Ex-Husband' : 'Ex-Wife';
+        GameLogic.breakUpWithPartner(user, person);
         person.interactedThisYear = true;
         GameLogic.adjustStat(user, 'happiness', -25);
         addLog(`You divorced ${person.name}, paying ${Utils.formatMoney(alimony)} in the settlement. (-25 Happiness)`, 'bad');
@@ -678,6 +677,7 @@ export const performRelationshipAction = (personId, actionKey) => {
 
     // Adjust happiness for positive interactions or make love
     if (action.key === 'make_love') {
+        if (person.type === 'Secret Affair' && GameLogic.getPartner(user)) user.hadUnfaithfulHookupThisYear = true;
         GameLogic.adjustStat(user, 'happiness', 8);
     } else if (delta > 0) {
         GameLogic.adjustStat(user, 'happiness', Math.min(5, Math.max(1, Math.round(delta / 5))));
@@ -687,7 +687,7 @@ export const performRelationshipAction = (personId, actionKey) => {
 
     // --- PREGNANCY ROLL (Make Love for all romantic partners: married, engaged, or dating) ---
     let pregnancyAnnouncement = '';
-    const isRomanticPartner = person.category === 'spouse' || person.category === 'partner' || ['Girlfriend', 'Boyfriend', 'Partner', 'Fiancé', 'Fiancée', 'Fiance', 'Wife', 'Husband', 'Spouse'].includes(person.type);
+    const isRomanticPartner = GameLogic.getPartner(user) === person;
     const canConceive = Boolean(user.gender && person.gender && user.gender !== person.gender);
     if (action.key === 'make_love' && isRomanticPartner && !user.isExpecting && canConceive) {
         const femaleAge = user.gender === 'female' ? user.age : person.age;
@@ -702,7 +702,7 @@ export const performRelationshipAction = (personId, actionKey) => {
     }
 
     // --- NON-RELATIVE CATEGORY SHIFT LOGIC ---
-    const shiftedCategory = GameLogic.checkRelationshipCategoryShift(person.category, person.status);
+    const shiftedCategory = GameLogic.checkRelationshipCategoryShift(person.category, person.status, person.type);
     if (shiftedCategory === 'enemy') {
         person.category = 'enemy';
         person.type = 'Enemy';

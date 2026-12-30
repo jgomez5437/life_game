@@ -140,7 +140,7 @@ describe('Phase 1 Interaction Polish & Phase 2 Persistence/Engine Regressions', 
         expect(onConfirm).not.toHaveBeenCalled();
     });
 
-    test('startNewLifeInNewSlot saves old slot before switching and keeps activeSlotId on new slot', () => {
+    test('startNewLifeInNewSlot syncs the original life and keeps it active while drafting', () => {
         state.userAuthId = 'auth0|slot_user';
         state.verifiedPurchases = ['time_machine'];
         state.gameState = {
@@ -163,9 +163,10 @@ describe('Phase 1 Interaction Polish & Phase 2 Persistence/Engine Regressions', 
         expect(window.saveGame).toHaveBeenCalledTimes(1);
         expect(window.saveGame).toHaveBeenCalledWith(true);
         const store = getSlotsStore();
-        expect(store.activeSlotId).not.toBe('slot_1');
+        expect(store.activeSlotId).toBe('slot_1');
         expect(store.slots.slot_1.data.user.username).toBe('Slot One');
-        expect(store.slots[store.activeSlotId].data).toBeNull();
+        expect(state.pendingNewSlotId).toMatch(/^slot_\d+$/);
+        expect(store.slots[state.pendingNewSlotId]).toBeUndefined();
         expect(state.gameState).toBeNull();
     });
 

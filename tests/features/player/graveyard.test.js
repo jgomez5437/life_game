@@ -30,7 +30,7 @@ describe('Family Graveyard & Past Lives Suite', () => {
     });
 
     test('continueAsChild archives parent into pastLives array with correct metadata', () => {
-        // Continue as Junior Founder (child index 0, inheritance $250,000)
+        // The sole heir receives the estate even if an old button supplies a stale amount.
         continueAsChild(0, 250000);
 
         const newUser = state.gameState.user;
@@ -44,7 +44,8 @@ describe('Family Graveyard & Past Lives Suite', () => {
         expect(ancestor.causeOfDeath).toBe('Old Age');
         expect(ancestor.occupation).toBe('Chief Executive Officer');
         expect(ancestor.finalNetWorth).toBe(800000); // 500k cash + 300k assets
-        expect(ancestor.inheritedMoney).toBe(250000);
+        expect(ancestor.inheritedMoney).toBe(800000);
+        expect(newUser.money).toBe(ancestor.inheritedMoney);
         expect(ancestor.eulogy).toBe('John was a legendary business visionary who built an immense fortune.');
     });
 

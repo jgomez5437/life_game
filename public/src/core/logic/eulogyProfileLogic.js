@@ -1,3 +1,5 @@
+import { balanceSheet } from './balanceSheet.js';
+import { getLivingChildren, isLivingRel, isSpouseRel } from './familyEligibility.js';
 import { socialSummary } from './socialMediaLogic.js';
 /**
  * Life Profile Harvester & Archetype Classifier for Procedural Eulogy Engine.
@@ -99,31 +101,10 @@ export function harvestLifeProfile(user, lifeLog = [], cause = null) {
         };
     }
 
-    // Investments & Savings (computed early so they feed into totalEstate)
-    let stockPortfolioValue = 0;
-    let ownedStockCount = 0;
-    if (user.investments && user.investments.stocks && user.investments.stockMarket) {
-        user.investments.stockMarket.forEach(stk => {
-            const h = user.investments.stocks[stk.symbol];
-            if (h && h.shares > 0) {
-                stockPortfolioValue += Math.round(h.shares * stk.price);
-                ownedStockCount++;
-            }
-        });
-    }
-    const savingsBalance = Number(user.investments?.savings) || 0;
-
-    // Estate calculation (deduct liabilities to match calculateEstateDistribution)
-    const assets = Array.isArray(user.assets) ? user.assets : [];
-    const assetValue = assets.reduce((sum, a) => sum + (Number(a?.value) || 0), 0);
-    const mortgageDebt = assets.reduce((sum, a) => sum + (a?.category === 'property' ? Math.max(0, Number(a.mortgage?.remainingBalance) || 0) : 0), 0);
-    const autoDebt = assets.reduce((sum, a) => sum + (a?.category === 'vehicle' ? Math.max(0, Number(a.loan?.remainingBalance) || 0) : 0), 0);
-    const studentDebt = Math.max(0, Number(user.studentLoans) || 0);
-    const companyCash = (user.hasBusiness && typeof user.compCash === 'number') ? user.compCash : 0;
-    const corporateDebt = user.hasBusiness ? Math.max(0, Number(user.corporateDebt?.principal) || 0) : 0;
-    const money = typeof user.money === 'number' ? user.money : 0;
-    const computedEstate = money + assetValue + companyCash + stockPortfolioValue + savingsBalance - mortgageDebt - autoDebt - studentDebt - corporateDebt;
-    const totalEstate = (computedEstate === 0 && typeof user.finalNetWorth === 'number') ? user.finalNetWorth : computedEstate;
+    // Archived ancestors only carry the final figure, not an asset ledger.
+    const { stockPortfolioVal: stockPortfolioValue, savingsBalance, ownedStockCount, totalNetWorth } = balanceSheet(user);
+    const totalEstate = user.ageAtDeath != null && Number.isFinite(user.finalNetWorth)
+        ? user.finalNetWorth : Math.round(totalNetWorth);
 
     let wealthTier = 'modest';
     if (totalEstate < 0) wealthTier = 'debt';
@@ -134,12 +115,12 @@ export function harvestLifeProfile(user, lifeLog = [], cause = null) {
     else wealthTier = 'tycoon';
 
     // Relationships & Family
-    const relationships = Array.isArray(user.relationships) ? user.relationships : [];
+    const relationships = Array.isArray(user.relationships) ? user.relationships.filter(Boolean) : [];
     const deceasedFamily = Array.isArray(user.deceasedFamily) ? user.deceasedFamily : [];
-    const children = relationships.filter(r => r.type === 'Son' || r.type === 'Daughter' || r.category === 'child');
-    const grandchildren = relationships.filter(r => r.type === 'Grandson' || r.type === 'Granddaughter' || r.type === 'Grandchild');
-    const spouse = relationships.find(r => (r.category === 'spouse' || ['Wife', 'Husband', 'Spouse'].includes(r.type)) && !r.isDead && !r.deathCause);
-    const deadSpouseInRels = relationships.find(r => (r.category === 'spouse' || ['Wife', 'Husband', 'Spouse'].includes(r.type)) && (r.isDead || r.deathCause));
+    const children = getLivingChildren(user);
+    const grandchildren = relationships.filter(r => isLivingRel(r) && ['Grandson', 'Granddaughter', 'Grandchild'].includes(r.type));
+    const spouse = relationships.find(r => isSpouseRel(r) && isLivingRel(r));
+    const deadSpouseInRels = relationships.find(r => isSpouseRel(r) && !isLivingRel(r));
     const partner = relationships.find(r => r.category === 'partner');
     const friends = relationships.filter(r => r.category === 'friend' || r.type === 'Friend' || r.type === 'Best Friend');
     const enemies = relationships.filter(r => r.category === 'enemy' || r.type === 'Enemy');

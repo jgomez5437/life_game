@@ -1,3 +1,4 @@
+import { canonicalPackId } from '../../../shared/purchaseIds.js';
 import { login, configureAuth, getAuthToken } from '../auth/auth.js';
 import { renderLoginScreen } from '../auth/loginScreen.js';
 import { state, clearGameState, setVerifiedPurchases } from './state.js';
@@ -5,7 +6,10 @@ import { hydrateAccountAchievements } from './achievementManager.js';
 import { GameLogic } from './gameLogic.js';
 import { Utils } from '../ui/utils.js';
 import { UI } from '../ui/ui.js';
+import { setModalBlockingState } from '../ui/modalA11y.js';
 import { migrateState, getSlotsStore, hydrateSlotsStoreFromCloud } from './saveSlotManager.js';
+import { beginSaveSession, loadRevision } from './saveSession.js';
+import { readGuestSave } from './slotStorage.js';
 import { resolveAdState } from './adManager.js';
 import { preloadForContext, attachIntentPreloaders } from './moduleLoader.js';
 import {
@@ -93,6 +97,26 @@ function clearGuestSave() {
     } catch {}
 }
 
+// The account slot store may replace the only copy of a legacy guest.
+// Stage it independently until a cloud write (including a retry) succeeds.
+function stageGuestMigration(session, guest) {
+    try {
+        localStorage.setItem(Utils.guestStorage.SAVE_KEY, JSON.stringify(guest));
+    } catch {}
+    // A different tab might start another guest before this request returns.
+    const keys = [Utils.guestStorage.SAVE_KEY, 'life_game_save'];
+    try {
+        const staged = keys.map(key => localStorage.getItem(key));
+        session.onSaved = () => {
+            try {
+                keys.forEach((key, i) => {
+                    if (localStorage.getItem(key) === staged[i]) localStorage.removeItem(key);
+                });
+            } catch {}
+        };
+    } catch {}
+}
+
 export async function initGame() {
     console.log("Initializing Game Logic...");
 
@@ -101,11 +125,15 @@ export async function initGame() {
     const purchaseSuccess = urlParams.get('purchase_success');
     const purchaseCancelled = urlParams.get('purchase_cancelled');
     const checkoutSessionId = urlParams.get('session_id');
-    const purchasedPackId = urlParams.get('pack_id');
+    const hasCheckoutReturn = Boolean(checkoutSessionId || purchaseSuccess === 'true' || purchaseCancelled === 'true');
     let verifiedPackId = null;
 
-    if (typeof window !== 'undefined' && window.history && (purchaseSuccess || purchaseCancelled || checkoutSessionId || purchasedPackId)) {
-        window.history.replaceState({}, document.title, window.location.pathname || '/');
+    const checkoutKeys = ['purchase_success', 'purchase_cancelled', 'session_id', 'pack_id'];
+    if (typeof window !== 'undefined' && window.history && checkoutKeys.some(key => urlParams.has(key))) {
+        checkoutKeys.forEach(key => urlParams.delete(key));
+        const query = urlParams.toString();
+        const { pathname, hash } = window.location;
+        window.history.replaceState(window.history.state, document.title, pathname + (query ? '?' + query : '') + hash);
     }
 
     // 1. Check Auth0 Status
@@ -121,21 +149,23 @@ export async function initGame() {
         const user = await state.auth0Client.getUser();
         console.log(`Welcome back, ${user.nickname} (${user.sub})`);
         
-        // Save ID immediately so we can use it
-        if (state.userAuthId && state.userAuthId !== user.sub) clearGameState();
+        // A guest must never become the in-memory account character just
+        // because authentication completed. Include deceased guests too.
+        const guestSave = readGuestSave(Utils.guestStorage.SAVE_KEY);
+        const hasGuestSave = Boolean(guestSave?.user);
+        if (state.userAuthId !== user.sub) clearGameState();
         state.userAuthId = user.sub;
         state.userEmail = user.email;
-
-        // Check for active guest save
-        const guestSave = Utils.guestStorage.loadGame();
-        const hasGuestSave = guestSave && guestSave.user && guestSave.user.lifeStatus !== "Deceased";
+        const session = beginSaveSession();
+        const isCurrent = () => session === state.saveSession && state.userAuthId === user.sub;
 
         // Verify Stripe purchase server-side strictly if session_id is present
         if (checkoutSessionId) {
             try {
                 const authToken = await getAuthToken();
-                const headers = { 'Content-Type': 'application/json' };
-                if (authToken) headers['Authorization'] = `Bearer ${authToken}`;
+                if (!isCurrent()) return;
+                if (!authToken) throw new Error('Sign in again to verify checkout');
+                const headers = { 'Content-Type': 'application/json', Authorization: `Bearer ${authToken}` };
 
                 const verifyRes = await fetch('/api/verify-checkout-session', {
                     method: 'POST',
@@ -145,9 +175,9 @@ export async function initGame() {
 
                 if (verifyRes.ok) {
                     const verifyData = await verifyRes.json();
-                    if (state.userAuthId !== user.sub) return;
-                    if (verifyData.verified && verifyData.packId) {
-                        verifiedPackId = verifyData.packId;
+                    if (!isCurrent()) return;
+                    if (verifyData.verified === true && verifyData.accountLinked !== false && typeof verifyData.packId === 'string' && verifyData.packId) {
+                        verifiedPackId = canonicalPackId(verifyData.packId);
                         setVerifiedPurchases(new Set([...(state.verifiedPurchases || []), verifiedPackId]));
                         resolveAdState(state.verifiedPurchases);
                     }
@@ -157,44 +187,43 @@ export async function initGame() {
             }
         }
 
-        const hasCheckoutReturn = Boolean(verifiedPackId || purchaseSuccess === 'true' || purchaseCancelled === 'true');
+        if (!isCurrent()) return;
 
         const finalizePostCheckoutFlow = async () => {
-            if (state.userAuthId !== user.sub) return;
+            // Leave save conflicts and recovery prompts in control of the UI.
+            if (!isCurrent() || session.status !== 'ready') return;
             if (verifiedPackId) {
-                setVerifiedPurchases(new Set([...(state.verifiedPurchases || []), verifiedPackId]));
+                // The verification endpoint persisted this purchase. A second
+                // character save here could overwrite progress or trigger a conflict.
+                setVerifiedPurchases([...(state.verifiedPurchases || []), verifiedPackId]);
                 resolveAdState(state.verifiedPurchases);
-
-                if (state.gameState?.user) {
-                    await saveGame(true);
-                    if (state.userAuthId !== user.sub || !state.gameState?.user) return;
-                    if (state.gameState.user.lifeStatus !== "Deceased" && typeof renderLifeDashboard === "function") {
-                        await renderLifeDashboard(state.gameState);
-                    }
-                }
-                if (state.userAuthId !== user.sub) return;
-                console.log(`Verified Stripe checkout completed for pack: ${verifiedPackId}`);
                 await showPurchaseSuccessModal(verifiedPackId);
-                if (state.userAuthId === user.sub) await syncPurchasesFromCloud(verifiedPackId, false);
-            } else if (purchaseSuccess === 'true') {
+                if (isCurrent()) await syncPurchasesFromCloud(verifiedPackId, false);
+            } else if (purchaseSuccess === 'true' || checkoutSessionId) {
                 UI.showModal("Purchase Unverified", "We could not verify your payment session with Stripe. If you completed a purchase, please use 'Restore Purchases' in the Store or contact support.");
                 await syncPurchasesFromCloud(null, false);
-            } else if (purchaseCancelled === 'true') {
-                UI.showModal("Checkout Cancelled", "Your payment session was cancelled. No charges were made.");
-            } else if (state.gameState?.user) {
-                // Normal login — silently sync purchases in background (no retry, no notification)
+            } else {
+                if (purchaseCancelled === 'true') {
+                    UI.showModal("Checkout Cancelled", "Your payment session was cancelled. No charges were made.");
+                }
+                // Purchases belong to the account even before the first life is created.
                 syncPurchasesFromCloud(null, false);
             }
         };
 
         // Fetch cloud save state with explicit error categorization
         const cloudResult = await fetchCloudSave(user);
-        if (state.userAuthId !== user.sub) return;
+        if (!isCurrent()) return;
         const dbUser = (cloudResult.status === 'success') ? cloudResult.dbUser : null;
+
+        if (dbUser || cloudResult.status === 'no_save') {
+            loadRevision(session, cloudResult.dbUser?.game_data, !cloudResult.dbUser);
+        }
 
         // A reset account can have purchases and achievements but no active life.
         // Restore them before character creation or guest migration reads them.
         if (cloudResult.status === 'no_save') {
+            session.hydrating = false;
             const data = cloudResult.dbUser?.game_data;
             restoreAccountPurchases(data, [verifiedPackId]);
             hydrateAccountAchievements(data);
@@ -204,6 +233,7 @@ export async function initGame() {
         if (hasGuestSave && dbUser) {
             console.log("Conflict detected: Active guest character AND existing cloud save found.");
             
+            session.status = 'choosing';
             const cloud = dbUser.game_data;
             const cloudSlot = cloud.slots?.[cloud.activeSlotId || cloud._slotId];
             const cloudUser = cloudSlot?.data?.user || cloud.user || cloud;
@@ -215,7 +245,7 @@ export async function initGame() {
 
             const modalMsg = `
                 <div class="space-y-3 text-left text-sm">
-                    <p class="text-slate-300">An existing character was found on your account, as well as an active guest character.</p>
+                    <p class="text-slate-300">An existing character was found on your account, as well as a guest character on this device.</p>
                     
                     <div class="bg-slate-900/80 p-3 rounded-lg border border-slate-700 space-y-1">
                         <div class="font-bold text-blue-400 text-xs uppercase tracking-wider">Cloud Save</div>
@@ -227,7 +257,7 @@ export async function initGame() {
                         <div class="text-white font-semibold">${guestName} (Age ${guestAge})</div>
                     </div>
                     
-                    <p class="text-xs text-slate-400">Which character would you like to keep?</p>
+                    <p class="text-xs text-slate-400">Using the guest replaces the active cloud character. Keeping the cloud character discards this guest.</p>
                 </div>
             `;
 
@@ -236,11 +266,15 @@ export async function initGame() {
                 modalMsg,
                 "Use Guest Character",
                 async () => {
-                    if (state.userAuthId !== user.sub) return;
+                    if (!isCurrent()) return;
+                    if (session.status !== 'choosing') return;
+                    session.status = 'ready';
+                    stageGuestMigration(session, guestSave);
                     // Replace only the life shown in the conflict prompt. Keep
                     // the account's other slots, purchases and achievements.
                     restoreAccountPurchases(cloud, [verifiedPackId]);
                     const store = hydrateSlotsStoreFromCloud(cloud, true);
+                    session.hydrating = false;
                     hydrateAccountAchievements(cloud, store);
                     state.gameState = migrateState(guestSave);
                     state.gameState._slotId = store.activeSlotId;
@@ -248,11 +282,11 @@ export async function initGame() {
                         GameLogic.backfillRelationshipGender(state.gameState.user.relationships);
                     }
                     const saved = await saveGame(true, state.gameState.user.username || state.gameState.user.name);
-                    if (state.userAuthId !== user.sub) return;
-                    if (saved) clearGuestSave();
+                    if (!isCurrent()) return;
                     renderLifeDashboard(state.gameState);
+                    if (session.status === 'conflict') return;
                     if (!saved) {
-                        UI.showModal("Cloud Save Failed", "Your guest character could not be synced. Try saving again in Settings.");
+                        UI.showModal("Cloud Save Failed", session.sizeWarning || "Your guest character could not be synced. Try saving again in Settings.");
                     } else if (hasCheckoutReturn) {
                         await finalizePostCheckoutFlow();
                     } else {
@@ -262,13 +296,14 @@ export async function initGame() {
                 },
                 "Keep Cloud Character",
                 async () => {
-                    if (state.userAuthId !== user.sub) return;
-                    console.log("User chose Account Character. Loading Cloud save...");
+                    if (!isCurrent()) return;
+                    if (session.status !== 'choosing') return;
+                    session.status = 'ready';
                     // 1. Completely purge ALL local guest storage data
                     clearGuestSave();
 
                     // 2. Load cloud save with forceCloud = true so discarded local guest slots never override cloud save
-                    await updateGameInfo(dbUser, { forceCloud: true, verifiedPacks: verifiedPackId ? [verifiedPackId] : [] });
+                    await updateGameInfo(dbUser, { session, forceCloud: true, verifiedPacks: verifiedPackId ? [verifiedPackId] : [] });
                     if (hasCheckoutReturn) {
                         await finalizePostCheckoutFlow();
                     } else {
@@ -277,25 +312,28 @@ export async function initGame() {
                     }
                 }
             );
+            // Backdrop and Escape must not implicitly discard the guest.
+            setModalBlockingState(true);
             return;
         }
 
         // SCENARIO 2: Guest Save exists, and Cloud Save is confirmed absent -> Auto Migration
         if (hasGuestSave && cloudResult.status === 'no_save') {
-            console.log("Migrating active guest character to logged-in cloud account...");
+            stageGuestMigration(session, guestSave);
             state.gameState = migrateState(guestSave);
             if (state.gameState?.user) {
                 GameLogic.backfillRelationshipGender(state.gameState.user.relationships);
             }
             
             const saved = await saveGame(true);
-            if (state.userAuthId !== user.sub) return;
-            if (saved) clearGuestSave();
+            if (!isCurrent()) return;
 
             if (typeof renderLifeDashboard === "function") {
                 await renderLifeDashboard(state.gameState);
+                if (session.status === 'conflict') return;
                 if (!saved) {
-                    UI.showModal("Cloud Save Failed", "Your guest character could not be synced. Try saving again in Settings.");
+                    UI.showModal("Cloud Save Failed", session.sizeWarning || "Your guest character could not be synced. Try saving again in Settings.");
+                    return;
                 } else if (!hasCheckoutReturn) {
                     UI.showModal("Character Saved!", `Welcome ${Utils.escapeHtml(user.nickname || 'Player')}! Your character has been saved to your account.`);
                 }
@@ -306,13 +344,13 @@ export async function initGame() {
 
         // SCENARIO 3: Cloud Save cleanly loaded -> Load Cloud Save into UI
         if (cloudResult.status === 'success' && dbUser) {
-            await updateGameInfo(dbUser, { verifiedPacks: verifiedPackId ? [verifiedPackId] : [] });
+            await updateGameInfo(dbUser, { session, verifiedPacks: verifiedPackId ? [verifiedPackId] : [] });
         } else if (cloudResult.status === 'no_save') {
             // SCENARIO 4: Legitimate clean account with no cloud save -> Check local slot recovery or route to Character Creation
             let localRecovered = null;
             let recoveredSlotId = 'slot_1';
             try {
-                const store = getSlotsStore();
+                const store = getSlotsStore({ includeCurrent: false });
                 const activeId = store.activeSlotId || 'slot_1';
                 const activeSlot = store.slots[activeId] || Object.values(store.slots)[0];
                 if (activeSlot?.data?.user) {
@@ -321,22 +359,6 @@ export async function initGame() {
                     if (localRecovered) localRecovered._slotId = activeId;
                 }
             } catch (e) {}
-
-            // Also check legacy single save key 'life_game_save'
-            if (!localRecovered) {
-                try {
-                    const legacy = localStorage.getItem('life_game_save');
-                    if (legacy) {
-                        const parsed = JSON.parse(legacy);
-                        if (parsed && (parsed.user || parsed.name || parsed.stats)) {
-                            const migrated = migrateState(parsed);
-                            if (migrated && migrated.user) {
-                                localRecovered = migrated;
-                            }
-                        }
-                    }
-                } catch (e) {}
-            }
 
             if (localRecovered && localRecovered.user) {
                 console.log(`Recovered active character (${localRecovered.user.username}) from local slot (${recoveredSlotId}). Syncing to cloud...`);
@@ -360,40 +382,17 @@ export async function initGame() {
             // SCENARIO 5: Cloud load FAILED (auth_error, rate_limited, network_error)
             console.warn(`[InitGame] Cloud load failed with status: ${cloudResult.status} (${cloudResult.error}). Checking local recovery...`);
 
-            // Try local recovery from slots store, active guest save, or legacy save
-            let localRecovered = null;
-            let recoveredSlotId = 'slot_1';
-            try {
-                const store = getSlotsStore();
-                const activeId = store.activeSlotId || 'slot_1';
-                const activeSlot = store.slots[activeId] || (store.slots && Object.values(store.slots)[0]);
-                if (activeSlot?.data?.user) {
-                    localRecovered = migrateState(activeSlot.data);
-                    recoveredSlotId = activeId;
-                    if (localRecovered) localRecovered._slotId = activeId;
-                }
-            } catch (e) {}
-
-            if (!localRecovered && hasGuestSave) {
-                localRecovered = migrateState(guestSave);
-            }
-
-            if (!localRecovered) {
-                try {
-                    const legacy = localStorage.getItem('life_game_save');
-                    if (legacy) {
-                        const parsed = JSON.parse(legacy);
-                        if (parsed && (parsed.user || parsed.name || parsed.stats)) {
-                            const migrated = migrateState(parsed);
-                            if (migrated && migrated.user) {
-                                localRecovered = migrated;
-                            }
-                        }
-                    }
-                } catch (e) {}
-            }
+            // Only an explicitly owned cache can be played offline. Do not
+            // upload anything until a successful load establishes a revision.
+            const store = getSlotsStore({ includeCurrent: false });
+            const recoveredSlotId = store.activeSlotId;
+            const localRecovered = store.slots[recoveredSlotId]?.data;
+            session.status = 'offline';
+            session.hydrating = false;
+            session.revision = store.cloudRevision;
 
             if (localRecovered && localRecovered.user) {
+                localRecovered._slotId = recoveredSlotId;
                 console.log(`Playing from local cached slot (${recoveredSlotId}) due to cloud load failure.`);
                 state.gameState = localRecovered;
                 GameLogic.backfillRelationshipGender(state.gameState.user.relationships);
@@ -403,7 +402,7 @@ export async function initGame() {
                 if (cloudResult.status === 'auth_error') {
                     UI.showModal("Session Notice", "Your session has expired. You are playing from local save cache. Please log in again to sync progress to cloud.");
                 } else {
-                    UI.showModal("Offline Notice", "Could not connect to cloud sync service. Loaded character from local device storage.");
+                    UI.showModal("Offline Notice", "Could not connect to cloud sync service. Loaded character from local device storage. Reload when connected to resume cloud saves.");
                 }
             } else {
                 // Cloud failed AND local recovery failed: NEVER boot to Character Creation!
@@ -469,6 +468,11 @@ export async function initGame() {
         } else {
             // No guest save - show login screen
             renderLoginScreen();
+        }
+        if (purchaseSuccess === 'true' || checkoutSessionId) {
+            UI.showModal("Sign In to Restore Purchases", "Sign in to the account used at checkout, then select Restore Purchases in the Store.");
+        } else if (purchaseCancelled === 'true') {
+            UI.showModal("Checkout Cancelled", "Your payment session was cancelled. No charges were made.");
         }
     }
 };

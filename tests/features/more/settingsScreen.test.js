@@ -114,7 +114,7 @@ describe('Settings Screen & Sign Out Functionality', () => {
         expect(overlay.classList.contains('hidden')).toBe(true);
     });
 
-    test('resetGame wipes local saves and resets in-memory game state', async () => {
+    test('resetGame preserves local saves and clears the in-memory player during creation', async () => {
         localStorage.setItem('life_game_slots', JSON.stringify({ activeSlotId: 'slot_1', slots: { slot_1: { data: { user: { username: 'Old' } } } } }));
         localStorage.setItem('life_game_save', JSON.stringify({ user: { username: 'Old' } }));
         localStorage.setItem('startALife_saveData', JSON.stringify({ user: { username: 'Old' } }));
@@ -122,9 +122,9 @@ describe('Settings Screen & Sign Out Functionality', () => {
         await resetGame();
 
         expect(state.gameState).toBeNull();
-        expect(localStorage.getItem('life_game_slots')).toBeNull();
-        expect(localStorage.getItem('life_game_save')).toBeNull();
-        expect(localStorage.getItem('startALife_saveData')).toBeNull();
+        for (const key of ['life_game_slots', 'life_game_save', 'startALife_saveData']) {
+            expect(localStorage.getItem(key)).toContain('TestPlayer');
+        }
         const overlay = document.getElementById('modal-overlay');
         expect(overlay.classList.contains('hidden')).toBe(true);
     });
@@ -141,12 +141,12 @@ describe('Settings Screen & Sign Out Functionality', () => {
         expect(confirmBtn.textContent).toBe('Sign Out');
     });
 
-    test('handleSignOut renders loading screen, purges local saves, and invokes logout', async () => {
+    test('handleSignOut clears account slots, preserves a pending guest, and invokes logout', async () => {
         state.userAuthId = 'auth0|12345';
         state.userEmail = 'test@example.com';
-        localStorage.setItem('life_game_slots', JSON.stringify({ activeSlotId: 'slot_1', slots: { slot_1: { data: { user: { username: 'CloudChar' } } } } }));
-        localStorage.setItem('life_game_save', JSON.stringify({ user: { username: 'CloudChar' } }));
-        localStorage.setItem('startALife_saveData', JSON.stringify({ user: { username: 'CloudChar' } }));
+        localStorage.setItem('life_game_slots', JSON.stringify({ activeSlotId: 'slot_1', slots: { slot_1: { data: { user: { username: 'PendingGuest' } } } } }));
+        localStorage.setItem('life_game_save', JSON.stringify({ user: { username: 'PendingGuest' } }));
+        localStorage.setItem('startALife_saveData', JSON.stringify({ user: { username: 'PendingGuest' } }));
 
         const logoutMock = jest.fn();
         state.auth0Client = { logout: logoutMock };
@@ -156,8 +156,8 @@ describe('Settings Screen & Sign Out Functionality', () => {
         const container = document.getElementById('game-container');
         expect(container.innerHTML).toContain('Signing Out...');
         expect(localStorage.getItem('life_game_slots')).toBeNull();
-        expect(localStorage.getItem('life_game_save')).toBeNull();
-        expect(localStorage.getItem('startALife_saveData')).toBeNull();
+        expect(localStorage.getItem('life_game_save')).toContain('PendingGuest');
+        expect(localStorage.getItem('startALife_saveData')).toContain('PendingGuest');
         expect(state.gameState).toBeNull();
         expect(state.userAuthId).toBeNull();
         expect(state.userEmail).toBeNull();

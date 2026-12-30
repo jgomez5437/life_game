@@ -188,6 +188,21 @@ describe('C-6 Stripe Checkout & Webhook Security Hardening', () => {
             setTestAuthVerifier(null);
         });
 
+        test.each([
+            ['mafia_expansion', 'mafia_syndicate'],
+            ['mafia_syndicate', 'mafia_expansion']
+        ])('ownership of %s prevents another checkout for %s', async (owned, requested) => {
+            process.env.STRIPE_SECRET_KEY = 'sk_test_123';
+            sql.mockResolvedValueOnce({ rows: [{ pack_id: owned }] });
+            const { req, res } = createMockReqRes({
+                headers: { authorization: 'Bearer test' },
+                body: { packId: requested }
+            });
+            await checkoutHandler(req, res);
+            expect(res._getStatusCode()).toBe(409);
+            expect(res._getJsonBody()).toMatchObject({ alreadyOwned: true, packId: requested });
+        });
+
         test('rejects non-POST HTTP methods', async () => {
             const { req, res } = createMockReqRes({ method: 'GET' });
             await checkoutHandler(req, res);

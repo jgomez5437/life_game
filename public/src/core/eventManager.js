@@ -73,7 +73,7 @@ export const EventManager = {
         return true;
     },
 
-    evaluateAgeUpEvents: (user, gameState) => {
+    evaluateAgeUpEvents: (user, gameState, { infidelityDiscovered = false } = {}) => {
         if (!user || !gameState) return;
         if (user.isAlive === false || user.isDead === true || user.lifeStatus === 'Deceased') return;
         if ((user.health ?? user.stats?.health ?? 100) <= 0 || user.inPrison) return;
@@ -91,6 +91,7 @@ export const EventManager = {
             const evt = LIFE_EVENTS[key];
 
             if (pendingIds.has(evt.id)) continue;
+            if (infidelityDiscovered && evt.category === 'romance') continue;
             if (evt.minAge !== undefined && currentAge < evt.minAge) continue;
             if (evt.maxAge !== undefined && currentAge > evt.maxAge) continue;
             if (evt.condition && !evt.condition(user, gameState)) continue;
@@ -121,6 +122,8 @@ export const EventManager = {
             for (const { evt, targetNPC } of shuffled) {
                 const roll = Math.random();
                 if (roll <= (evt.probability ?? 0.25)) {
+                    // Persist random details of the chosen event before the birthday snapshot.
+                    evt.prepareTarget?.(targetNPC);
                     gameState.pendingEvents.push({
                         eventId: evt.id,
                         npcId: targetNPC ? targetNPC.id : null

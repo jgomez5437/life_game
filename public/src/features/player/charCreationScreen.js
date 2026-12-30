@@ -1,5 +1,5 @@
 import { GameLogic } from '../../core/gameLogic.js';
-import { loadAndRenderGame, updateGameInfo, saveGame } from '../../core/main.js';
+import { loadAndRenderGame, saveGame } from '../../core/main.js';
 import { state, hasPurchasedPack } from '../../core/state.js';
 import { renderLifeDashboard, addLog } from './mainScreen.js';
 import { resetLifeLogView } from './lifeLogRenderer.js';
@@ -9,8 +9,7 @@ import { Utils, COUNTRIES_DATA } from '../../ui/utils.js';
 import { AvatarLogic } from '../../core/avatarLogic.js';
 import { renderAvatar } from '../../ui/avatarRenderer.js';
 import { captureAnnualSnapshot } from '../../core/timeMachine.js';
-import { getAuthToken } from '../../auth/auth.js';
-import { saveToSlot, getSlotsStore } from '../../core/saveSlotManager.js';
+import { saveToSlot, getSlotsStore, MAX_SLOTS } from '../../core/saveSlotManager.js';
 
 //Character creation screen
 const get = id => document.getElementById(id);
@@ -393,12 +392,15 @@ export const renderCharCreation = () => {
     activeTab = 'identity';
 
     const tabs = getCompletionTabs();
-    const backAction = (state.gameState?.user && GameLogic.isAlive(state.gameState.user)) ? 'renderLifeDashboard' : 'renderLoginScreen';
+    const store = getSlotsStore({ includeCurrent: false });
+    const resumeId = store.slots[store.activeSlotId]?.data?.user ? store.activeSlotId : null;
+    const backAction = state.gameState?.user && GameLogic.isAlive(state.gameState.user)
+        ? 'renderLifeDashboard' : (resumeId ? 'loadSaveSlot' : 'renderLoginScreen');
 
     const creationHTML = `
         <div class="fade-in max-w-xl mx-auto px-3 sm:px-4 py-2">
             <div class="mb-2.5 flex items-center justify-between">
-                <button type="button" data-action="${backAction}" class="text-slate-400 hover:text-white text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
+                <button type="button" data-action="${backAction}" data-args="${resumeId || ''}" class="text-slate-400 hover:text-white text-xs flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-slate-800/80 hover:bg-slate-800 transition border border-slate-700/50">
                     <i class="fas fa-arrow-left"></i> Back
                 </button>
             </div>
@@ -607,6 +609,10 @@ export async function submitCharacter() {
     if (state.auth0Client) {
         try { user = await state.auth0Client.getUser(); } catch (e) {}
     }
+    if (user && state.userAuthId && user.sub !== state.userAuthId) {
+        UI.showModal("Account Changed", "Reload to load the current account before creating a character.");
+        return;
+    }
     if (user) {
         state.userAuthId = user.sub;
         state.userEmail = user.email;
@@ -667,20 +673,11 @@ export async function submitCharacter() {
             : [];
 
         // === 3. DETERMINE ACTIVE SAVE SLOT ===
-        let activeSlotId = state.gameState?._slotId || 'slot_1';
-        try {
-            const store = getSlotsStore();
-            if (store && store.activeSlotId) {
-                activeSlotId = store.activeSlotId;
-            }
-        } catch (e) {
-            try {
-                const rawStore = localStorage.getItem('life_game_slots');
-                if (rawStore) {
-                    const storeObj = JSON.parse(rawStore);
-                    if (storeObj.activeSlotId) activeSlotId = storeObj.activeSlotId;
-                }
-            } catch (err) {}
+        const store = getSlotsStore();
+        const activeSlotId = state.pendingNewSlotId || store.activeSlotId;
+        if (state.pendingNewSlotId && (store.slots[activeSlotId] || Object.keys(store.slots).length >= MAX_SLOTS)) {
+            UI.showModal("Slot Unavailable", "Your slots changed. Go back and select a new slot.");
+            return;
         }
 
         // === 4. BUILD NEW CHARACTER GAME STATE ===
@@ -743,7 +740,8 @@ export async function submitCharacter() {
         // --- 6. SNAPSHOT & SLOT SAVE ---
         if (state.gameState) {
             captureAnnualSnapshot(state.gameState);
-            saveToSlot(activeSlotId, finalName);
+            if (saveToSlot(activeSlotId, finalName)?.conflict) return;
+            state.pendingNewSlotId = null;
         }
 
         // --- 7. CLOUD SYNC FOR AUTHENTICATED USERS ---

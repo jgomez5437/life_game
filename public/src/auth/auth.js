@@ -94,14 +94,22 @@ export async function login() {
 export async function logout() {
     resetAdState();
     try {
-        localStorage.removeItem('life_game_slots');
-        localStorage.removeItem('life_game_save');
+        // Guest copies may be the only recovery path after a failed migration.
+        // A different tab may also have switched accounts since sign-in.
+        const cache = JSON.parse(localStorage.getItem('life_game_slots'));
+        if ((cache?.ownerId || null) === state.userAuthId &&
+            (!state.saveSession || cache?.cacheId === state.saveSession.cacheId)) {
+            localStorage.removeItem('life_game_slots');
+        }
+        if (!state.userAuthId) {
+            localStorage.removeItem('life_game_save');
+            Utils.guestStorage?.clearSave?.();
+        }
+    } catch {}
+    try {
         localStorage.removeItem('life_game_purchases');
         localStorage.removeItem('life_game_achievements');
     } catch (e) {}
-    if (Utils && Utils.guestStorage && typeof Utils.guestStorage.clearSave === 'function') {
-        Utils.guestStorage.clearSave();
-    }
     clearGameState();
 
     if (state.auth0Client && typeof state.auth0Client.logout === 'function') {
